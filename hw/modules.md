@@ -135,7 +135,7 @@ again at once (B6, review rounds 2 and 3).
 - A ground on either side of PHI2 and of OSC, as the 62-pin bus had beside PHI2.
 - What is left is spare: RSV0 and RSV1, routed to every slot, unconnected.
 - **The six +5V contacts** carry a slot's whole current. Whether six are enough stands on the chosen connector's
-  current rating per contact and the owner's budget for each of the 15 or so slots.
+  current rating per contact and the owner's budget for each of the 8 slots.
 
 **Pull-ups on the backplane,** so that an empty slot leaves its lines in a known state, and a cycle that no master
 drives (a BE handover, between one master letting go and the next driving) selects nothing: RDY, BE, /BOOTSEL,
@@ -186,8 +186,10 @@ and 3).
   controller (revision 2, ID `$82`) grants by the module ID in each channel's CARD register, through one channel
   window chosen by CONTROL's SELECT, and the serial card (0x6) picks its DMA stream with DMASTREAM. The north bridge
   (0xD) is revision 2, ID `$D2`, with the wider windows: [design.md](design.md#the-physical-map-on-the-new-bus).
-- **Decided (2026-11-14): one backplane, no expansion chassis.** The backplane has about 14-15 slots, one for each
-  card that can exist (at most 13 with IDs, plus the RAM card and the cartridge) and the CPU card, which carries the
-  CPU, the north bridge, the clock, the DS3231, the DMA controller and ROM A. It is a passive bus at 7.16 MHz.
-  BR0-BR2 are reserved, unassigned, for a future bridged bus with its own ID space. Slow cards ask for wait states
+- **Decided (2026-11-14): one backplane, no expansion chassis.** The backplane has 8 slots (corrected, the
+  owner, 2026-11-22: earlier text said "about 14-15"). A possible expansion bus takes the machine to 15 cards, the
+  module IDs' limit (at most 13 cards with IDs, plus the RAM card and the cartridge); the OO-AP is its likely only
+  device. The CPU card carries the CPU, the north bridge, the clock, the DS3231, the DMA controller and ROM A. It is
+  a passive bus at 7.16 MHz (8.18 MHz is the design from 2026-11-27: [clock-8mhz.md](clock-8mhz.md)). BR0-BR2 are
+  reserved, unassigned, for the expansion bus. Slow cards ask for wait states
   by /WAIT: [design.md](design.md#one-backplane-the-slots-and-the-reserved-pins).

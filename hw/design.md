@@ -67,6 +67,9 @@ divided down from it:
 - **÷1 is a "future maybe".** Its 69.8 ns cycle is 0.2 ns, about 0.3%, under the datasheet's 70 ns minimum, which
   parts typically manage but WDC doesn't guarantee. It also leaves only about 30 ns for each read (below), which RAM
   on the backplane probably can't meet. Nothing in this design depends on it.
+- **8.18 MHz is the design (decided, the owner, 2026-11-27).** Native mode becomes 8.1818 MHz (14.31818 MHz × 4/7)
+  from a 57.27 MHz master; Apple II mode stays cycle-exact. The design is in [clock-8mhz.md](clock-8mhz.md). The
+  emulator, the ROM and OODOS stay at 7.16 MHz, as this section describes, until a later build step switches them.
 
 **Proposed**
 
@@ -3012,8 +3015,10 @@ The decisions with it:
   follow PCIe's.
 - **Power is 5 V only.** The backplane no longer carries +24 V; this replaces the 62-pin bus's +24 V (Power, below).
 - **An expansion chassis is more slots, nothing else** (the owner, 2026-11-14, replacing the expansion port at
-  module ID `0xF` and its fifth module-ID bit, neither of which comes back). *Replaced the same day: no expansion chassis; one backplane of about
-  15 slots, with three pins reserved for a bridged bus ([the new bus](#the-new-bus-memory-by-address-dma-by-module-id-one-backplane)).*
+  module ID `0xF` and its fifth module-ID bit, neither of which comes back). *Replaced the same day: no expansion chassis; one backplane, with three pins reserved for a bridged bus
+  ([the new bus](#the-new-bus-memory-by-address-dma-by-module-id-one-backplane)). Corrected (the owner, 2026-11-22):
+  the backplane has 8 slots; a possible expansion bus on those pins takes the machine to 15 cards, the module IDs'
+  limit, and the OO-AP is the likely only device on it ([one backplane](#one-backplane-the-slots-and-the-reserved-pins)).*
 
 **The 16-bit data bus (the owner's direction, 2026-11-14; not designed yet):**
 - **DMA transfers 16 bits.** A card with DMA moves a word on D0–D15 in each transfer to or from main memory, so a
@@ -3079,7 +3084,8 @@ with them is dropped, below).
 **One backplane (decided, the owner, 2026-11-14), replacing the plain expansion chassis.** B0's expansion chassis
 (more slots in a second box on a buffered link, with /SEL and /CDRV, "ALL pins on the bus carry over to the
 chassis", and memory and bus masters kept in the main chassis) is dropped. Memory is one card, selected by address,
-and DMA is on the CPU card, so every card fits the one backplane; the module IDs (16), not the slots, are the limit.
+and DMA is on the CPU card, so any card goes in any slot. *Corrected (the owner, 2026-11-22):* the backplane has 8
+slots; a possible expansion bus takes the machine to 15 cards, which the module IDs bound ([one backplane](#one-backplane-the-slots-and-the-reserved-pins)).
 The timing that remains is in [wait states and the read budget](#wait-states-and-the-read-budget).
 
 **New lines:** /MEM, /DMA, /DREQ and **/WAIT** (slow cards' wait states, [wait states](#wait-states-and-the-read-budget)), and the reserved BR0–BR2 ([one backplane](#one-backplane-the-slots-and-the-reserved-pins)). /SEL and /CDRV went with the expansion chassis. **Dropped on the new bus:** DRQ0–DRQ3 and /DACK0–/DACK3. The 62-pin
@@ -3659,13 +3665,17 @@ new layout. *(There is no such panel: the owner's answer 10 leaves one for later
 **Decided (the owner, 2026-11-14).**
 - **RAM is one card:** 1 MB at `$000000–$0FFFFF`, selected by address. It has no module ID. "RAM A–D" survive
   only as names for its four 256 KB quarters, as the 62-pin machine had four cards.
-- **The slots: about 14–15,** one for each card that can exist, plus the CPU card. The exact count is the owner's
-  board design.
-  - Cards with an ID: at most 13 (IDs `0x0`–`0x7`, `0x9`–`0xC` and `0xE`). IDs `0x8` (DMA) and `0xD` (the north
-    bridge) are on the CPU card; `0xF` is the idle bus's, never a card's (B6, review round 2).
-  - Cards without one: the RAM card, and the cartridge (ROM B), each in a slot.
-  - So 15 slots hold the CPU card, the RAM card, the cartridge and twelve cards with IDs: today's seven and five
-    more.
+- **The slots: 8 on the backplane (corrected, the owner, 2026-11-22).** Earlier text here said "about 14–15",
+  reading the module IDs' count as a slot count; it never was one.
+  - **The module IDs bound the cards, not the slots:** 15 usable IDs (`0x0`–`0xE`; `0xF` is the idle bus's, never a
+    card's: B6, review round 2), two of them, `0x8` (DMA) and `0xD` (the north bridge), on the CPU card. So at most
+    13 cards with an ID, across the backplane and the expansion bus together.
+  - Cards without an ID: the RAM card, and the cartridge (ROM B).
+  - **The expansion bus** (possible, not designed) is how the machine goes past 8 slots, up to 15 cards. The OO-AP
+    ([expansion/ooap-design.md](expansion/ooap-design.md)) is the likely only external device on it.
+  - **Open (the owner's):** today's cards are ten (the CPU card, the RAM card, the cartridge and the seven cards
+    with IDs in the table below), two more than 8 slots. Which share a card, leave the backplane (the cartridge's
+    port, the Console), or go on the expansion bus is the owner's board design.
 - **Today's cards and their IDs:**
 
   | ID | Card | Slot |
@@ -3688,10 +3698,13 @@ new layout. *(There is no such panel: the owner's answer 10 leaves one for later
   stay 16, and cards decode PS0–PS3 only. 32 IDs would need a new set of cards that decode a fifth line; that is
   recorded, not planned. BR0–BR2 (below) are three spare pins, not a fifth bit. The bus spy is a bus
   master with no registers (it reaches the Console card over SPI), so it takes a slot but no ID.
-- **The bus is passive, at 7.16 MHz.** Trace length, loading and termination are left to the owner's board design.
-- **Reserved pins for a bridged bus.** Three connector pins, **BR0–BR2**, are reserved for a future bridged bus
-  with its own ID space (a bridge card that answers for a second set of IDs behind it). They are **unassigned
-  until then**: the backplane routes them to every slot, and no card connects to them.
+- **The bus is passive, at 7.16 MHz, 8 slots** (8.18 MHz is the design from 2026-11-27:
+  [clock-8mhz.md](clock-8mhz.md)). Trace length, loading and termination are left to the owner's board design.
+- **Reserved pins for the expansion bus.** Three connector pins, **BR0–BR2**, are reserved for a future bridged
+  expansion bus (a bridge card that answers for the cards behind it). They are **unassigned until then**: the
+  backplane routes them to every slot, and no card connects to them. *(Earlier text gave the bridged bus its own ID
+  space; with the owner's 15-card limit (2026-11-22) its cards take IDs from the same 16. Whether a second ID space
+  is ever wanted is open.)*
 - **ROM A is on the CPU card (decided, the owner, 2026-11-14).**
   - The reset fetch never leaves the CPU card.
   - The BIOS, the flash update and the ROM diagnostics work with the RAM card out or failed. The diagnostics' first
@@ -3705,8 +3718,8 @@ new layout. *(There is no such panel: the owner's answer 10 leaves one for later
 
 **Replaced (the owner, 2026-11-14): no expansion chassis.** B0 had an expansion chassis on a cable: the link's
 buffers, /SEL and /CDRV, seven timing rules, and a convention that memory and bus masters stay in the main chassis.
-They are all dropped. Memory is one card, selected by address, and DMA is on the CPU card, so every card fits
-the one backplane; the module IDs (16), not the slots, are the limit
+They are all dropped. Memory is one card, selected by address, and DMA is on the CPU card, so any card goes in any
+of the backplane's 8 slots, and the module IDs bound how many cards a possible expansion bus could add
 ([one backplane](#one-backplane-the-slots-and-the-reserved-pins)). What stays is /WAIT, for slow cards.
 
 **/WAIT (decided, the owner, 2026-11-14).** **/WAIT** is a backplane line of its own, open drain, pulled up on the
@@ -3738,7 +3751,8 @@ backplane. On the new bus it is how any card asks for wait states.
   - the W65C02S's own 70 ns minimum cycle ([CPU and clocks](#cpu-and-clocks));
   - about 30 ns for a read, which the north bridge, a transceiver each way, a card's decode and the lane steering
     already fill: memory would need /WAIT cycles, or 10–15 ns SRAM near the CPU;
-  - the passive backplane: about fifteen slots of trace and loading at twice the speed.
+  - the passive backplane: 8 slots of trace and loading at twice the speed (an expansion bus's cards are behind a
+    bridge and take wait states anyway).
 
 #### What steps B1-B7 change ####
 
@@ -3752,7 +3766,7 @@ merges ([decisions](#the-new-bus-memory-by-address-dma-by-module-id-one-backplan
 | **B3** eight channels | channels 4–7 live behind SELECT 4–7, their bits in STATUS, ABORT and REQ ([as built](#b3-as-built)) | nothing more: B2's loops already cover 0–7 | nothing more; channels 4–7 are free for later drivers | chapter 5; chapter 15's D1 count, the Technical Reference's contents | none |
 | **B4** 16-bit transfers | WIDE; word cycles on the memory and card sides; byte cycles on D0–D7 with memory steering; the cards whose data registers take words say so (the video card's 16-bit memory first; SD and sound each by their own design) ([as built](#b4-as-built)) | may set WIDE for the SD load and the screen's port copies | may set WIDE where a card takes words; no interface change | chapter 5, and each card's chapter | none |
 | **B5** the software and the books | `--apple-rom` and `--apple-chars` to ROM A blocks 0–5; the flash written, two chips, each with its command sequences and status (it ignores writes today); the WebUI's IIe ROM row writes ROM A; the Apple tests' fixtures placed there | ROM A's layout; `$C806` from ROM A, the first good image; **the dispatching entry**, designed here (foreseen by LL5), after `$C815`, with two functions: **the flash update** (the IIe images and character sets from the SD card to blocks 0–5) **and Apple II mode with A the image**; the build splits the image into even and odd files | **function 75 gains A = 3, X = the image** (A = 2 is the DIAG launcher's); `F_ROM`'s IIe check moves from the cartridge to ROM A's images (review round 1); the CCP's APPLE2 takes an image (the row said APPLE2.COM, which there isn't: [B5: as built](#b5-as-built)) | chapters 2, 3 and 13; the User's Guide's APPLE2; function 75's entry; [Boot](#boot) and [Apple II Mode](#apple-ii-mode-1) here | the ROM BIOS's new entry, the dispatching entry, with its two functions; function 75 grows (A = 3), with the OODOS interface version after D3c's 10 |
-| **B6** the pin-out | none (it models signals, not pins) | none | none | [modules.md](modules.md)'s pin-out, with /WAIT among the new lines (every card's wait states on it, RDY the controller's and the Console card's), BR0–BR2 reserved, about 15 slots, and its ID table (IDs `0x0`–`0x5` no longer RAM and ROM; `hwname.s`'s names for them with it), the Technical Reference's chapter 1 | none |
+| **B6** the pin-out | none (it models signals, not pins) | none | none | [modules.md](modules.md)'s pin-out, with /WAIT among the new lines (every card's wait states on it, RDY the controller's and the Console card's), BR0–BR2 reserved, 8 slots (corrected 2026-11-22 from "about 15"), and its ID table (IDs `0x0`–`0x5` no longer RAM and ROM; `hwname.s`'s names for them with it), the Technical Reference's chapter 1 | none |
 | **B7** (new) the full 1 MB | WINnH, VECH, MAP and NB_ID `$D2` in the north bridge; AP8 as a register; the WebUI's bank 8 breakpoint check follows AP8, not `VIDEO_ID` (B1's follow-up, [as built](#b1-as-built)) | NB_ID checked; the diagnostics' stage 7 revision check (`diag22.s` 182–184) takes `$D2`; VPUTC through WIN2H `$0E`; AP8 cleared at boot with no revision 2 video card; Break sets WINnH 0, and AP8 only when `VIDEO_ID` is `$92`; the diagnostics' `DG_APER` from AP8, all 64 blocks tested with it clear, the aperture at `$E00000` | OODOS's console, `DM_VCOPY` and OSWIN by the new address; WIN1H saved, cleared and restored by `DISPATCH`, `STUB`/`STUBRET` and `CALLHOOK`/`HKBACK`, set to 0 by `WARM`, `NMI` and `ROMAPPLE`, which set AP8 only when `VIDEO_ID` is `$92` (review round 2); `bios.s`'s `PHYSOF` and `bdos.s`'s `PMAP` refuse a W1 address while WIN1H isn't 0 (review round 2); **`DM_BANK8`**; function 73's refusal; OOLIB's `GX_INIT` and `GX_BLOCK`; SYSINFO's RAM line and `hwname.s`'s `$D2`; `hwname.s`'s names for IDs 0–5 (moved from B6: [B6: as built](#b6-as-built)) | chapters 2, 6, 11; the Programmer's Guide's chapters 5, 7, 8; hw/oodos.md, oolib.md; the note in video-rev2.md (its DRQ 1 and /DACK lines too, revision 1's wiring: B6); diag.md's size of hwname.s; AGENTS.md's exception (MAP) | `DM_BANK8` (function 83, operation 11); the W1 contract's WIN1H; OOLIB's version raised; the north bridge's registers grow |
 
 No step changes the BIOS's jump table in OODOS (`oodos/sys/bios.s`), the BDOS's existing calls, `DM_INFO`'s
@@ -4299,7 +4313,7 @@ models the bus's signals, not its pins.
   /BOOTSEL (A11) and TC (A48) on side A, since side B's grounds for its groups of four leave it room for 35 lines, one fewer than the first draft put there, and moving both keeps a spare, RSV1, on side B;
   and two spares, RSV0 and RSV1, which is what the 23 grounds leave.
 - **Six +5V contacts** stand on the chosen connector's current rating per contact and the owner's budget for each
-  of the 15 or so slots (Q4).
+  of the 8 slots (Q4).
 - **The slot is shrouded and keyed** so that no other card fits. The shroud, its key and the socket's part number
   are the owner's (Q5). The owner takes a stray PC card in the slot as impossible, so the draft has no rule about
   what PCIe puts on each contact (Q3, withdrawn).
