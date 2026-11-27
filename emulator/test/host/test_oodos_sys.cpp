@@ -75,7 +75,7 @@ TEST(oodos_sys_is_built_to_its_format)
     CHECK_EQ(s.error, std::string());
     CHECK_EQ(s.major, 0);
     CHECK_EQ(s.minor, 19); // 0.19: the subsystems step (the drivers, the CCP and cold boot in blocks of their own)
-    CHECK_EQ(s.entry, sym("COLD"));
+    CHECK_EQ(s.entry, sym("COLD0")); // common memory's: the hole on, W3 on the CCP's block, then COLD (S5)
     CHECK(s.entry >= 0xC800);
     REQUIRE(s.segments.size() == 7u);
     CHECK_EQ(s.segments[0].first, 60u * BLOCK);  // the BDOS
@@ -91,6 +91,8 @@ TEST(oodos_sys_is_built_to_its_format)
     const std::vector<uint8_t> &c = s.segments[3].second;
     for (unsigned i = 0; i < 30; ++i)
         CHECK_EQ(c[i * 3], 0x4C);
+    // BOOT's entry is OODOS.SYS's: COLD0, which maps the CCP's block for cold boot (S5; function 50 refuses BOOT).
+    CHECK_EQ(c[1] | c[2] << 8, sym("COLD0"));
     CHECK_EQ(c[0x7FA] | c[0x7FB] << 8, sym("NMI"));
     CHECK_EQ(c[0x7FE] | c[0x7FF] << 8, sym("IRQ"));
     std::printf("  segments: BDOS %zu, BIOS %zu, block 62 %zu + common %zu, the Disk II %zu, media %zu bytes\n",

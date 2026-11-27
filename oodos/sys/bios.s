@@ -2222,7 +2222,7 @@ RNGBYTE:        JSR     @now           ; the wait's start
                 PLP
                 RTS
 
-; Cold boot's part (block 62's COLD calls these)
+; Cold boot's part (cold.s's COLD, in the CCP's block, calls these; common.s's COLD0 HOLEON)
 
 ; HOLEON: the cold boot's first act, before BINIT turns anything on: the common hole on, A changed. HOLE $BE,
 ; EN with RO clear (FARCALL writes its operand there) on block 62, where common memory is, so with W3 and VEC on 62

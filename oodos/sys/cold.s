@@ -1,6 +1,8 @@
-; OODOS's cold boot (hw/oodos.md, "The system, phase 2"), in block 62: OODOS.SYS's
-; entry. OOLDR jumps here with W0 on block 0, W1-W3 and VEC on 60, 61, 62
-; and 62, interrupts off and D clear.
+; OODOS's cold boot (hw/oodos.md, "The system, phase 2"), in the CCP's block
+; (59) since the subsystems step (S5): common.s's COLD0, OODOS.SYS's entry,
+; turns the common hole on and maps it into W3, then jumps here. OOLDR leaves
+; W0 on block 0, W1-W3 and VEC on 60, 61, 62 and 62, interrupts off and D
+; clear; COLD0 changes W3 alone.
 ;
 ; It takes the system block (31) as W0 and its stack, clears the system's
 ; zero page and data, sets the SCB, starts the BIOS (the devices, the drives
@@ -11,7 +13,7 @@
 
 .setcpu "65C02"
 .include "sys.inc"
-.import WARM, HOLEON, BINIT, MFORMAT, DAYS2DATE, UNKEEPC, CLKINIT
+.import WARM, BINIT, MFORMAT, DAYS2DATE, UNKEEP, CALL62
 .importzp TYEAR, TMONTH, TDATE
 .export COLD
 .exportzp ROMVER
@@ -32,7 +34,7 @@ VER:            .res    VER_MAX + 1
 ROMVER:         .res    2              ; the ROM BIOS's version, major and minor ($FF $FF: not found), for
                                        ; function 77 (bdos.s, F_ROMVER; interface 9)
 
-.segment "RES"
+.segment "CCP"
 
 COLD:           SEI
                 CLD
@@ -40,7 +42,6 @@ COLD:           SEI
                 STA     NB_WIN0
                 LDX     #$FF
                 TXS
-                JSR     HOLEON         ; the common hole on (block 61's; W2 has it)
                 LDA     #0             ; $0000-$0CFF; the stack is empty
                 TAX
 @clear:
@@ -106,8 +107,9 @@ COLD:           SEI
                 JSR     HEX2
 @end:           JSR     NEWLINE
                 JSR     STATUS
-                JSR     UNKEEPC        ; the loader's table: no RSX kept (its marks
-                JSR     CLKINIT        ; are BSS, which nothing has cleared)
+                JSR     UNKEEP         ; the loader's table: no RSX kept (its marks
+                LDX     #R62_CLK       ; are BSS, which nothing has cleared); then the clocks,
+                JSR     CALL62         ;   irq.s's CLKINIT, in block 62 (RES)
                 JMP     WARM
 
 NEWLINE:        LDA     #$0D

@@ -58,7 +58,7 @@ def built(build):
     data = open(sysfile, "rb").read()
     version, entry, parts = mksys.read(data)
     ok(version == mksys.VERSION, "OODOS.SYS: version %d.%d" % version)
-    ok(entry == mksys.label(os.path.join(build, "oodos.lbl"), "COLD"), "OODOS.SYS: the entry is COLD, $%04X" % entry)
+    ok(entry == mksys.label(os.path.join(build, "oodos.lbl"), "COLD0"), "OODOS.SYS: the entry is COLD0, $%04X" % entry)
     want = [(0xF0000, "bdos"), (0xF4000, "bios"), (0xF8800, "res"), (0xFB800, "common"), (0x78000, "disk2"), (0xE8000, "media"), (0xEC800, "ccp")]
     ok([p for p, _ in parts] == [p for p, _ in want], "OODOS.SYS: seven segments, blocks 60, 61, 62, 62's top, 30, 58, 59")
     for (phys, name), (got_phys, got) in zip(want, parts):

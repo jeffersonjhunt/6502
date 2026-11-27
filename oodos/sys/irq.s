@@ -65,7 +65,7 @@
 .import R62, QSLOTS, L2OPEN, CMAPDEF ; input.s's
 .import SIENSET, SIEN, C2ON, SCLAIM    ; sound.s's
 .import VBON                           ; video.s's
-.export IRQ, DEAFEN, CLKOFF, CLKINIT, F_FRAME, F_RANDOM, CALL61, CALLDSK, CALLHOOK, HOOKADDR, SETHOOK
+.export IRQ, DEAFEN, CLKOFF, CLKINIT, F_FRAME, F_RANDOM, CALL61, CALLDSK, CALL62, CALLHOOK, HOOKADDR, SETHOOK
 .export HK, DHON, DMACTL, WBDMA
 .import DMAWARM                        ; video.s's (the media block)
 .import RXDEAF, RXFLUSH                ; serial.s's (block 62)

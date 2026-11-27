@@ -164,6 +164,7 @@ R62_ID6         = 0                    ; irq.s's CALL62: input.s's R62TAB, SERID
                                        ;   line's byte, or DEAFEN
 R62_OTHER       = 2                    ;   IRQOTH: a card's interrupt not the VIA's or the video card's
 R62_TICK        = 4                    ;   L2TICK: the sticks and the paddles
+R62_CLK         = 6                    ;   CLKINIT: cold boot's (cold.s, in the CCP's block)
 DRV_HEAD        = $8000                ; a driver block's head in W2: JMP (its table,X) (CALL61, CALLDSK)
 D2_INIT         = 0                    ; irq.s's CALLDSK: disk2.s's D2TAB, D2INIT (block 30)
 D2_START        = 2                    ;   D2START, drive D2DRV

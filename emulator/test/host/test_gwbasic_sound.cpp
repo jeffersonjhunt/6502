@@ -1434,7 +1434,9 @@ TEST(strig_latches_a_press_and_on_strig_traps_it)
 // counted in it). Every press of a key costs the same; and the method itself: 24 presses of A at gaps 997 cycles
 // apart put a tick inside a drain call (at least one does), and still cost the same. Seen failing with (a) KTRAP
 // called with no trap on (KTON's test left out), (b) a BDOS call's end found by S alone (gw_timing.h's PC test
-// dropped).
+// dropped). KEYEV is found by its address with P6's block in W3, not by its address alone (a test-method change the
+// owner's scheme allows, 2026-11-27: once cold boot left block 62, input.s's QEV, which the USB card's handler
+// runs there, sat at KEYEV's address, and its passes were counted as presses: 72 of them, 155-297 cycles).
 TEST(a_key_s_cost_with_no_trap_armed)
 {
     CcpRig r;
@@ -1453,7 +1455,7 @@ TEST(a_key_s_cost_with_no_trap_armed)
             tick = true;
         if (left.inside(pc, span.open))
             return;
-        if (!span.open && pc == kev)
+        if (!span.open && pc == kev && r.nb(3) != 62) // P6's block in W3: OODOS's own code may sit at KEYEV's address
         {
             span.enter(r);
             left.out = 0;

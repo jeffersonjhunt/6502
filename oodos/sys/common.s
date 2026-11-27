@@ -33,8 +33,8 @@
 .setcpu "65C02"
 .include "sys.inc"
 .include "disk2.inc"
-.import COLD, CCP, BDOSENT, LOADER, UNKEEP
-.export TPAGO, UNKEEPC
+.import COLD, CCP, BDOSENT, LOADER, HOLEON
+.export TPAGO, COLD0
 .import D2WRIT, D2DMAS                 ; disk2.s's, for NMI
 .import CONST, CONIN, CONOUT, LIST, AUXOUT, AUXIN, HOME, SELDSK, SETTRK, SETSEC
 .import SETDMA, READ, WRITE, LISTST, SECTRN, CONOST, AUXIST, AUXOST, DEVTBL, DEVINI
@@ -50,7 +50,7 @@
 .export STUB, STUBRET, WARM, FARCALL, FCRET, NMI, ROMAPPLE, ROMENTRY
 
 .segment "JUMPS"
-JUMPS:          JMP     COLD           ; BOOT
+JUMPS:          JMP     COLD0          ; BOOT
                 JMP     WARM           ; WBOOT
                 JMP     W_CONST
                 JMP     W_CONIN
@@ -543,13 +543,13 @@ TPAGO:          LDA     #RES_BLOCK
                 STA     NB_WIN3
                 TYA
                 JMP     $0300          ; BP_TPA (oodos.inc): the program
-; Cold boot's UNKEEP (the loader's table, in the CCP's block), from block 62.
-UNKEEPC:        LDA     #CCP_BLOCK
+; OODOS.SYS's entry (mksys.py's --entry), and the BIOS's BOOT: the common hole
+; on first (HOLEON, block 61's: W2 has it from OOLDR and in a BIOS call), so
+; that this goes on once W3 is the CCP's block, then cold boot there (S5).
+COLD0:          JSR     HOLEON
+                LDA     #CCP_BLOCK
                 STA     NB_WIN3
-                JSR     UNKEEP
-                LDA     #RES_BLOCK
-                STA     NB_WIN3
-                RTS
+                JMP     COLD
 
 .segment "VECTORS"
                 .word   NMI
