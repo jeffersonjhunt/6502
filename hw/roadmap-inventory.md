@@ -311,10 +311,12 @@ release.
 
 ## Tests and tooling (9)
 
-**T1. test_bios's key sampling.** Board::run services the console only when `cycles % 64 <= 7`, so a monitor loop
-whose period misses that window never gets its keys. Until it is fixed, ROM code goes at the ROM's end. Fix: sample
-by elapsed cycles. Status: known, "to fix later as its own item" (the owner's answer 12). Size: S. Where:
-hw/testing.md:258-266. 1.0: no, but it constrains every BIOS change.
+**T1. DONE 2026-11-27 (fix/key-sampling, e5022b27):** the five harnesses serve the console once 64 cycles have
+passed since the last service, not by the count's phase; the "ROM code goes at the ROM's end" rule is retired
+(hw/testing.md, "Fixed 2026-11-27"). Was: test_bios's key sampling. Board::run services the console only when
+`cycles % 64 <= 7`, so a monitor loop whose period misses that window never gets its keys. Until it is fixed, ROM
+code goes at the ROM's end. Fix: sample by elapsed cycles. Status: known, "to fix later as its own item" (the
+owner's answer 12). Size: S. Where: hw/testing.md:258-266. 1.0: no, but it constrains every BIOS change.
 
 **T2. Committed cards go stale and fail test_oodos_boot at gates.** This was seen in S3's gate 1, the OO-Amp X-branch
 and nb-rev3; the workaround rule is "rebuild with make_card.sh and log it". Make the cards a build product, or
