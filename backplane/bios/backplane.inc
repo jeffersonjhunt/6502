@@ -37,8 +37,8 @@ NB_WIN3H        = NB + $23
 NB_VECH         = NB + $24             ; a vector pull's A20-A23 (VEC's ROM bit clear)
 NB_MAP          = NB + $25             ; bit 0, AP8: bank 8 goes to the video card's aperture ($01 at reset)
 NB_MAP_AP8      = $01
-NB_ID_V3        = $D3                  ; revision 3: the windows' high bits, the random source and the timebase
-; Revision 3 (ID $D3; hw/design.md, "The north bridge, revision 3"). MS0 and SEC latch when read, and RNGDATA gives
+NB_ID_V4        = $D4                  ; revision 4, the only one: revision 3's registers, the mirror, the divider, the shadow
+; From revision 3 (hw/design.md, "The north bridge, revision 4"). MS0 and SEC latch when read, and RNGDATA gives
 ; up its byte: read each with a load (LDA, LDX, LDY), never a read-modify-write or a 16-bit read.
 NB_RNGST        = NB + $19             ; the random source: READY CHIP LOCKED FAULT . . . BUSY; write DRAW
 NB_RNGCNT       = NB + $1A             ; the bytes in the pool, 0-32
@@ -51,8 +51,22 @@ NB_MS0          = NB + $29             ; the millisecond counter, low byte, live
 NB_MS1          = NB + $2A
 NB_MS2          = NB + $2B
 NB_MS3          = NB + $2C
-NB_TBSUBL       = NB + $2D             ; native cycles into the millisecond (0-7,159), from MS0's latch
+NB_TBSUBL       = NB + $2D             ; native cycles since the tick (0-7,159), from MS0's latch
 NB_TBSUBH       = NB + $2E
+; Revision 4 (hw/design.md, "The north bridge, revision 4"): the millisecond mirror on DMA channel 7, the tick hook's
+; divider and the windows' shadow on an IRQ or BRK vector fetch. Every one $00 at any reset (TBDIV $0001).
+NB_MIRCTL       = NB + $2F             ; MIRE MLATE . . . . . .: each tick asks channel 7 to write MS0-MS3; write 1 to MLATE
+NB_TBDIVL       = NB + $30             ; the tick hook's divider: MSF every n-th tick, never at 0; low byte, held
+NB_TBDIVH       = NB + $31             ;   and high: the write loads n and restarts the count
+NB_SHCTL        = NB + $32             ; the shadow: SHE . . BRK . . . .; BRK read-only, B in the P the last entry pushed
+NB_SHBLK        = NB + $33             ; the W0 an IRQ/BRK vector fetch puts in place (OODOS's: SYS_BLOCK)
+NB_SHW0         = NB + $34             ; W0 as the fetch found it
+NB_SHW1H        = NB + $35             ; WIN1H as the fetch found it (bits 3-0)
+NB_SHEXIT       = NB + $36             ; write: W0 from SHW0, WIN1H from SHW1H (reads $FF)
+NB_MIR_MIRE     = $80                  ; MIRCTL: each tick requests the mirror (channel 7, CARD $0D)
+NB_MIR_MLATE    = $40                  ; MIRCTL: a tick came while the last request still waited; write 1 to clear
+NB_SH_SHE       = $80                  ; SHCTL: an IRQ/BRK vector fetch saves W0 and WIN1H and switches W0 to SHBLK
+NB_SH_BRK       = $10                  ; SHCTL: the last such entry was a BRK (read-only)
 NB_RNG_READY    = $80                  ; RNGST: the pool holds a byte
 NB_RNG_CHIP     = $40                  ; RNGST: a chip answered at power-on
 NB_RNG_LOCKED   = $20                  ; RNGST: its configuration is locked, so the bridge draws from it
@@ -71,7 +85,7 @@ NB_IRQ_VIDEO    = $02                  ; IRQH bit 1, ID 9: the video card
 NB_IRQ_USB      = $08                  ; IRQH bit 3, ID B: the USB card
 NB_IRQ_DMA      = $01                  ; IRQH bit 0, ID 8: the DMA controller's terminal counts
 NB_IRQ_SOUND    = $04                  ; IRQH bit 2, ID A: the sound card (the mailbox, the ES5503)
-NB_IRQ_NB       = $20                  ; IRQH bit 5, ID D: the north bridge (revision 3: TBCTL's MSF; 2: TICK)
+NB_IRQ_NB       = $20                  ; IRQH bit 5, ID D: the north bridge (TBCTL's MSF)
 NB_ROM          = $80                  ; window bit: flash, not RAM
 NB_RO           = $40                  ; window bit: read-only
 CART_BLOCK      = 32                   ; flash block: ROM B's first 16 KB, the game cartridge's

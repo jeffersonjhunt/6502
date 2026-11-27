@@ -190,7 +190,7 @@ STAGE7:
                 lda     #7
                 jsr     SBEGIN
                 ldx     #$D
-                lda     #3             ; ID $D3, revision 3; another SKIPs, not known to this build
+                lda     #4             ; ID $D4, revision 4; another SKIPs, not known to this build
                 jsr     CARDIS
                 bcc     @card
                 rts

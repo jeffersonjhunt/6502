@@ -1683,6 +1683,78 @@
   "status": "proposed"
  },
  {
+  "equate": "NB_MIRCTL",
+  "address": "$C6AF",
+  "module": "D",
+  "documented": false,
+  "anchor": null,
+  "file": null,
+  "status": null
+ },
+ {
+  "equate": "NB_TBDIVL",
+  "address": "$C6B0",
+  "module": "D",
+  "documented": false,
+  "anchor": null,
+  "file": null,
+  "status": null
+ },
+ {
+  "equate": "NB_TBDIVH",
+  "address": "$C6B1",
+  "module": "D",
+  "documented": false,
+  "anchor": null,
+  "file": null,
+  "status": null
+ },
+ {
+  "equate": "NB_SHCTL",
+  "address": "$C6B2",
+  "module": "D",
+  "documented": false,
+  "anchor": null,
+  "file": null,
+  "status": null
+ },
+ {
+  "equate": "NB_SHBLK",
+  "address": "$C6B3",
+  "module": "D",
+  "documented": false,
+  "anchor": null,
+  "file": null,
+  "status": null
+ },
+ {
+  "equate": "NB_SHW0",
+  "address": "$C6B4",
+  "module": "D",
+  "documented": false,
+  "anchor": null,
+  "file": null,
+  "status": null
+ },
+ {
+  "equate": "NB_SHW1H",
+  "address": "$C6B5",
+  "module": "D",
+  "documented": false,
+  "anchor": null,
+  "file": null,
+  "status": null
+ },
+ {
+  "equate": "NB_SHEXIT",
+  "address": "$C6B6",
+  "module": "D",
+  "documented": false,
+  "anchor": null,
+  "file": null,
+  "status": null
+ },
+ {
   "equate": "NB_ID",
   "address": "$C6FF",
   "module": "D",

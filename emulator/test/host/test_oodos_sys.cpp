@@ -3405,13 +3405,13 @@ TEST(break_reaches_the_monitor_with_win0h_left_set_or_w0_read_only)
     }
 }
 
-TEST(w1htest_runs_on_the_d3_bridge)
+TEST(w1htest_runs_on_the_d4_bridge)
 {
-    // N1, the sweep: on the $D3 bridge W1HTEST's W1HON writes WIN1H, and OODOS's stub keeps it across
+    // N1, the sweep: on the $D4 bridge W1HTEST's W1HON writes WIN1H, and OODOS's stub keeps it across
     // C_WRITESTR.
     Rig r(sd_image("oodos.sparse"), {});
     REQUIRE(r.ok);
-    CHECK_EQ(r.bridge().id(), 0xD3);
+    CHECK_EQ(r.bridge().id(), 0xD4);
     REQUIRE(r.mount(1, "/OODOS/A.IMG") == 0);
     REQUIRE(r.boot());
     mark_w1(r);
@@ -3514,7 +3514,7 @@ TEST(after_dm_bank8_oodos_itself_never_reaches_bank_8)
     // $08 bank or CRTOUT's block 32, would.) The warm boot sets AP8 again.
     Booted r;
     REQUIRE(r.ok);
-    REQUIRE(r.bridge().id() == 0xD3); // the default since N5
+    REQUIRE(r.bridge().id() == 0xD4); // revision 4, the only one
     Bank8Cycles seen(r);
     r.cpu->set_observer(&seen);
     r.machine->bus().set_dma_observer(&seen);

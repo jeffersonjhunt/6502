@@ -8,3 +8,13 @@
 # check_docs.py's PLANNED, the commands with no source yet (hw/oodos.md, "Phases").
 
 # Commands with the RSXs (phase 5)
+
+# North bridge revision 4's registers (feat/nb-rev4, R1): their entries come with the books' unit
+reg-c6af
+reg-c6b0
+reg-c6b1
+reg-c6b2
+reg-c6b3
+reg-c6b4
+reg-c6b5
+reg-c6b6

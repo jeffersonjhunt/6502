@@ -2,8 +2,8 @@
 # card with its north bridge and ROM A, 1 MB of RAM, ROM B (the cartridge),
 # and the cards fitted below. Each card is the one revision the machine has.
 #
-# The CPU card: a W65C02S and the north bridge, revision 3 (ID $D3;
-# hw/design.md, "The north bridge, revision 3"), its registers at $C680.
+# The CPU card: a W65C02S and the north bridge, revision 4 (ID $D4;
+# hw/design.md, "The north bridge, revision 4"), its registers at $C680.
 # It maps the CPU's 64 KB through four 16 KB windows, with WIN0H-WIN3H and
 # VECH (A20-A23), MAP (AP8 sends bank 8 to the video aperture), the common
 # hole, the timebase (the 1 kHz tick, its interrupt as module D, the

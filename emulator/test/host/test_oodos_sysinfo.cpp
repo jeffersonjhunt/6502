@@ -516,8 +516,8 @@ TEST(a_card_at_a_revision_this_build_doesnt_know_is_said_so)
     for (const Case &c :
          {Case{0x47F, 0x83, 8, "  $C400  $83  DMA controller                3 (not known to SYSINFO)",
                "  $C400  $82  DMA controller                2"},
-          Case{0x6FF, 0xD4, 0xD, "  $C680  $D4  north bridge                  4 (not known to SYSINFO)",
-               "  $C680  $D3  north bridge                  3"}})
+          Case{0x6FF, 0xD5, 0xD, "  $C680  $D5  north bridge                  5 (not known to SYSINFO)",
+               "  $C680  $D4  north bridge                  4"}})
     {
         std::printf("  ID $%02X\n", c.id);
         static FixedId f; // before_boot() takes no captures
@@ -634,7 +634,7 @@ TEST(the_ram_line_takes_bank_8_from_maps_ap8)
     {
         InfoRig r;
         REQUIRE(r.ok);
-        REQUIRE(r.bridge().id() == 0xD3); // the default since N5: revision 2's MAP and more
+        REQUIRE(r.bridge().id() == 0xD4); // revision 4, the only one: MAP and more
         CHECK_EQ(clause(run(r, "m:sysinfo system")), with);
         r.machine->bus().write(0xC6A5, 0); // MAP: AP8 clear
         CHECK_EQ(clause(run(r, "m:sysinfo system")), std::string());
