@@ -22,6 +22,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -32,6 +33,9 @@ using namespace oodos_rig;
 using namespace oodos_rig::ccp;
 
 using namespace disk2_rig;
+
+// CALLDSK's switch (the subsystems step, S2): 46 cycles a call when first measured, 2026-11-27; the ceiling + 4.
+constexpr unsigned SWITCH_CEILING = 46 + 4;
 
 TEST(o_reads_cpmtools_files_as_c_does)
 {
@@ -149,7 +153,7 @@ TEST(the_head_lost_is_found_and_a_bad_sector_is_only_its_own)
     REQUIRE(r.ok);
     has(r.c("dir o:"), "README");
     r.wait(ms(1200));
-    r.poke(SYS_BLOCK_PHYS + sym("D2HT"), 20); // track 10, it thinks
+    r.poke(30u * BLOCK + sym("D2HT") - 0x8000u, 20); // track 10, it thinks (D2HT: the Disk II's block, S6)
     has(r.c("type o:readme.txt"), "THIS IS AN APPLE CP/M DISK");
     // A data field spoiled on track 3 (CP/M's sector 15 there, the file's 1, physical 13): the rest of the
     // track reads, the directory with it; a read of that sector is Disk I/O.
@@ -178,7 +182,7 @@ TEST(every_track_and_the_motor)
     unsigned tracks = 0;
     const uint16_t a_track = sym("D2TRACK");
     m.watch = [&](uint16_t pc) {
-        if (pc == a_track && m.nb(2) == 61)
+        if (pc == a_track && m.nb(2) == 30)
             ++tracks;
     };
     has(m.c("type o:readme.txt"), "THIS IS");
@@ -230,6 +234,57 @@ TEST(the_write_loop_loads_every_224_cycles_with_dma_off)
     CHECK_EQ(dma_on, 0u);
 }
 
+TEST(an_o_or_p_call_switches_to_the_disk_ii_block_in_its_measured_cycles)
+{
+    // A record (the subsystems step, S2): the Disk II's driver is in block 30, and the BIOS calls it through
+    // common memory's CALLDSK, which maps the block into W2 for the call and back. Its cost, for a call with no
+    // argument to load (D2STOP): from CALLDSK's first instruction to D2STOP's, and from the instruction after
+    // CALLIN's JSR to the BIOS's next, the caller's LDX #D2_STOP left out (a call with an argument adds its store
+    // in the BIOS and its load in the adapter, 8). The most common figure over the calls of a TYPE, so that an
+    // interrupt in one doesn't count; the ceiling is the first measurement + 4.
+    Dr r;
+    REQUIRE(r.ok);
+    const uint16_t a_call = sym("CALLDSK"), a_stop = sym("D2STOP"), a_back = static_cast<uint16_t>(sym("CALLIN") + 6);
+    std::map<unsigned, unsigned> costs;
+    uint64_t c0 = 0, c_in = 0, c_back = 0;
+    uint16_t ret = 0;
+    bool stop = false;
+    r.watch = [&](uint16_t pc) {
+        if (pc == a_call && r.cpu->regs().x == 4) // D2_STOP
+        {
+            const uint8_t s = r.cpu->regs().s;
+            ret = static_cast<uint16_t>((r.machine->bus().peek(static_cast<uint16_t>(0x101 + s)) |
+                                         r.machine->bus().peek(static_cast<uint16_t>(0x102 + s)) << 8) + 1);
+            c0 = r.cpu->cycles();
+            stop = true;
+            c_back = 0;
+        }
+        else if (stop && pc == a_stop && r.nb(2) == 30)
+            c_in = r.cpu->cycles() - c0;
+        else if (stop && pc == a_back && r.nb(2) == 30)
+            c_back = r.cpu->cycles();
+        else if (stop && c_back && pc == ret)
+        {
+            ++costs[static_cast<unsigned>(c_in + r.cpu->cycles() - c_back)];
+            stop = false;
+        }
+    };
+    has(r.c("type o:readme.txt"), "THIS IS");
+    r.watch = nullptr;
+    unsigned best = 0, n = 0, all = 0;
+    std::printf("  CALLDSK's switch, D2STOP's calls:");
+    for (const auto &[c, k] : costs)
+    {
+        std::printf(" %u cycles x%u", c, k);
+        all += k;
+        if (k > n)
+            best = c, n = k;
+    }
+    std::printf("\n  the switch: %u cycles a call (%u calls)\n", best, all);
+    REQUIRE(all > 0u);
+    CHECK(best <= SWITCH_CEILING);
+}
+
 TEST(an_interrupt_mid_write_waits_for_the_write)
 {
     // As if interrupts were on in the BIOS (OOLIB's tick, later): the I flag cleared at D2WSEC's entry,
@@ -243,7 +298,7 @@ TEST(an_interrupt_mid_write_waits_for_the_write)
     const uint16_t a_w = sym("D2WSEC"), a_loop = sym("WLA");
     unsigned loops = 0, asked = 0;
     r.watch = [&](uint16_t pc) {
-        if (r.nb(2) != 61)
+        if (r.nb(2) != 30)
             return;
         if (pc == a_w)
         {
@@ -313,7 +368,7 @@ TEST(a_break_mid_write_loses_only_that_sector)
     unsigned loops = 0;
     bool hit = false;
     r.watch = [&](uint16_t pc) {
-        if (!hit && pc == a_loop && r.nb(2) == 61 && ++loops == 100)
+        if (!hit && pc == a_loop && r.nb(2) == 30 && ++loops == 100)
         {
             r.cpu->nmi();
             hit = true;

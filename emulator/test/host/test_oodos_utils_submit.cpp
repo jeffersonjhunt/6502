@@ -27,7 +27,7 @@ namespace
     /// oodos/utils's build: the build tree's, or OODOS_UTILS_DIR's (a fault put in on purpose).
     const std::string UTILS = std::getenv("OODOS_UTILS_DIR") ? std::getenv("OODOS_UTILS_DIR") : EMU_OODOS_UTILS_DIR;
 
-    unsigned nrsx(const CcpRig &r) { return r.phys(RES_PHYS + sym("NRSX") - 0xC000u); }
+    unsigned nrsx(const CcpRig &r) { return r.phys(CCP_PHYS + sym("NRSX") - 0xC000u); }
     void has(const std::string &got, const std::string &want)
     {
         const bool ok = got.find(want) != std::string::npos;

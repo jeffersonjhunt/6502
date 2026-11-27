@@ -4,14 +4,17 @@
 ;
 ; Where the code lives:
 ;
-;   block 61 (BIOS)   all of it but DM_LOAD's file work: function 83's entry
-;                     (FJUMPS's, reached with W2 on this block, as the stub
-;                     leaves it) and every operation's parameters, read by
-;                     PGET and PPUT, which run in W1 and put W2 back on this
-;                     block before they return; the copies and fills by the
-;                     BIOS's DMAGO; VBWORK, from the frame handler through
+;   the media block (58, since the subsystems step; block 61 before)
+;                     all of it but DM_LOAD's file work: function 83's entry
+;                     (bdos.s's T_DMAOP thunk maps the block and sets W2OWN)
+;                     and every operation's parameters, read by PGET and
+;                     PPUT, which run in W1 and put W2 back on W2OWN's block
+;                     before they return; the copies and fills by this
+;                     block's own DMAGO (MDMAGO, dmago.inc); CRTREGS through
+;                     CRTR62 (RES2); VBWORK, from the frame handler through
 ;                     CALL61; VBQUIET, from the warm boot
-;   block 60 (BDOS)   DM_LOAD's file work (bdosfile.s's LOADGO), which calls
+;   block 60 (BDOS)   DM_LOAD's file work (bdosfile.s's LOADGO, by bdos.s's
+;                     LDGO60, which puts W2 back on block 61), which calls
 ;                     the BDOS's positioning and buffers: they move W2, so
 ;                     they can't be called from here
 ;
@@ -71,15 +74,16 @@
 .include "sys.inc"
 .include "oodos.inc"
 .include "vmem.inc"
+.include "dmago.inc"
 .importzp PX, PP, T0, T1, T2, T3, T4, T5, SG ; the BDOS's (bdos.inc)
 .import RETFF, PGET, PPUT, SEGOK, OSWIN, AMAP
 .importzp SRCP, DSTP, DCOUNT           ; bios.s's
-.import DMAGO
+.import DSAVE, DLEFT                   ; bios.s's: DMAGO's (dmago.inc's copy here)
 .importzp EVP                          ; irq.s's
 .import EVON, EVBLK, CLOCKS
 .import MXS, MYS                       ; input.s's
-.import CRTREGS, CVA                   ; crt.s's
-.import LOADGO                         ; bdosfile.s's: DM_LOAD's file work
+.import CRTREGS, CVA                   ; crt.s's (CRTREGS through CRTR62, below)
+.import LDGO60                         ; bdos.s's: bdosfile.s's LOADGO, DM_LOAD's file work, W2 put back
 .export F_DMAOP, VBWORK, VBQUIET, VBON, DMAWARM, BANK8
 .import DMACTL                         ; irq.s's: DEAFEN's, a scratch byte here
 .export LFCB, LREC, LCNT, LDST, LDONE
@@ -89,6 +93,27 @@ SLOT_MAX        = DM_BUDGET            ; a slot's bytes at most, and all four's
 .segment "SYSBSS"
 VBON:           .res    1              ; not 0: a slot set or the pointer on (the frame handler's test)
 BANK8:          .res    1              ; bit 7: DM_BANK8 done, bank 8 the program's RAM (the warm boot clears it)
+PSTAGE:         .res    4              ; X and Y as they go to the sprite's entry
+FILLB:          .res    1              ; DM_FILL's byte, a DMA's source
+FILLH:          .res    1              ; DM_VFILLW's high byte, the second pass's source
+LFCB:           .res    2              ; DM_LOAD's: the FCB, the next record, the records left,
+LREC:           .res    3              ;   the next destination, and the records loaded
+LCNT:           .res    2
+LDST:           .res    3
+
+; F1 (review r1): these stay in SYSBSS, the system block's $0300-$07FF: DMA sources named by their physical
+; address there (SYS_BLOCK * $4000 + the label).
+.assert PSTAGE >= $0300 && PSTAGE + 4 <= $0800, lderror, "PSTAGE must stay in SYSBSS (a DMA source)"
+.assert FILLB >= $0300 && FILLB + 1 <= $0800, lderror, "FILLB must stay in SYSBSS (a DMA source)"
+.assert FILLH >= $0300 && FILLH + 1 <= $0800, lderror, "FILLH must stay in SYSBSS (a DMA source)"
+LDONE:          .res    2
+
+.segment "MEDIA"
+
+; Those SYSBSS had that nothing outside this block reads (the subsystems step,
+; S6). VBON, BANK8 and DM_LOAD's stay there (irq.s, common.s, bdosmem.s and
+; bdosfile.s read them), and PSTAGE, FILLB and FILLH, DMA sources by their
+; physical addresses in the system block.
 SLSRC:          .res    3 * DM_SLOTS   ; each slot's source (physical), destination (card) and
 SLDST:          .res    3 * DM_SLOTS   ;   length (2 bytes; 0: the slot free)
 SLLEN:          .res    2 * DM_SLOTS
@@ -98,9 +123,6 @@ PTRSPR:         .res    1              ; its sprite, 0-63
 PTRFULL:        .res    1              ; VIDEO_SPRX_FULL for a full-resolution pointer (DM_POINTER's 64 + n), or 0
 PHOTX:          .res    1              ; its hotspot
 PHOTY:          .res    1
-PSTAGE:         .res    4              ; X and Y as they go to the sprite's entry
-FILLB:          .res    1              ; DM_FILL's byte, a DMA's source
-FILLH:          .res    1              ; DM_VFILLW's high byte, the second pass's source
 VMAP:           .res    8              ; DM_INFO's W1 map, as it is made
 VLEN:           .res    2              ; a destination's length less 1, for its checks
 VSRC:           .res    3              ; DM_VBSET's source and destination
@@ -108,13 +130,8 @@ VDST:           .res    3
 VLEFT:          .res    2              ; the port's and DM_VCOPY's bytes left (0: 65,536)
 PMODE:          .res    1              ; PORTRUN's channel mode and the port's PCTL
 PPCTL:          .res    1
-LFCB:           .res    2              ; DM_LOAD's: the FCB, the next record, the records left,
-LREC:           .res    3              ;   the next destination, and the records loaded
-LCNT:           .res    2
-LDST:           .res    3
-LDONE:          .res    2
 
-.segment "BIOS"
+.segment "MEDIA"
 
 ; Function 83: X = 0, A the operation; else A/X a block, +0 the operation.
 F_DMAOP:        LDX     PX
@@ -350,7 +367,7 @@ DM_LOADX:       BLOCK
                 STA     VLEN
                 JSR     DSTOK
                 BCS     @no
-                JMP     LOADGO
+                JMP     LDGO60
 @no:            JMP     RETFF
 
 ; +1-3 the source, +4-6 the destination, +7-8 the length (0: 65,536): by
@@ -384,7 +401,7 @@ DM_COPYX:       BLOCK
                 BPL     @sg
                 JSR     SRCOK
                 BCS     @no
-                JSR     DMAGO
+                JSR     MDMAGO
                 JMP     DM00
 @no:            JMP     RETFF
 
@@ -421,7 +438,7 @@ DM_FILLX:       BLOCK
                 LDA     #1
                 STA     DCOUNT
                 STZ     DCOUNT + 1
-                JSR     DMAGO          ; the first byte
+                JSR     MDMAGO          ; the first byte
                 LDA     VLEN           ; the rest: length - 1 bytes, from the first to the second on
                 ORA     VLEN + 1
                 BEQ     @done
@@ -439,7 +456,7 @@ DM_FILLX:       BLOCK
                 INC     DSTP + 1
                 BNE     @go
                 INC     DSTP + 2
-@go:            JSR     DMAGO
+@go:            JSR     MDMAGO
 @done:          JMP     DM00
 @no:            JMP     RETFF
 
@@ -611,7 +628,7 @@ DM_POINTERX:    BLOCK
 .assert EVON_L2 = $80, error, "DM_POINTER tests layout 2 by EVON's bit 7"
 .assert DM_PTRFULL = $40 && VIDEO_SPRX_FULL = $80, error, "DM_POINTER's ASL takes DM_PTRFULL's bit to FULL"
 
-DM_CONSOLEX:    JSR     CRTREGS
+DM_CONSOLEX:    JSR     CRTR62
                 JMP     DM00
 
 ; Bank 8 the program's RAM (interface version 12; B7, hw/design.md, "The
@@ -802,7 +819,7 @@ DM_VCOPYX:      BLOCK
                 DEX
                 BPL     @save
                 JSR     VBANKS
-                JSR     DMAGO
+                JSR     MDMAGO
                 LDX     #0
 @back:          PLA
                 STA     VIDEO_SLOT2,X
@@ -1289,7 +1306,7 @@ VBQUIET:        STZ     VBON
                 STA     VIDEO_SLOT0,X
                 DEX
                 BPL     @slot
-@crt:           JMP     CRTREGS
+@crt:           JMP     CRTR62
 QSLOT:          .word   0, VM_PROG_BANK, 2, 3 ; SLOT0-SLOT3 as the warm boot leaves them
 .assert VIDEO_SLOT3 = VIDEO_SLOT0 + 6, error, "VBQUIET sets the four slots as eight bytes"
 
@@ -1338,3 +1355,19 @@ DMAWARM:        LDA     DMA_ID
 @done:          RTS
 .assert DMA_MOD_VIDEO = DMA_MOD_SD + 2 && DMA_MOD_SOUND = DMA_MOD_SD + 3, error, "DMAWARM's CARDs: 7, 9, A"
 .assert DMA_SEL = $0E, error, "DMAWARM's SELECT is 2 x the channel, bits 1-3"
+
+; DMAGO and DMA3W again, as bios.s's (dmago.inc, one source): this block's
+; copies call them without leaving it. The DMA campaign merges the two.
+.segment "MEDIA"
+                DMAGO_CODE MDMAGO, MDMA3W
+
+; crt.s's CRTREGS (block 61) for DM_CONSOLE and DM_BANK8: from block 62's
+; code window (RES2: W3 is block 62 in every BDOS call), W2 on block 61 for
+; it, then back on this block. Uses A.
+.segment "RES2"
+CRTR62:         LDA     #BIOS_BLOCK
+                STA     NB_WIN2
+                JSR     CRTREGS
+                LDA     #MEDIA_BLOCK
+                STA     NB_WIN2
+                RTS

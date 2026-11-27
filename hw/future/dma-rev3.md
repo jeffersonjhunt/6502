@@ -542,7 +542,9 @@ them.
    live channels; 4-6 are free, and 7 is the bridge's mirror. [ooap-design.md](../expansion/ooap-design.md) says the
    same.
 7. **Where the engine lives: block 62's resident part, block 61's core, or a driver block of its own?** Decided:
-   **block 62's resident part**, with `DMAGO` and `SDION` moved there. It is the one block mapped with both block 60
+   **block 62's resident part**, with `DMAGO` and `SDION` moved there. (Since the subsystems step, OODOS 0.19,
+   `DMAGO` has two copies from one source, `dmago.inc`: block 61's and the media block's `MDMAGO`; the engine in
+   block 62 merges them.) It is the one block mapped with both block 60
    (the file side) and whichever driver block is in W2.
 8. **Does `DM_INFO` report the framework?** Decided: **no.** OOLIB's interface version reports it; before 1.0
    versions are reported, never checked.

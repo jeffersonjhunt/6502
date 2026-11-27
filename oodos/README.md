@@ -455,7 +455,7 @@ make -C ldr clean
 |---|---|
 | [`ldr/ooldr.s`](ldr/ooldr.s), [`ldr/ldr.cfg`](ldr/ldr.cfg) | OOLDR: at `$1000`, everything below `$4000`, zero page `$00–$1F` |
 | [`sys/cpmread.s`](sys/cpmread.s) | the read-only CP/M reader: CR_INIT, CR_FIND, CR_SEEK, CR_READ; its zero page and buffers are the `CRZP` and `CRBSS` segments, placed by whoever links it (OOLDR; OODOS.SYS's CCP loads through the BDOS since phase 3a) |
-| [`ldr/testsys.s`](ldr/testsys.s), [`ldr/testsys.cfg`](ldr/testsys.cfg) | the test OODOS.SYS: six segments in block 31 and blocks 60–62, one from block 60 into 61, a cold boot that writes the windows and P it found to `$7FF00` and stops |
+| [`ldr/testsys.s`](ldr/testsys.s), [`ldr/testsys.cfg`](ldr/testsys.cfg) | the test OODOS.SYS: eight segments in blocks 30–31 and 58–62, one from block 60 into 61, two at the ranges' first bytes (blocks 30 and 58), a cold boot that writes the windows and P it found to `$7FF00` and stops |
 
 It builds with the host's cc65 as with the container's (Debian's 2.19 both), byte for byte. To try it: `make -C ldr`,
 `tools/make_card.sh`, then in the emulator with the card in the slot, `C80CR` from the monitor. Each refusal says

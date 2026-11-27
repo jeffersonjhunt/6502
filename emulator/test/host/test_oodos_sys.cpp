@@ -74,23 +74,30 @@ TEST(oodos_sys_is_built_to_its_format)
     const SysFile s = SysFile::parse(f);
     CHECK_EQ(s.error, std::string());
     CHECK_EQ(s.major, 0);
-    CHECK_EQ(s.minor, 18); // 0.18: the cleanup pass (superseded revisions and version gates gone)
-    CHECK_EQ(s.entry, sym("COLD"));
+    CHECK_EQ(s.minor, 19); // 0.19: the subsystems step (the drivers, the CCP and cold boot in blocks of their own)
+    CHECK_EQ(s.entry, sym("COLD0")); // common memory's: the hole on, W3 on the CCP's block, then COLD (S5)
     CHECK(s.entry >= 0xC800);
-    REQUIRE(s.segments.size() == 4u);
+    REQUIRE(s.segments.size() == 7u);
     CHECK_EQ(s.segments[0].first, 60u * BLOCK);  // the BDOS
     CHECK_EQ(s.segments[1].first, 61u * BLOCK);  // the BIOS
     CHECK_EQ(s.segments[2].first, 62u * BLOCK + 0x800); // block 62 from $C800
     CHECK_EQ(s.segments[3].first, COMMON_PHYS);  // common memory, to $FFFF
     CHECK_EQ(s.segments[3].second.size(), 0x800u);
+    CHECK_EQ(s.segments[4].first, 30u * BLOCK); // the Disk II's driver block, its code from $0000 (subsystems S2)
+    CHECK(s.segments[4].second.size() <= 0x2000u); // below O:'s and P:'s directory buffers at $2000
+    CHECK_EQ(s.segments[5].first, 58u * BLOCK); // the media block, sound.s's and video.s's (subsystems S3)
+    CHECK_EQ(s.segments[6].first, 59u * BLOCK + 0x800); // the CCP's block from $C800 (S4)
     // The jump table: 30 JMPs, then the vectors: NMI, the warm boot, IRQ.
     const std::vector<uint8_t> &c = s.segments[3].second;
     for (unsigned i = 0; i < 30; ++i)
         CHECK_EQ(c[i * 3], 0x4C);
+    // BOOT's entry is OODOS.SYS's: COLD0, which maps the CCP's block for cold boot (S5; function 50 refuses BOOT).
+    CHECK_EQ(c[1] | c[2] << 8, sym("COLD0"));
     CHECK_EQ(c[0x7FA] | c[0x7FB] << 8, sym("NMI"));
     CHECK_EQ(c[0x7FE] | c[0x7FF] << 8, sym("IRQ"));
-    std::printf("  segments: BDOS %zu, BIOS %zu, block 62 %zu + common %zu bytes\n", s.segments[0].second.size(),
-                s.segments[1].second.size(), s.segments[2].second.size(), s.segments[3].second.size());
+    std::printf("  segments: BDOS %zu, BIOS %zu, block 62 %zu + common %zu, the Disk II %zu, media %zu bytes\n",
+                s.segments[0].second.size(), s.segments[1].second.size(), s.segments[2].second.size(),
+                s.segments[3].second.size(), s.segments[4].second.size(), s.segments[5].second.size());
 }
 
 /// The ROM BIOS's version, as its greeting in bios.rom has it ("0.13"): what the boot status shows.
@@ -115,7 +122,7 @@ TEST(cold_boot_says_who_it_is_with_the_time_and_prompts)
 {
     Booted r;
     REQUIRE(r.ok);
-    CHECK(r.out.find("\r\nOODOS 0.18  2026-10-27 12:00:00\r\n" + boot_status() + "\r\nA>") != std::string::npos);
+    CHECK(r.out.find("\r\nOODOS 0.19  2026-10-27 12:00:00\r\n" + boot_status() + "\r\nA>") != std::string::npos);
     // Waiting for a line, in the BDOS: the system's windows.
     CHECK_EQ(r.nb(0), 31);
     CHECK_EQ(r.nb(1), 60);
@@ -130,7 +137,7 @@ TEST(cold_boot_says_who_it_is_with_the_time_and_prompts)
     CHECK_EQ(r.phys(0xBFFD), 0x4C);
     CHECK_EQ(r.phys(0xBFFE) | r.phys(0xBFFF) << 8, sym("STUB"));
     // The banner on the screen too, and the status under it.
-    CHECK_EQ(r.row(1), std::string("OODOS 0.18  2026-10-27 12:00:00"));
+    CHECK_EQ(r.row(1), std::string("OODOS 0.19  2026-10-27 12:00:00"));
     CHECK_EQ(r.row(2), "BIOS " + bios_version() + "   47K TPA");
     CHECK_EQ(r.row(3), std::string("A: 8M   B: 8M   M: 128K   O: 128K   P: 128K")); // O: and P:, the Disk II's, disk in or not (6c)
     CHECK_EQ(r.row(4), std::string("Cards: video, sound, SD, Disk II, USB keyboard, DMA, panel"));
@@ -255,9 +262,23 @@ TEST(go_runs_hello_and_the_warm_boot_comes_back_to_the_prompt)
     CHECK(t1 - t0 < 200 && t3 - t2 < 200);
     // Back at the prompt, the windows as the warm boot left them for the CCP (it waits in the BDOS).
     CHECK_EQ(r.nb(3), 62);
+    // The CCP runs with W3 on its own block (59, the subsystems step S4), and a program starts with W3 on 62, as
+    // the Programmer's Guide (chapter 5) says: W3 at the CCP's first instruction and at the program's.
+    int w3_ccp = -1, w3_prog = -1;
+    const uint16_t ccp = sym("CCP");
+    r.watch = [&](uint16_t pc) {
+        if (pc == ccp && w3_ccp < 0)
+            w3_ccp = r.nb(3);
+        if (pc == 0x0300 && r.nb(0) == 0 && w3_prog < 0)
+            w3_prog = r.nb(3);
+    };
     // Again, so the warm boot leaves things as cold boot did.
     const std::string again = r.go("hello.com");
+    r.watch = nullptr;
     CHECK(again.find(HELLO_SAYS + " (none)\r\n\r\nA>") != std::string::npos);
+    std::printf("  W3 at the CCP's start %d, at the program's %d\n", w3_ccp, w3_prog);
+    CHECK_EQ(w3_ccp, 59);
+    CHECK_EQ(w3_prog, 62);
 }
 
 TEST(biostest_reaches_every_bios_entry_through_function_50)
@@ -417,7 +438,7 @@ TEST(farcall_maps_blocks_by_hand_nests_and_keeps_the_registers)
             t3 = now;
     };
     const std::string o = r.go("fartest.com");
-    CHECK_EQ(field(o, "OODOS"), "001200020004" "4001" + hex(far & 0xFF, 2) + hex(far >> 8, 2));
+    CHECK_EQ(field(o, "OODOS"), "001300020004" "4001" + hex(far & 0xFF, 2) + hex(far >> 8, 2));
     CHECK_EQ(field(o, "FARCALL"), hex(far, 4));
     // Block 20 got 11 22 33, P $CD (B and U pushed), in block 20; block 21's came back to it
     // with 20 in W3 again; 21 got 44 55 66 in block 21; the caller got 77 88 99, P $C3, in 62.
@@ -477,7 +498,7 @@ TEST(a_clock_past_2155_is_no_time)
     REQUIRE(r.mount(1, "/OODOS/A.IMG") == 0);
     r.set_time(2156, 3, 1, 10, 20, 30);
     REQUIRE(r.boot());
-    CHECK(r.out.find("\r\nOODOS 0.18  \r\nBIOS ") != std::string::npos); // no date, then the status
+    CHECK(r.out.find("\r\nOODOS 0.19  \r\nBIOS ") != std::string::npos); // no date, then the status
     std::string o = r.go("timetest.com");
     const std::string t = field(o, "TIME");
     CHECK_EQ(t.substr(t.size() - 2), std::string("FF"));
@@ -853,7 +874,7 @@ TEST(a_warm_boot_resets_the_banks_and_function_50_wont_boot)
     CHECK_EQ(field(b, "BOOT"), std::string("FFFF"));
     CHECK_EQ(r.phys(0xC0000 + 33), 'K');
     size_t banners = 0;
-    for (size_t at = r.out.find("OODOS 0.18"); at != std::string::npos; at = r.out.find("OODOS 0.18", at + 1))
+    for (size_t at = r.out.find("OODOS 0.19"); at != std::string::npos; at = r.out.find("OODOS 0.19", at + 1))
         ++banners;
     CHECK_EQ(banners, size_t{1});
 }
@@ -1763,7 +1784,7 @@ TEST(a_ctrl_c_at_the_prompt_with_nothing_wrong_gives_a_fresh_prompt)
     CHECK(r.until("\r\nA>", ms(3000), from));
     CHECK_EQ(resets, 1u);
     CHECK_EQ(r.out.substr(from), std::string("\r\nA>"));
-    const uint32_t ccpdrv = RES_PHYS + sym("CCPDRV") - 0xC000;
+    const uint32_t ccpdrv = CCP_PHYS + sym("CCPDRV") - 0xC000;
     r.poke(ccpdrv, std::vector<uint8_t>{1}); // the CCP's drive B: (3b2: the CCP keeps its own)
     from = r.out.size();
     r.type("\x03");
@@ -3077,7 +3098,7 @@ TEST(function_51_s_dma_segment_moves_records_to_and_from_physical_memory)
         {"DRX", "00 00"}, {"DRXCHK", "Y"}, {"DRC", "00 00"},
         {"DRS", "00 00"}, {"D17", "01 00"}, {"D17CHK", "Y"}, {"D18", "FF 00"}, {"DRST", "FF FF"},
         {"DRSTCHK", "Y"}, {"DRB6", "FF FF"}, {"DRM", "FF FF"},
-        {"DRBD", "FF FF"}, {"DRPAST", "FF FF"}, {"DRWRAP", "FF FF"}, {"DRM16", "01 04"}, {"DRM17", "FF FF"},
+        {"DRBD", "FF FF"}, {"DRMED", "FF FF"}, {"DRCCP", "FF FF"}, {"DR57", "00 00"}, {"DRPAST", "FF FF"}, {"DRWRAP", "FF FF"}, {"DRM16", "01 04"}, {"DRM17", "FF FF"},
         {"DR255", "01 04"}, {"DR255X", "FF FF"},
         {"DWMCR0", "04"}, {"DWM", "FF FF"}, {"DWMCR", "04"}, {"D17M", "FF FF"}, {"DFREE", "00 00"},
         {"DFREECPU", "Y"}, {"GET13", "80023412"},

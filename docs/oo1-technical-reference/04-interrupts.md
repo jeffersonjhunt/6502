@@ -168,7 +168,7 @@ the handler is there whatever block a program or a far call has in W3.
 - **The sound card and its DMA channel, 2** (IRQH bits 2 and 0; channel 2's CARD names the sound card, module A), since OOLIB's L3: the card's IEN
   EVT whenever OODOS has the card up (its events and replies), and channel 2's terminal count while a load or a
   stream buffer is going to the card ([chapter 7](07-sound.md#under-oodos)). The handler that programs the stream's next
-  piece selects channel 2 and puts CONTROL back as it found it ([chapter 5's SELECT rule](05-dma.md#the-controller)). Their handler is in block 61, the BIOS's,
+  piece selects channel 2 and puts CONTROL back as it found it ([chapter 5's SELECT rule](05-dma.md#the-controller)). Their handler is in OODOS's media block (58; block 61, the BIOS's, before OODOS 0.19),
   reached through a borrow of W2 and put back byte for byte, from the same path as the USB card's; W1 is kept for
   the event area. OODOS's turning off of strays leaves those bits and channel 2 alone while they are its own.
 - **The vertical-blank copies and the pointer** (OOLIB L4): after the event area's counters, while a slot is set
@@ -179,7 +179,7 @@ the handler is there whatever block a program or a far call has in W3.
   records; a sampled figure, not a worst case: a single 512-byte slot under loads was seen ending at line 522, and
   a worst-case sweep is later work), then
   writes the pointer sprite's X and Y the same way, before
-  the sound part and the frame hook. It is in block 61, reached as the sound card's handler is; with nothing set it
+  the sound part and the frame hook. It is in the media block, reached as the sound card's handler is; with nothing set it
   costs the frame 7 cycles, and with no event area nothing ([chapter 6](06-video.md#under-oodos)).
 - **What it costs** (OODOS 0.16, measured): a tick is 142 cycles through the dispatcher, 2% of the CPU (162 with
   OODOS 0.15's VIA tick); with a layout-1 area open 188, with layout 2 241 (the sticks compared), and twice a frame

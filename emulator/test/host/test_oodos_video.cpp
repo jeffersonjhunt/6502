@@ -15,6 +15,7 @@
 #include "harness.h"
 #include "oodos_rig.h"
 #include "video_card.h"
+#include "atecc608.h"
 
 #include <cstdio>
 #include <functional>
@@ -201,7 +202,7 @@ TEST(dm_info_ft_info_and_the_w1_map)
     CcpRig r;
     REQUIRE(r.ok);
     open(r, "X");
-    CHECK_EQ(command(r, 'F', "F"), std::string("12 2F")); // interface 18, areas frame, input, sound, DMA, serial
+    CHECK_EQ(command(r, 'F', "F"), std::string("13 2F")); // interface 19, areas frame, input, sound, DMA, serial
     CHECK_EQ(f83op(r, DM_INFO), std::string("20 04"));       // 2 MB of card memory, 4 slots
     // +1 32, +2 4 slots, +3 4 pages, +4 no pointer, +5-12 the map: block 1, block 33 (aperture slot 1's window,
     // the program's card bank) and 36-47 (banks 9-B), not 32, 34 or 35 (slots 0, 2 and 3's: OODOS's card banks,
@@ -355,6 +356,16 @@ TEST(dm_copy_and_dm_fill_move_60_kb_byte_for_byte_and_lose_no_tick)
     CHECK_EQ(f83(r, cat({{DM_COPY}, a3(0x10000), a3(0x80000), w2(16)})), std::string("FF FF"));
     CHECK_EQ(f83(r, cat({{DM_COPY}, a3(0x10000), a3(0x833FF), w2(1)})), std::string("FF FF"));
     CHECK_EQ(f83(r, cat({{DM_COPY}, a3(0x10000), a3(0x7FFF0), w2(32)})), std::string("FF FF")); // OODOS's, and into unit 0
+    // Bank E's top half is OODOS's since OOLIB interface 19 (the subsystems step, S3): the media block (58) and the
+    // CCP's (59) refused, block 57's last bytes still the program's, and the media block's code as it was.
+    const std::vector<uint8_t> media = mem(r, 0xE8000, 64), ccpb = mem(r, 0xEC000, 64);
+    CHECK_EQ(f83(r, cat({{DM_COPY}, a3(0x10000), a3(0xE8000), w2(16)})), std::string("FF FF"));
+    CHECK_EQ(f83(r, cat({{DM_COPY}, a3(0x10000), a3(0xEC000), w2(16)})), std::string("FF FF"));
+    CHECK_EQ(f83(r, cat({{DM_COPY}, a3(0x10000), a3(0xE7FF8), w2(16)})), std::string("FF FF")); // 57 into 58
+    CHECK_EQ(f83(r, cat({{DM_COPY}, a3(0x10000), a3(0xE7FF0), w2(16)})), std::string("00 00")); // 57's last 16
+    CHECK(mem(r, 0xE7FF0, 16) == mem(r, 0x10000, 16));
+    CHECK(mem(r, 0xE8000, 64) == media);
+    CHECK(mem(r, 0xEC000, 64) == ccpb);
     CHECK_EQ(f83(r, cat({{DM_FILL, 0}, a3(0x82000), w2(1)})), std::string("FF FF"));
     CHECK(mem(r, 0x80000, 0x1400) == unit0);
     CHECK(mem(r, 0x832C0, 0x140) == std::vector<uint8_t>(0x140, 0)); // unit 12 past the text, never written
@@ -656,7 +667,7 @@ TEST(a_vertical_blank_slot_is_copied_only_in_the_blank_and_its_bit_cleared)
     CHECK_EQ(f83(r, vbset(1, 0x10100, 0x91000, 1)), std::string("00 00"));
     CHECK_EQ(f83(r, vbset(0, 0x10000, 0x90000, 0xFFFF)), std::string("FF FF"));
     CHECK_EQ(f83(r, vbset(0, 0x10000, 0x90000, 0xFC00)), std::string("FF FF"));
-    CHECK_EQ(r.phys(SYS_BLOCK_PHYS + sym("SLLEN")) | r.phys(SYS_BLOCK_PHYS + sym("SLLEN") + 1) << 8, 256u);
+    CHECK_EQ(r.phys(MEDIA_PHYS + sym("SLLEN") - 0x8000u) | r.phys(MEDIA_PHYS + sym("SLLEN") - 0x8000u + 1) << 8, 256u);
     CHECK_EQ(f83(r, vbset(1, 0x10100, 0x91000, 0)), std::string("00 00"));
     CHECK_EQ(f83(r, vbset(3, 0x10300, 0x93000, 256)), std::string("00 00"));
     CHECK_EQ(f83(r, vbset(0, 0xF0000, 0x90000, 16)), std::string("FF FF")); // from OODOS's block
@@ -999,7 +1010,7 @@ TEST(the_warm_boot_puts_the_console_back_by_wboot_ctrl_c_and_break)
         CHECK_EQ(vreg(r, V_PCTL), 0);
         CHECK_EQ(vreg(r, 0x04), 0x01);       // IEN: the vertical blank alone
         CHECK_EQ(sys(r, "VBON"), 0);
-        CHECK_EQ(sys(r, "PTRON"), 0);
+        CHECK_EQ(r.phys(MEDIA_PHYS + sym("PTRON") - 0x8000u), 0);
         CHECK(cmem(r, 0x000000, 0x1400) == units); // the palette and the font, as before the program
     };
     {
@@ -1031,7 +1042,7 @@ TEST(the_warm_boot_puts_the_console_back_by_wboot_ctrl_c_and_break)
         open(r, "2");
         junk(r);
         CHECK(sys(r, "VBON") != 0); // a slot and the pointer on: Break must stop them doing anything
-        CHECK_EQ(sys(r, "PTRON"), 1);
+        CHECK_EQ(r.phys(MEDIA_PHYS + sym("PTRON") - 0x8000u), 1);
         cpoke(r, 0x090000, std::vector<uint8_t>(64, 0));
         const size_t from = r.out.size();
         r.cpu->nmi();
@@ -1044,7 +1055,7 @@ TEST(the_warm_boot_puts_the_console_back_by_wboot_ctrl_c_and_break)
         CHECK_EQ(r.machine->dma()->peek_channel(1, DmaController::CTRL) & 1, 0); // channel 1 not running
         REQUIRE(r.boot());
         CHECK_EQ(sys(r, "VBON"), 0); // booting again starts afresh
-        CHECK_EQ(sys(r, "PTRON"), 0);
+        CHECK_EQ(r.phys(MEDIA_PHYS + sym("PTRON") - 0x8000u), 0);
         CHECK_EQ(vreg2(r, V_SLOT0 + 2), 16u); // the cold boot's slot 1: the program's first card bank
     }
     {
@@ -1061,7 +1072,7 @@ TEST(the_warm_boot_puts_the_console_back_by_wboot_ctrl_c_and_break)
         CHECK_EQ(vreg(r, V_L0), 0x80);
         CHECK_EQ(vreg2(r, V_L0 + 1), 0x20u);
         CHECK_EQ(vreg2(r, V_SLOT0 + 2), 40u); // the program's slot left as it is: it goes on
-        CHECK_EQ(command(r, 'F', "F"), std::string("12 2F"));
+        CHECK_EQ(command(r, 'F', "F"), std::string("13 2F"));
     }
 }
 
@@ -1097,16 +1108,20 @@ TEST(with_map_0_the_console_and_dm_vcopy_use_the_aperture_at_e00000_and_leave_ba
     for (uint32_t i = 0; i < ram.size(); ++i)
         now[i] = r.machine->bus().peek_bus(0x80000 + i);
     CHECK(now == ram);
-    // The card's text: every row one of L4TEST's K lines ("\r\nK 00 00", the last on the bottom row), the junk
-    // scrolled off or erased.
+    // The card's text, once the last line's line feed is done (its "\n" on the serial line: the console has it
+    // first, its scroll and its erase each a DMAGO waited for): rows 0-28 L4TEST's K lines, the last on row 28,
+    // and the bottom row erased, the junk scrolled off or erased. (A test-method change the owner approved,
+    // 2026-11-27: the case read the rows as soon as the "\r" came, which could be in the middle of that erase.)
+    REQUIRE(r.until("\n", ms(500), r.out.size() - 1));
     auto row = [&](unsigned n) {
         std::string s;
         for (unsigned c = 0; c < 80; ++c)
             s += static_cast<char>(vid(r).card_peek(0x002000 + n * 160 + c * 2));
         return s.substr(0, s.find_last_not_of(' ') + 1);
     };
-    for (unsigned n = 0; n < 30; ++n)
+    for (unsigned n = 0; n < 29; ++n)
         CHECK_EQ(row(n), std::string("K 00 00"));
+    CHECK_EQ(row(29), std::string());
 }
 
 // --- B7: function 83's DM_BANK8 (b7-plan.md §2.3, §4 D1-D5; proposed) ------------------------------------------
@@ -1210,6 +1225,32 @@ TEST(dm_bank8_needs_a_block_and_is_the_last_operation)
     CHECK_EQ(f83(r, {DM_NONE, 0xEE, 0xEE}), std::string("FF FF"));
     CHECK_EQ(r.bridge().map(), 1);
     CHECK_EQ(r.machine->bus().peek(NB_MAPREG), 1);
+}
+
+TEST(an_abandoned_function_82_leaves_the_next_call_s_w2_on_the_bios)
+{
+    // The subsystems step (S3): functions 82 and 83 run in the media block (58), and PGET and PPUT put W2 back on
+    // the block W2OWN names, the media block's for them. Function 82 with its block in the I/O hole is abandoned
+    // in PMAP (A = X = $FF), W2OWN still the media block's; the next call, 78 with a block, reads it by PGET and
+    // then calls the BIOS's RNGOK and RNGBYTE in W2 directly. BDOSENT puts W2OWN back on the BIOS's block at
+    // every call, so the bytes come right: the north bridge's fixed stream's first 8 (CcpRig's chip,
+    // Atecc608::splitmix(1); nothing else in OODOS draws from it). Without that, 78 would jump into the media block.
+    CcpRig r;
+    REQUIRE(r.ok);
+    open(r, "X");
+    CHECK_EQ(command(r, 'G', "G", {82, 0x10, 0xC0}), std::string("FF FF")); // its block at $C010
+    constexpr uint32_t BLK = 0x2140;
+    r.poke(BLK, std::vector<uint8_t>{1, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0xA5}); // RN_FILL, 8 bytes
+    CHECK_EQ(command(r, 'G', "G", {78, BLK & 0xFF, BLK >> 8}), std::string("00 00"));
+    Atecc608::Source src = Atecc608::splitmix(1);
+    std::vector<uint8_t> want;
+    for (int i = 0; i < 8; ++i)
+        want.push_back(src());
+    CHECK(mem(r, BLK + 2, 8) == want);
+    CHECK_EQ(r.phys(BLK + 10), 0xA5); // nothing past them
+    // And 82 abandoned again, then 83: the media block mapped afresh by its thunk.
+    CHECK_EQ(command(r, 'G', "G", {82, 0x10, 0xC0}), std::string("FF FF"));
+    CHECK_EQ(f83op(r, DM_CONSOLE), std::string("00 00"));
 }
 
 int main() { return run_all(); }

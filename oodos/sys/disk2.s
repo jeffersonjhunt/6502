@@ -1,7 +1,14 @@
 ; OODOS's Disk II driver (hw/oodos.md, "The plan, phase 6", 6c): the card
-; in native mode (disk2.inc), drives 1 and 2, O: and P:. Block 61, with
-; the BIOS (bios.s), whose apple-do layer calls it: a whole track read into
-; a 4 KB buffer of block 29, and one 256-byte sector written from it.
+; in native mode (disk2.inc), drives 1 and 2, O: and P:. Where the code
+; lives: block 30 (DISK_BLOCK), a driver block of its own (the subsystems
+; step, 2026-11-27), $0000-$1FFF, O:'s and P:'s directory buffers above it.
+; The BIOS's apple-do layer (bios.s, block 61) calls it through CALLDSK in
+; common memory (irq.s), which maps the block into W2 for the call: routine
+; X of D2TAB, at the block's head ($8000), its arguments in SYSBSS (D2DRV,
+; D2TGT, D2FS) and Y. It is loaded whether or not a card is fitted; only
+; BINIT's D2INIT, for a card, ever maps it. It calls nothing outside the
+; block. A whole track is read into a 4 KB buffer of block 29 or 30, and
+; one 256-byte sector written from it.
 ;
 ; The disk is DOS 3.3's 16-sector format, as a .dsk is written out (the
 ; emulator's DiskImage::from_sectors): each sector an address field (D5 AA
@@ -96,10 +103,10 @@
         .endif
 .endmacro
 .importzp TMP, SPTR
-.export D2INIT, D2START, D2STOP, D2TRACK, D2WSEC, D2MEDIA, D2CODE62, D2FS, D2GOTF
+.export D2DRV, D2TGT, D2FS, D2GOTF     ; the BIOS's: CALLDSK's arguments, and an answer
 .export D2WRIT, D2DMAS                 ; common.s's NMI: a write cut short
 .export D2BLK                          ; the BIOS's: the buffer's block, for W1
-.export D2LAST, SPIN                   ; the BIOS's MEDIA: a stalled clock
+.export D2LAST                         ; the BIOS's MEDIA: a stalled clock
 .import EVDIRTY                        ; irq.s's: the event area's counter written whole
 
 STEP_MS         = 3
@@ -112,31 +119,32 @@ TRIES           = 3
 
 .segment "SYSBSS"
 D2DRV:          .res    1              ; the drive, 0 or 1
-D2HT:           .res    2              ; each drive's half track, $FF: not known (recalibrate)
 D2TGT:          .res    1              ; the track wanted
-D2BUFH:         .res    1              ; the track buffer's page in W1's view ($40-$7F)
 D2BLK:          .res    1              ; and its block (29 or 30)
-D2GOT:          .res    2              ; physical sectors read, bit n
 D2GOTF:         .res    2              ; and as the file's sectors: D2TRACK's answer
-D2TRY:          .res    1
-D2CNT:          .res    2              ; ADDR's budget
-D2TRK:          .res    1              ; the last address field's track, sector
-D2SEC:          .res    1
-D2X:            .res    1              ; the running XOR
-D2W1:           .res    1              ; W1 as the caller had it
 D2FS:           .res    1              ; D2WSEC's file sector
-D2FIRST:        .res    1              ; SPIN's first sample
-D2HTT:          .res    1              ; STEPTO's target half track
 D2LAST:         .res    1              ; the drive the card last selected, $FF none: the other's motor is off
 D2WRIT:         .res    1              ; 1 while WLOOP writes (NMI's: Q7 off, DMA back)
 D2DMAS:         .res    1              ; DMA_CONTROL as it was, for WLOOP's end, or NMI's
-D2CP:           .res    1              ; the caller's P: whether D2UNM turns interrupts back on
-D2MSK:          .res    1              ; 1 while the driver has them off for a field
 
-.segment "BIOS"
+; F1 (review r1): these stay in SYSBSS, the system block's $0300-$07FF: the NMI reads them with only W0 on
+; the system block.
+.assert D2WRIT >= $0300 && D2WRIT + 1 <= $0800, lderror, "D2WRIT must stay in SYSBSS (the NMI reads it)"
+.assert D2DMAS >= $0300 && D2DMAS + 1 <= $0800, lderror, "D2DMAS must stay in SYSBSS (the NMI reads it)"
+
+.segment "DISK2"
 
 ; ---------------------------------------------------------------------------
 ; Entries
+
+; The head, at the block's first byte: CALLDSK's routine X (sys.inc's D2_*).
+; D2START, D2MEDIA, D2TRACK and D2WSEC are each entered just before their
+; first byte, where their argument is loaded from SYSBSS (CALLDSK has X).
+D2ENT:          JMP     (D2TAB,X)
+.assert D2ENT = DRV_HEAD, lderror, "the Disk II's head is its block's first byte, CALLDSK's DRV_HEAD"
+D2TAB:          .word   D2INIT, D2STRT, D2STOP, D2TRKA, D2WSCA, D2MEDA, SPIN
+.assert D2_INIT = 0 && D2_START = 2 && D2_STOP = 4 && D2_TRACK = 6, error, "D2TAB is in sys.inc's D2_* order"
+.assert D2_WSEC = 8 && D2_MEDIA = 10 && D2_SPIN = 12, error, "D2TAB is in sys.inc's D2_* order"
 
 ; Cold boot: the heads not known, the decode table made.
 D2INIT:         LDA     #$FF
@@ -156,7 +164,8 @@ D2INIT:         LDA     #$FF
                 RTS
 
 ; Drive X (0 or 1) selected and its motor on, read mode. Carry set if its
-; disk wasn't turning: it may have been changed.
+; disk wasn't turning: it may have been changed. CALLDSK's: the drive D2DRV.
+D2STRT:         LDX     D2DRV
 D2START:        JSR     D2MEDIA
                 LDA     DISK2_MOTORON
                 RTS
@@ -167,7 +176,8 @@ D2STOP:         LDA     DISK2_MOTOROFF
                 RTS
 
 ; Drive X selected (its motor as it was): carry set if its disk isn't
-; turning, so may have been changed since it last turned.
+; turning, so may have been changed since it last turned. CALLDSK's: D2DRV.
+D2MEDA:         LDX     D2DRV
 D2MEDIA:        STX     D2DRV
                 CPX     D2LAST
                 PHP                    ; Z: the card had this drive
@@ -189,7 +199,8 @@ D2MEDIA:        STX     D2DRV
 ; view (W1 put on block 29 here), the file's 16 sectors in order. A = 0 and
 ; D2GOTF the file's sectors read (all 16, unless a field stayed bad for
 ; three tries: the others are good); A = 1 none read (no disk, no card
-; answering, the head nowhere it should be).
+; answering, the head nowhere it should be). CALLDSK's: the track D2TGT.
+D2TRKA:         LDA     D2TGT
 D2TRACK:        STA     D2TGT
                 STY     D2BUFH
                 PHP
@@ -251,7 +262,9 @@ D2TRACK:        STA     D2TGT
                 RTS
 
 ; File sector D2FS of track A of drive D2DRV written from the buffer at
-; page Y (W1's view). A = 0, 1 an error, 2 write-protected.
+; page Y (W1's view). A = 0, 1 an error, 2 write-protected. CALLDSK's: the
+; track D2TGT.
+D2WSCA:         LDA     D2TGT
 D2WSEC:         STA     D2TGT          ; interrupts off from the field's D5 to the end of
                 PHP                    ; the write (ADDR's D2MASK), the caller's flag back
                 PLA                    ; on every way out (D2UNM)
@@ -896,3 +909,20 @@ NIBBUF:         .res    512            ; the field to write: page-aligned, no in
 DEC62:          .res    256            ; a disk byte's six-bit value, $FF not one of the code
 VBUF:           .res    342
 AUXA:           .res    16 * 86        ; each sector's 86 low values, till COMBINE
+
+; The driver's own variables (the subsystems step, S6): what nothing outside
+; this block reads. SYSBSS keeps those the BIOS and the NMI read.
+D2HT:           .res    2              ; each drive's half track, $FF: not known (recalibrate)
+D2BUFH:         .res    1              ; the track buffer's page in W1's view ($40-$7F)
+D2GOT:          .res    2              ; physical sectors read, bit n
+D2TRY:          .res    1
+D2CNT:          .res    2              ; ADDR's budget
+D2TRK:          .res    1              ; the last address field's track, sector
+D2SEC:          .res    1
+D2X:            .res    1              ; the running XOR
+D2W1:           .res    1              ; W1 as the caller had it
+D2FIRST:        .res    1              ; SPIN's first sample
+D2HTT:          .res    1              ; STEPTO's target half track
+D2CP:           .res    1              ; the caller's P: whether D2UNM turns interrupts back on
+D2MSK:          .res    1              ; 1 while the driver has them off for a field
+.assert >D2HT = >(D2HT + 1) && >D2GOT = >(D2GOT + 1), lderror, "D2HT and D2GOT each in one page (indexed)"

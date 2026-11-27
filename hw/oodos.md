@@ -1,6 +1,6 @@
 # OODOS: One Off DOS #
 
-Draft, 2026-10-26; OODOS 0.18 since 2026-11-26 (the cleanup pass: superseded card and bridge revisions and pre-1.0 version gates removed, ROM BIOS 0.22, sound card firmware 1.1); 0.17 since 2026-11-24 (sound card revision 3, the card as a device: function 82 numbered afresh as one table, OOLIB interface 18, ROM BIOS 0.21, [below](#oodos-017-sound-card-revision-3)); 0.16 since 2026-11-22 (north bridge revision 3, the random source and the common hole, OOLIB interface 17, ROM BIOS 0.20, [below](#oodos-016-north-bridge-revision-3)); 0.15 since 2026-11-21 (the serial line's receive buffer and function 85, OOLIB interface 16, [below](#the-serial-receive-buffer)); 0.14 since 2026-11-21 (OOLIB interface 15); 0.13 since 2026-11-20 (full-resolution sprites, function 83's `DM_POINTER` with 64 + the sprite and SPRCTL cleared at the warm boot, OOLIB interface 14, [sprites640.md](sprites640.md)); 0.12 since 2026-11-20 (the 640×480 colour layers and function 83's `DM_VFILLW`, OOLIB interface 13, [video640.md](video640.md)); 0.11 since 2026-11-18 (`APPLE2 n` and ROM A's IIe images, bank 8 as RAM, OOLIB interfaces 11 and 12, [design.md](design.md#b5-as-built)). The plan for the OO-1's disk operating system: CP/M Plus (CP/M 3) written again for the
+Draft, 2026-10-26; OODOS 0.19 since 2026-11-27 (the subsystems step: the Disk II, sound and video drivers, the CCP, the loader and cold boot moved into blocks of their own, OOLIB interface 19, [below](#oodos-019-the-subsystems-step)); 0.18 since 2026-11-26 (the cleanup pass: superseded card and bridge revisions and pre-1.0 version gates removed, ROM BIOS 0.22, sound card firmware 1.1); 0.17 since 2026-11-24 (sound card revision 3, the card as a device: function 82 numbered afresh as one table, OOLIB interface 18, ROM BIOS 0.21, [below](#oodos-017-sound-card-revision-3)); 0.16 since 2026-11-22 (north bridge revision 3, the random source and the common hole, OOLIB interface 17, ROM BIOS 0.20, [below](#oodos-016-north-bridge-revision-3)); 0.15 since 2026-11-21 (the serial line's receive buffer and function 85, OOLIB interface 16, [below](#the-serial-receive-buffer)); 0.14 since 2026-11-21 (OOLIB interface 15); 0.13 since 2026-11-20 (full-resolution sprites, function 83's `DM_POINTER` with 64 + the sprite and SPRCTL cleared at the warm boot, OOLIB interface 14, [sprites640.md](sprites640.md)); 0.12 since 2026-11-20 (the 640×480 colour layers and function 83's `DM_VFILLW`, OOLIB interface 13, [video640.md](video640.md)); 0.11 since 2026-11-18 (`APPLE2 n` and ROM A's IIe images, bank 8 as RAM, OOLIB interfaces 11 and 12, [design.md](design.md#b5-as-built)). The plan for the OO-1's disk operating system: CP/M Plus (CP/M 3) written again for the
 W65C02S and the backplane. As in [design.md](design.md), each section separates what is **decided** from what is
 **proposed**; open questions are collected at the end.
 
@@ -174,12 +174,15 @@ back in A (low) and X (high), as CP/M 3 returns it in A and HL.
 
 | Where | What |
 |---|---|
+| Block 58 | the media block: the sound and video drivers, W2 while they run (since OODOS 0.19) |
+| Block 59 | the CCP's block: the CCP, its DIAG, the loader and cold boot, W3 at the prompt (since OODOS 0.19) |
 | Block 60 | the banked BDOS |
-| Block 61 | the OODOS BIOS and drivers |
-| Block 62 | W3 while a program runs: OODOS's resident code and common memory; VEC points here too |
+| Block 61 | the OODOS BIOS and its console text |
+| Block 62 | W3 while a program runs and in every BDOS call: OODOS's resident code and common memory; VEC points here too |
 | Block 63 | the ROM BIOS and Monitor, as now, so Break still reaches the monitor |
 | Block 31 (the top of bank 7) | the system's zero page, stack and data |
-| Rest of banks 6–7 | deblocking buffers (BCBs), directory buffers, hash tables |
+| Block 30 | the Disk II's driver, W2 while it runs, and O:'s and P:'s directory buffers (since OODOS 0.19) |
+| Rest of banks 6–7 | deblocking buffers (BCBs), track buffers, hash tables |
 | Banks C–D | the M: RAM disk |
 | Banks 1–5 | blocks programs can ask for (GW-BASIC's banked code, below) |
 
@@ -478,8 +481,10 @@ The addresses after the jump table aren't fixed: programs find FARCALL through f
 | +9–+15 | reserved, 0 |
 | +16 | 8 bytes a segment: its physical address (3 bytes), its length in bytes (2, at most 16 KB), the record of the file it starts at (2), reserved (1) |
 
-Each segment's bytes start on a record. A segment must lie inside block 31 or blocks 60–62 and not overlap
-another, or OOLDR refuses the file.
+Each segment's bytes start on a record. A segment must lie inside blocks 30–31 or blocks 58–62 and not overlap
+another, or OOLDR refuses the file. Those are the blocks no program reaches, by allocation or by a DMA segment:
+the system's data blocks and the driver blocks (`system.inc`'s `SYS_LOAD_*`, which `mksys.py` reads; the
+subsystems step, 2026-11-27, widened them from block 31 and blocks 60–62).
 
 **OOLDR** is `/BOOT.BIN`, loaded at `$1000` by the BIOS's `C80CR`:
 
@@ -511,7 +516,7 @@ units table gives each unit's sectors and read-only flag, so nothing is handed o
   first, so a unit left from an earlier boot doesn't become a drive.
 - **The header:** the entry must be in `$C800–$FFFF` (block 62 through W3, past the I/O hole) and in a segment;
   each segment must not be empty, must start after the header (record 1 on) and lie inside the file (its record
-  and length within the file's records); a segment may run from one of blocks 60–62 into the next; the reserved
+  and length within the file's records); a segment may run from one of blocks 58–62 into the next, or from block 30 into 31; the reserved
   bytes aren't looked at, by OOLDR or by `mksys.py --check`, which refuses exactly what OOLDR does (so a later
   minor version may use them). Everything is checked before anything is loaded.
 - **The card:** every wait for it, OOLDR's and the CP/M reader's, is bounded at about a second; then the command is
@@ -533,6 +538,8 @@ windows and a fresh stack. An unknown name prints `NAME?`, as CP/M does. Warm bo
   `oodos/sys/mksys.py`: four segments, the BDOS at `$F0000` (block 60), the BIOS at `$F4000` (61), block 62's
   resident code from `$F8800` (`$C800`) and common memory at `$FB800` (`$F800`, the whole 2 KB, to the vectors).
   Nothing is loaded into block 31: cold boot clears and sets it. Its entry is cold boot's first byte, `$C800`.
+  *(Since OODOS 0.19, seven segments: the Disk II's block from `$78000`, the media block from `$E8000` and the
+  CCP's block from `$EC800` besides, and the entry is common memory's `COLD0`: [below](#oodos-019-the-subsystems-step).)*
 - **The system block (31)** in the BDOS's and BIOS's view: `$00–$EF` zero page, `$F0–$FF` the stub's copy of the
   program's A, X, S and WIN0–WIN3 and the BIOS's two word parameters, `$0100` the stack, the SCB at `$0200`, the
   BDOS's and BIOS's variables from `$0300`, a sector's buffer at `$0800` and the way to the monitor at `$0A00`.
@@ -1051,7 +1058,8 @@ tests.
   OODOS slots refused; bank 8 the program's RAM after function 83's `DM_BANK8`, since OODOS 0.11 (B7); banks 9–B ordinary
   RAM since revision 2) and E (native mode may use bank E: the BIOS's `C806R`
   copies the IIe ROM into it from the cartridge each time Apple mode starts; from ROM A's images since B5); refused are banks 6–7 (the hash, the buffers, the
-  system block), C–D (M:) and blocks 60–63 (the BDOS, the BIOS, block 62, the ROM BIOS's copy), and anything past
+  system block), C–D (M:) and blocks 58–63 (the media and CCP blocks since OOLIB interface 19, the BDOS, the BIOS,
+  block 62, the ROM BIOS's copy), and anything past
   `$FFFFF`. Flash has no physical address (a window's ROM bit), so it can't be named. A DMA address whose records
   run past `$FFFF` is refused as without a segment. Refused memory is the error any memory that isn't gets: A = X =
   `$FF` and nothing done, checked before the first record for 20, 21, 33, 34 and 40 (after the FCB's drive and a
@@ -1154,7 +1162,7 @@ tests.
   whose rescan failed (`RESCAN` gives a carry: SELDSK's 0; that is also A: with no image, so a card with
   nothing on A: refuses every 74, which can't happen while OODOS runs from A:: accepted at round 2); the warm boot's segment reset is tested from a
   segment MEMTEST D leaves set. Each fix's test fails without it, but `SEGOK`'s: OODOS's own blocks come in runs
-  of 4 or 8 (24–31, 48–55, 60–63), so no span of at most three blocks has an allowed first and last block around
+  of 4 or more (24–31, 48–55, 60–63; 58–63 since OODOS 0.19), so no span of at most three blocks has an allowed first and last block around
   a refused one, and the first-and-last check refused the same spans. Common memory in an allocated block is
   deferred (phase 7, [Open Questions](#open-questions)).
 - OODOS.SYS stayed 0.2 here; 0.3 (2026-11-05) is phase 5's end.
@@ -2238,7 +2246,8 @@ design it fills in is [RSXs and programs](#rsxs-and-programs), [The program head
 
 - **CP/M 3's CCP is a transient** and loads programs through the LOADER, an RSX of its own at the chain's end;
   OODOS's CCP is resident in block 62, so the loader is too (ours: no LOADER RSX, decided 2026-11-04). It is CCP
-  code, in block 62's code window, and runs in the program's context (its windows and stack, W3 on block 62),
+  code, in block 62's code window (the CCP's block, 59, since OODOS 0.19), and runs in the program's context (its
+  windows and stack, W3 on that block),
   calling the BDOS at `$BFFD`, the chain's end, so no RSX sees its reads. **Function 59 is its door,** and the CCP
   loads every program through it as well, so there is one loader, not two. The CCP's `LOADCOM` and `CHECKHDR`
   become the loader's.
@@ -6283,7 +6292,78 @@ offsets up to `$BFFF` it names the CPU's own addresses: a PEEK of VARPTR's resul
   offset in the segment), and is refused whole if it passes `$FFFFF`, meets bank 8, or has a 16 KB block 83 won't
   copy from (a 1-byte probe of each). USR under any segment but 0 is Illegal function call.
 
-#### Testing ####
+#### OODOS 0.19: the subsystems step ##
+
+Built 2026-11-27 (branch feat/subsystems; the plan in [roadmap-memory.md](roadmap-memory.md), the owner's four
+decisions of that day). OODOS's drivers, its CCP, loader and cold boot leave the resident blocks for blocks of their
+own, mapped only while they run. OOLIB's interface is 19: functions 51, 82 and 83 no longer reach blocks 58–63.
+
+### The blocks, as built ###
+
+| Block | Window while it runs | What | Reached by |
+|---|---|---|---|
+| 30 | W2 `$8000–$9FFF` | the Disk II's driver; O:'s and P:'s directory buffers at `$2000` and `$3000` | `CALLDSK` (common memory), from the BIOS's apple-do layer |
+| 58 | W2 `$8000–$BFFF` | the media block: the sound and video drivers, their handlers, a second `DMAGO` (`dmago.inc`) | `CALL61` (the handlers, the bell), and functions 82 and 83 by thunks in block 60 |
+| 59 | W3 `$C800–$F7FF` | the CCP's block: the CCP, its DIAG, the loader, cold boot, their buffers | `CCPGO` (the warm boot), `LDOOR` (function 59), `COLD0` (the entry, BOOT) |
+
+- **W3 is block 62 in every BDOS and BIOS call** and while a program runs; it is the CCP's block only at the
+  prompt and in function 59. The CCP's GO puts it back on 62 before `$0300` (`TPAGO`). Interrupt handlers reach
+  block 62's code through `CALL62`, whatever W3 holds.
+- **W2 inside a call** is block 61 but while a driver block runs. `W2OWN` (SYSBSS) is the block `PGET`, `PPUT` and
+  `PPUTN` put back: `BDOSENT` sets it to 61 at every call, and the 82/83 thunks to 58, so a call abandoned in PMAP
+  leaves nothing behind for the next.
+- **Calls out of the media block:** `SIENSET` from block 60 through `SIEN60`; `CRTREGS` through `CRTR62` (RES2);
+  `DM_LOAD`'s file work through `LDGO60`; `DMAGO` by its own copy.
+- **OODOS.SYS** has seven segments (`mksys.py`, OOLDR and the rig take blocks 30–31 and 58–62: `system.inc`'s
+  `SYS_LOAD_*`), and its entry is common memory's `COLD0`, which turns the hole on and maps the CCP's block.
+- **Variables:** what only a driver reads lives in its block; SYSBSS keeps what other code reads, what `PPUTN`
+  reads with W2 on the program's block, and DMA sources named by physical address. The loader's `WBF` stays in the
+  CCP's block (the CCP reads it with W0 on block 0); `F_TERM` maps that block into W3 for its store.
+
+### Memory, as built (`make -C oodos/sys sizes` and the map) ###
+
+| Part | Before (0.18) free | After (0.19) free |
+|---|---|---|
+| Block 60 (BDOS) | 285 | 542 |
+| Block 61 (BIOS) | 788 | 11,358 |
+| Block 62's window `$C800–$F7FF` | 192 | 10,303 |
+| Common memory | 61 | 25 |
+| SYSBSS | 26 | 166 |
+| Block 30's code half | — | 3,642 (4,550 used of 8,192) |
+| Block 58 (media) | — | 9,534 (6,850 used) |
+| Block 59 (CCP) `$C800–$F7FF` | — | 2,162 (8,813 code and 1,313 buffers) |
+
+### The records (the owner's table) ###
+
+| Figure | As built | Pinned by, ceiling |
+|---|---|---|
+| `CALLDSK`'s switch, a Disk II call with no argument | 46 cycles (measured); an argument's store and load 8 more, the caller's `LDX #` 2 | test_oodos_disk2, 50 |
+| `CALL61` (every handler, the bell) | +0: its instructions as before | test_oodos_input's tick 143; the frames 231, 447 |
+| Functions 82 and 83 | +13 a call (the thunk) | GW-BASIC's caps |
+| Every BDOS call | +6 (`BDOSENT`'s `W2OWN`) | as above |
+| Each `PGET`/`PPUT` | +2 (`LDX W2OWN`) | as above |
+| `CRTREGS` from the media block (`DM_CONSOLE`, `DM_BANK8`) | +14 | — |
+| `SIENSET` from block 60 (function 80's open and close) | +24 | — |
+| The warm boot; a program's start | +6 (`CCPGO`); +8 (`TPAGO`) | — |
+| A tick, no area / layout 1 / layout 2 | 143 / 188 / 241 (unchanged) | test_oodos_input |
+| The tick hook (debug build) | 438 (unchanged) | test_oodos_clock_debug, 438 |
+| GW-BASIC's whole-window scroll | 13,335 without handlers, 13,947 with | test_gwbasic_screen, 14,000 |
+| A key with no trap (KEYEV) | A 297, F1 354 (unchanged) | test_gwbasic_sound, 310 and 370 |
+| The BDOS stub; a BIOS call; FARCALL | 142 in, 98 out; +51; +281 (unchanged) | test_oodos_sys |
+
+### What the tests changed ###
+
+- New guards: the CALLDSK record; function 82 abandoned in the I/O hole, then 78 by a block (W2OWN); DM_COPY and a
+  DMA segment refused at blocks 58 and 59, block 57's last record accepted; W3 at the CCP's start 59 and at a
+  program's 62; BOOT's entry `COLD0`; OOLDR, mksys and the rig at the new ranges' edges. Each was seen failing with
+  its mutant (the commits name them).
+- Test-method changes (the owner's, 2026-11-27): two cases that read a half-finished state now wait for the state
+  they mean (the console's last line feed; a PTRIG whose read is still to come); KEYEV's records find it with P6's
+  block in W3, not by address alone (block 62's `QEV` came to sit at its address); free-space figures are not
+  checked (FILES's bytes free).
+- The plan's guard for BOOT through function 50 couldn't be built: function 50 refuses BOOT (CP/M 3's rule).
+
+## Testing ####
 
 - **The oracle: PC-BASIC, in a throwaway container only.**
   - `oodos/gwbasic/tools/oracle.sh` (new, map rule `none`: run by hand) builds a container from a pinned Python

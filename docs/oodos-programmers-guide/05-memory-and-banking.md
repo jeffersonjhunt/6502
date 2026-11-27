@@ -25,13 +25,14 @@ aperture slot 1 in W1 (writing `NB_WIN1`, and since interface version 12 `NB_WIN
 | 0–2 | 0 | the program: zero page, stack, base page and TPA |
 | 3 | 0 | not allocated by 53–58; a DMA segment may reach it |
 | 4–23 | 1–5 | the blocks programs allocate (53–58): 20 blocks, 320 KB |
-| 24–31 | 6–7 | OODOS's: the directory hashes, the sector buffers, the system block |
+| 24–31 | 6–7 | OODOS's: the directory hashes, the sector buffers, the Disk II's block (30), the system block |
 | 32 | 8 | RAM; while AP8 is set (OODOS's default), the video card's aperture, slot 0: the console's card memory, OODOS's (since OODOS 0.9, revision 2: [below](#video-memory-on-revision-2)) |
 | 33 | 8 | RAM; while AP8 is set, the aperture's slot 1: the program's card memory, through OOLIB |
 | 34–35 | 8 | RAM; while AP8 is set, the aperture's slots 2 and 3, OODOS's. After `DM_BANK8` (since OODOS 0.11, B7) blocks 32–47 are all the program's RAM |
 | 36–47 | 9–B | ordinary RAM, the running program's (not allocated by 53–58); OOLIB stages its asset loads in `$BF000–$BFFFF` unless the program moves `GX_STAGE` |
 | 48–55 | C–D | M:, the RAM disk |
-| 56–59 | E | not allocated: Apple II mode copies the IIe ROM here each time it starts; a DMA segment may reach it |
+| 56–57 | E | not allocated; a DMA segment may reach them (Apple II mode copies the IIe ROM into bank E each time it starts) |
+| 58–59 | E | OODOS's: its media block (the sound and video drivers) and its CCP's block (since OODOS 0.19, OOLIB interface 19) |
 | 60–63 | F | the BDOS, the BIOS, OODOS's resident block, and the ROM BIOS's copy |
 
 The design record has the layout and why: [hw/oodos.md, "Banking"](../../hw/oodos.md#banking).

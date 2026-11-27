@@ -88,7 +88,7 @@
 ; O: and P: (6c) are the Disk II's drives 1 and 2 (disk2.s), when cold boot
 ; found the card: apple-do too, the same layer, each with two track buffers
 ; of its own, one for the directory's track (3) and one for any other (block
-; 29 $1000 and $2000, block 30 $0000 and $1000), read a whole track at a
+; 29 $1000 and $2000, block 30 $2000 and $3000), read a whole track at a
 ; time and written through a sector at a time. A disk that had stopped
 ; turning (or the card had the other drive) when an access starts may have
 ; been changed: its buffers are emptied, unless the BDOS checked the disk in
@@ -105,6 +105,7 @@
 .setcpu "65C02"
 .include "sys.inc"
 .include "oodos.inc"                    ; 78's RS_ names (RNGOK)
+.include "dmago.inc"
 .import WARM, COLD
 .import CRTINIT, CRTOUT
 .export CONST, CONIN, CONOUT, LIST, AUXOUT, AUXIN, HOME, SELDSK, SETTRK, SETSEC
@@ -113,8 +114,10 @@
 .export RNGOK, RNGNEW, RNGBYTE
 .export HOLEON, BINIT, MFORMAT, DAYS2DATE, DMAGO, RDRUN, DRVRO, DRVCHG, SDMNT, UNITSAV, MEDIA, FORGET, FORGETD, VOUCH
 .export RAWF, DRVAPL, MNTGEN           ; the BDOS's function 76 (6d)
+.export DSAVE, DLEFT                   ; DMAGO's, for video.s's copy
 .exportzp TMP, SPTR                    ; disk2.s's too
-.import D2INIT, D2START, D2STOP, D2TRACK, D2WSEC, D2MEDIA, D2FS, D2GOTF, D2BLK, D2LAST, SPIN
+.import D2DRV, D2TGT, D2FS, D2GOTF, D2BLK, D2LAST ; disk2.s's (block 30, through CALLDSK)
+.import CALLDSK                        ; irq.s's, in common memory
 .exportzp TYEAR, TMONTH, TDATE, SRCP, DSTP, DCOUNT
 .exportzp DMABANK, CURBANK, XPEND      ; WARM resets them
 .export TESC                           ; and TTYOUT's escape state
@@ -1118,8 +1121,9 @@ APPLEIO:        STZ     BUFIX          ; an SD unit's: straight to the layer
                 ROR     ARECENT        ; before the motor's on (the stall check looks at
                 LDA     BUFIX          ; the card's drive as it was): bit 7 not recent
                 DEC     A
-                TAX
-                JSR     D2START        ; motor on; carry set: it wasn't turning
+                STA     D2DRV
+                LDX     #D2_START
+                JSR     CALLDSK        ; motor on; carry set: it wasn't turning
                 BCC     @turning
                 LDX     CURDRV         ; checked by the BDOS in this call: kept
                 INX
@@ -1141,7 +1145,8 @@ APPLEIO:        STZ     BUFIX          ; an SD unit's: straight to the layer
                 STA     BUFIX
 @data:          JSR     APPLE1
                 PHA
-                JSR     D2STOP         ; off: the card keeps it turning a second
+                LDX     #D2_STOP
+                JSR     CALLDSK        ; off: the card keeps it turning a second
                 PLA
                 CMP     #0
                 RTS
@@ -1175,7 +1180,9 @@ MEDIA:          TXA
                 TAX
                 JSR     RECENT         ; its own last access within the second (the
                 BCC     @same          ; run-on): taken as the same disk, the card not asked
-                JMP     D2MEDIA        ; else the card, the buffers kept: the BDOS checks, then forgets
+                STX     D2DRV          ; else the card, the buffers kept: the BDOS checks, then forgets
+                LDX     #D2_MEDIA
+                JMP     CALLDSK
 @same:          RTS
 
 ; The run-on, timed by the drive's own last access (6c's review, the owner's
@@ -1193,7 +1200,8 @@ RECENT:         JSR     NOW
                 BCS     @trust         ; the second from the stamp, which is taken before the
                 JSR     SAMEST         ; I/O: the emulator's is 0.998 s after the motor-off,
                 BCS     @trust         ; the I/O's time on top; a run-on a little short (a
-                JSR     SPIN           ; real card's 556) can give a false stall in the
+                LDX     #D2_SPIN       ; real card's 556) can give a false stall in the
+                JSR     CALLDSK
                 BCC     @trust         ; last ms of a second, which costs a directory read
                 JSR     UNTICK         ; stalled: nothing trusted until it goes forward again
                 PLX
@@ -1400,7 +1408,9 @@ APPLE1:         LDA     #2             ; CP/M's 512-byte sector: two halves; fun
 @disk2:         STA     D2FS           ; the Disk II's sector of the track
                 JSR     D2PAGE
                 LDA     TRACK
-                JSR     D2WSEC
+                STA     D2TGT
+                LDX     #D2_WSEC
+                JSR     CALLDSK
                 BNE     @failed
                 LDX     AK             ; that sector good in the buffer now
                 JSR     MASKBIT
@@ -1508,7 +1518,9 @@ TRKLOAD:        LDA     BUFIX
                 BEQ     @sd
                 JSR     D2PAGE         ; O: or P:: the whole track off the disk
                 LDA     TRACK
-                JSR     D2TRACK
+                STA     D2TGT
+                LDX     #D2_TRACK
+                JSR     CALLDSK
                 BNE     @done
                 LDA     BUFIX
                 ASL     A
@@ -1836,99 +1848,7 @@ SYSWIN:         .byte   SYS_BLOCK, BDOS_BLOCK, BIOS_BLOCK, RES_BLOCK
 ; as one transfer's would: each block starts where the last ended. DCOUNT,
 ; SRCP and DSTP are kept, as they were before the blocks: the addresses are
 ; stepped for each block and put back after (DSAVE). Uses A, X, Y.
-DMA_CHUNK       = 2048
-.assert DMA_CHUNK * 2 + 400 < TICK_CYCLES, error, "a DMAGO block and its setting up within a tick"
-DMAGO:          LDX     #1             ; the addresses' high two bytes kept: a block
-@save:          LDA     SRCP + 1,X     ; steps only them
-                STA     DSAVE,X
-                LDA     DSTP + 1,X
-                STA     DSAVE + 2,X
-                DEX
-                BPL     @save
-                SEC
-                LDA     DCOUNT
-                SBC     #1
-                STA     DLEFT
-                LDA     DCOUNT + 1
-                SBC     #0
-                STA     DLEFT + 1      ; $FFFF: 65,536
-                LDA     DMA_CONTROL
-                PHA
-                AND     #<~DMA_SEL
-                ORA     #DMA_MASTER | DMA_SEL3 ; the window on channel 3
-                STA     DMA_CONTROL
-@block:         LDA     #DMA_CH3
-                STA     DMA_ABORT
-                LDX     #2
-@regs:          LDA     SRCP,X
-                STA     DMA_ADDR,X
-                LDA     DSTP,X
-                STA     DMA_DEST,X
-                DEX
-                BPL     @regs
-                LDA     DLEFT + 1
-                CMP     #>DMA_CHUNK
-                BCC     @last          ; DMA_CHUNK bytes or fewer left
-                STZ     DMA_COUNT
-                LDA     #>DMA_CHUNK
-                STA     DMA_COUNT + 1
-                JSR     DMA3W
-                SEC
-                LDA     DLEFT + 1
-                SBC     #>DMA_CHUNK
-                STA     DLEFT + 1
-                CLC
-                LDA     SRCP + 1
-                ADC     #>DMA_CHUNK
-                STA     SRCP + 1
-                BCC     @src
-                INC     SRCP + 2
-@src:           CLC
-                LDA     DSTP + 1
-                ADC     #>DMA_CHUNK
-                STA     DSTP + 1
-                BCC     @block
-                INC     DSTP + 2
-                BRA     @block
-@last:          CLC
-                LDA     DLEFT
-                ADC     #1
-                STA     DMA_COUNT
-                LDA     DLEFT + 1
-                ADC     #0
-                STA     DMA_COUNT + 1
-                JSR     DMA3W
-                LDX     #1
-@back:          LDA     DSAVE,X
-                STA     SRCP + 1,X
-                LDA     DSAVE + 2,X
-                STA     DSTP + 1,X
-                DEX
-                BPL     @back
-                PLA                    ; CONTROL as DMAGO found it, SELECT with it
-                STA     DMA_CONTROL
-                RTS
-.assert <DMA_CHUNK = 0, error, "DMAGO steps the addresses' middle bytes alone"
-
-; Channel 3 started as programmed, memory to memory, and waited for: given
-; up (stopped) after 65,536 polls. Only inside DMAGO's stretch, with the
-; window on channel 3.
-DMA3W:          LDA     #DMA_M2M
-                STA     DMA_MODE
-                LDA     #DMA_GO
-                STA     DMA_CTRL
-                LDX     #0
-                LDY     #0
-@wait:          LDA     DMA_CTRL
-                LSR     A
-                BCC     @done
-                DEX
-                BNE     @wait
-                DEY
-                BNE     @wait
-                LDA     #DMA_CH3
-                STA     DMA_ABORT
-@done:          RTS
+                DMAGO_CODE DMAGO, DMA3W ; dmago.inc: video.s has the other copy
 
 ; ---------------------------------------------------------------------------
 ; TIME: the north bridge's clock (hw/design.md, "Real-time clock") and the
@@ -2302,7 +2222,7 @@ RNGBYTE:        JSR     @now           ; the wait's start
                 PLP
                 RTS
 
-; Cold boot's part (block 62's COLD calls these)
+; Cold boot's part (cold.s's COLD, in the CCP's block, calls these; common.s's COLD0 HOLEON)
 
 ; HOLEON: the cold boot's first act, before BINIT turns anything on: the common hole on, A changed. HOLE $BE,
 ; EN with RO clear (FARCALL writes its operand there) on block 62, where common memory is, so with W3 and VEC on 62
@@ -2339,7 +2259,8 @@ BINIT:          LDX     #2 * NTB - 1   ; every track buffer empty (6d's fourth r
                 LDA     DISK2_ID       ; the Disk II: O: and P:
                 CMP     #DISK2_ID_V1
                 BNE     @done
-                JSR     D2INIT
+                LDX     #D2_INIT
+                JSR     CALLDSK
                 LDX     #15            ; no access yet; RECENT trusts nothing until the
 @stamp:         STZ     D2STAMP,X      ; RTC is seen to tick (6c's second review: a
                 DEX                    ; clock that's stopped or no RTC at all)

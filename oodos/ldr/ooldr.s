@@ -40,10 +40,10 @@ MAX_PATH        = 509                  ; MOUNT's sector: the unit, the flags, th
 DRIVES          = 7                    ; A-G: units 1-7
 LIST_ENTRY      = 64
 LIST_NAME       = 8
-SYS_BLOCKS_LO   = $F0000               ; blocks 60-62
-SYS_BLOCKS_HI   = $FC000
-SYS_ZP_LO       = $7C000               ; block 31
-SYS_ZP_HI       = $80000
+SYS_BLOCKS_LO   = SYS_LOAD_HI_FIRST * $4000 ; blocks 58-62 (system.inc)
+SYS_BLOCKS_HI   = (SYS_LOAD_HI_LAST + 1) * $4000
+SYS_ZP_LO       = SYS_LOAD_LO_FIRST * $4000 ; blocks 30-31
+SYS_ZP_HI       = (SYS_LOAD_LO_LAST + 1) * $4000
 SEG_MAX         = $4000
 
 ; DRIVES.TXT's parser, a state a byte (hw/oodos.md's table of lines)
@@ -390,7 +390,7 @@ CHECK:          LDX     #3
                 LDX     #>MENTRY
                 JMP     FAIL
 
-; Each segment: at most 16 KB, inside block 31 or blocks 60-62, inside the
+; Each segment: at most 16 KB, inside blocks 30-31 or blocks 58-62, inside the
 ; file, and clear of the ones before it.
 SEGMENTS:       STZ     seg
                 LDA     #<(header + SH_SEGMENTS)
@@ -443,7 +443,7 @@ SEGMENTS:       STZ     seg
                 STA     starts + 2 * SYS_MAX_SEGMENTS,X
                 ADC     #0
                 STA     ends + 2 * SYS_MAX_SEGMENTS,X
-                LDA     #<SYS_ZP_LO    ; block 31...
+                LDA     #<SYS_ZP_LO    ; blocks 30-31...
                 LDY     #>SYS_ZP_LO
                 STY     num
                 LDY     #^SYS_ZP_LO
@@ -455,7 +455,7 @@ SEGMENTS:       STZ     seg
                 LDY     #^SYS_ZP_HI
                 JSR     END_LE
                 BCS     @placed
-@blocks:        LDA     #<SYS_BLOCKS_LO ; ...or blocks 60-62
+@blocks:        LDA     #<SYS_BLOCKS_LO ; ...or blocks 58-62
                 LDY     #>SYS_BLOCKS_LO
                 STY     num
                 LDY     #^SYS_BLOCKS_LO
@@ -1588,7 +1588,7 @@ MLONG:          .byte   " IS OVER 16 KB", $0D, 0
 MEMPTYSEG:      .byte   " IS EMPTY", $0D, 0
 MRECORD0:       .byte   " STARTS IN THE HEADER", $0D, 0
 MNOENTRY:       .byte   "THE ENTRY IS IN NO SEGMENT", $0D, 0
-MOUTSIDE:       .byte   " IS NOT IN BLOCK 31 OR BLOCKS 60-62", $0D, 0
+MOUTSIDE:       .byte   " IS NOT IN BLOCKS 30-31 OR 58-62", $0D, 0
 MPAST:          .byte   " RUNS PAST THE FILE'S END", $0D, 0
 MSEGMENTS:      .byte   "SEGMENTS ", 0
 MAND:           .byte   " AND ", 0

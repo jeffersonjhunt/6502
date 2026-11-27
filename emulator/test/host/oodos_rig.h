@@ -55,6 +55,7 @@ namespace oodos_rig
     constexpr uint32_t COMMON_PHYS = 62 * BLOCK + 0x3800; ///< $F800 in block 62
     constexpr uint32_t SYS_BLOCK_PHYS = 31 * BLOCK;      ///< bank 0's $0000
     constexpr uint32_t RES_PHYS = 62 * BLOCK;            ///< block 62's $C000
+    constexpr uint32_t CCP_PHYS = 59 * BLOCK;            ///< the CCP's block's $C000: the CCP's and the loader's (S4)
     constexpr uint8_t C_WRITE_FN = 2, C_STAT_FN = 11;    ///< BDOS functions, for timing
     constexpr uint32_t SCREEN = 0xE02000; ///< the console's text: aperture slot 0 at $E00000, AP8 set or clear (B7)
     constexpr uint16_t NB = 0xC680;
@@ -133,10 +134,10 @@ namespace oodos_rig
                 const size_t len = size_t{e[3]} | size_t{e[4]} << 8, rec = size_t{e[5]} | size_t{e[6]} << 8;
                 if (len == 0 || len > 16 * 1024 || rec == 0 || rec * RECORD + len > f.size())
                     return s.fail("segment " + std::to_string(i + 1));
-                const bool in31 = phys >= 31 * BLOCK && phys + len <= 32 * BLOCK;
-                const bool in60 = phys >= 60 * BLOCK && phys + len <= 63 * BLOCK;
-                if (!in31 && !in60)
-                    return s.fail("segment " + std::to_string(i + 1) + " outside blocks 31 and 60-62");
+                const bool low = phys >= 30 * BLOCK && phys + len <= 32 * BLOCK;  // system.inc's SYS_LOAD_LO_*
+                const bool high = phys >= 58 * BLOCK && phys + len <= 63 * BLOCK; // ...and SYS_LOAD_HI_*
+                if (!low && !high)
+                    return s.fail("segment " + std::to_string(i + 1) + " outside blocks 30-31 and 58-62");
                 s.segments.emplace_back(phys, std::vector<uint8_t>(f.begin() + static_cast<long>(rec * RECORD),
                                                                    f.begin() + static_cast<long>(rec * RECORD + len)));
             }
@@ -288,6 +289,9 @@ namespace oodos_rig
     }
     /// Block 61's byte at its CPU address `addr` ($8000-$BFFF: OODOS's BIOS block, sound.s's variables).
     constexpr uint32_t BIOS_BLOCK_PHYS = 61 * BLOCK;
+    /// The media block's byte at its CPU address `addr` ($8000-$BFFF: sound.s's and video.s's code and variables,
+    /// subsystems S3).
+    constexpr uint32_t MEDIA_PHYS = 58 * BLOCK;
 
     /// backplane.machine with the ROM BIOS at its monitor, a card in the slot, and OODOS.SYS to boot.
     struct Rig

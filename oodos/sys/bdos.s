@@ -79,12 +79,14 @@
 .import F_FRAME                        ; irq.s's
 .import F_SERIO                        ; serial.s's
 .import F_INPUT                        ; input.s's
-.import F_SOUND                        ; sound.s's
-.import F_DMAOP                        ; video.s's
+.import F_SOUND                        ; sound.s's (the media block: T_SOUND)
+.import F_DMAOP                        ; video.s's (the media block: T_DMAOP)
+.import LOADGO                         ; bdosfile.s's, for video.s's DM_LOAD (LDGO60)
 .import F_RANDOM                       ; irq.s's (78: oodos.inc's RN_ names there)
 .import VOUCH                          ; bios.s's: O: or P: + 1 checked in this call
 .importzp ROMVER                       ; cold.s's: the ROM BIOS's version, for 77
 .export BDOSENT
+.export W2OWN, LDGO60
 
 ASCII_CR        = $0D
 ASCII_LF        = $0A
@@ -150,6 +152,8 @@ SZ:             .res    3              ; a size or a count, 24 bits
 RR:             .res    3              ; a random record
 
 .segment "SYSBSS"
+W2OWN:          .res    1              ; the block PGET, PPUT and PPUTN put back in W2: BIOS_BLOCK, or
+                                       ;   MEDIA_BLOCK in functions 82 and 83 (BDOSENT, the thunks)
 FC:              .res    FCB_RAND       ; the program's FCB, while a function works on it
 SPAT:           .res    14             ; FIND's pattern: the user, the name, EX, S2
 SSAVE:          .res    14             ; function 17's, for 18
@@ -196,6 +200,8 @@ BDOSENT:        STA     PA
                 STZ     UNRD
                 STZ     PERR
                 STZ     VOUCH
+                LDA     #BIOS_BLOCK    ; the block PGET and PPUT put back in W2: the BIOS's,
+                STA     W2OWN          ;   unless a thunk below says the media block's
                 LDA     SCB_DISK
                 STA     EDRV
                 CPY     #NFUNC
@@ -233,7 +239,7 @@ FJUMPS:
                 .word   F_MCALLOC, F_MCABSALL, F_MCFREE, F_MCALLFREE
                 .word   F_PHYS, F_MOUNT, F_ROM, F_TESTW ; 150: 41
                 .word   F_SECT ; 152: 76 (6d)
-                .word   F_FRAME, F_INPUT, F_SOUND, F_DMAOP ; 154: 80 (L1), 81 (L2), 82 (L3), 83 (L4)
+                .word   F_FRAME, F_INPUT, T_SOUND, T_DMAOP ; 154: 80 (L1), 81 (L2), 82 (L3), 83 (L4)
                 .word   F_ROMVER ; 162: 77 (interface 9, hw/diag.md D1-1)
                 .word   F_SERIO ; 164: 85 (interface 16, serial.s)
                 .word   F_RANDOM ; 166: 78 (interface 17; hw/design.md, "The random source")
@@ -258,9 +264,29 @@ FIDX:
 ; offsets 0-252, every one below 255.
 .assert FIDX - FJUMPS <= 254, error, "FJUMPS has more than 127 handlers: its offsets must stay below 255"
 
+; 82 and 83: the media block in W2 (sound.s, video.s), and the block PGET
+; and PPUT put back (W2OWN) with it. JMPs: RETAX never comes back here. A is
+; the parameter, as FJUMPS's jump has it.
+T_SOUND:        LDX     #MEDIA_BLOCK
+                STX     W2OWN
+                STX     NB_WIN2
+                JMP     F_SOUND
+T_DMAOP:        LDX     #MEDIA_BLOCK
+                STX     W2OWN
+                STX     NB_WIN2
+                JMP     F_DMAOP
+; DM_LOAD's file work (video.s's, to bdosfile.s's LOADGO): W2 and W2OWN back
+; on the BIOS's block first, as LOADGO has always run.
+LDGO60:         LDX     #BIOS_BLOCK
+                STX     W2OWN
+                STX     NB_WIN2
+                JMP     LOADGO
+
 ; 0: the warm boot. The RSXs saw this call on its way here, so the CCP's
 ; warm boot doesn't send them another (WBF, loader.s; ours).
-F_TERM:         LDA     #1
+F_TERM:         LDA     #CCP_BLOCK     ; WBF is the loader's, in the CCP's block: W3 there for
+                STA     NB_WIN3        ;   the store (this runs in W1); WARM puts it back on 62
+                LDA     #1
                 STA     WBF
                 JMP     WARM
 
@@ -809,7 +835,7 @@ PPUT:           PHX
                 JSR     PMAP
                 PLA
                 STA     (TP)
-PDONE:          LDX     #BIOS_BLOCK
+PDONE:          LDX     W2OWN
                 STX     NB_WIN2
                 INC     PP
                 BNE     @done

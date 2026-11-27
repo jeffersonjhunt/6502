@@ -30,14 +30,17 @@ GENCOM   = $(PYTHON) ../tools/gencom.py
 AFLAGS   = -g -I . -I ../include -I ../../backplane/bios $(if $(DEBUG),-D OOLIB_DEBUG)
 PFLAGS   = -g -I test -I ../include -I ../../backplane/bios
 
-# Where each part goes: block 60, 61, then block 62 from $C800 and $F800.
+# Where each part goes: block 60, 61, then block 62 from $C800 and $F800; then
+# the Disk II's block, 30, the media block, 58, and the CCP's, 59.
 PARTS = 0xF0000:$(BUILD)/oodos.bdos 0xF4000:$(BUILD)/oodos.bios \
-        0xF8800:$(BUILD)/oodos.res 0xFB800:$(BUILD)/oodos.common
+        0xF8800:$(BUILD)/oodos.res 0xFB800:$(BUILD)/oodos.common \
+        0x78000:$(BUILD)/oodos.disk2 0xE8000:$(BUILD)/oodos.media \
+        0xEC800:$(BUILD)/oodos.ccp
 
 LD65 = @echo ld65 $(1); ld65 $(1) 2>$(2).ld; s=$$?; w=$$(cat $(2).ld); rm -f $(2).ld; \
 	[ -z "$$w" ] || echo "$$w" >&2; [ $$s = 0 ] && [ -z "$$w" ]
 
-INCS = sys.inc bdos.inc disk2.inc ../include/cmd.inc ../include/oodos.inc ../include/system.inc ../../backplane/bios/backplane.inc
+INCS = sys.inc bdos.inc disk2.inc dmago.inc ../include/cmd.inc ../include/oodos.inc ../include/system.inc ../../backplane/bios/backplane.inc
 
 all: $(BUILD)/OODOS.SYS $(PROGRAMS:%=$(BUILD)/%.com) $(RSXS:%=$(BUILD)/%.rsx) $(OVLS:%=$(BUILD)/%.prl) \
      $(GENCOMS:%=$(BUILD)/%.com) $(IMAGES:%=$(BUILD)/%.img)
@@ -50,7 +53,7 @@ $(BUILD)/%.o: %.s $(INCS) | $(BUILD)
 
 $(BUILD)/OODOS.SYS: $(SYSOBJS:%=$(BUILD)/%.o) sys.cfg mksys.py ../include/system.inc
 	$(call LD65,-C sys.cfg $(SYSOBJS:%=$(BUILD)/%.o) -o $(BUILD)/oodos -m $(BUILD)/oodos.map -Ln $(BUILD)/oodos.lbl,$@)
-	$(PYTHON) mksys.py -o $@ --entry COLD --labels $(BUILD)/oodos.lbl $(PARTS)
+	$(PYTHON) mksys.py -o $@ --entry COLD0 --labels $(BUILD)/oodos.lbl $(PARTS)
 
 $(BUILD)/hello.p.o: ../examples/hello.s ../include/oodos.inc | $(BUILD)
 	ca65 $(PFLAGS) $< -o $@

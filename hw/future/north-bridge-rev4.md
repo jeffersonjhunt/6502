@@ -105,8 +105,10 @@ layout-2 area is open: that keeps its 1 kHz software tick (open question 1).
 Stage 2 takes the window bookkeeping, the dispatcher's largest overhead at about 55 cycles, out of every interrupt
 that remains.
 
-**It depends on the subsystems step.** That step changes how OODOS names its blocks: `CALL61` and `PGET`/`PPUT`'s
-restore take the driver's block from a variable instead of naming block 61. Stage 2 changes the same bookkeeping
+**It depends on the subsystems step** (done, OODOS 0.19). That step changed how OODOS names its blocks: `CALL61`
+maps the media block (58), `CALLDSK` the Disk II's (30), and `PGET`/`PPUT`'s restore takes the block from `W2OWN`
+instead of naming block 61. Until the DMA campaign, the media block carries a second copy of `DMAGO` (one source,
+`dmago.inc`). Stage 2 changes the same bookkeeping
 from the interrupt's side: IW0 goes, and CALLHOOK and HKBACK (`irq.s`) use the shadow registers; HKBACK also calls
 `CALL61` in a debug build, to count the hook's cycles. So stage 2 is written against the subsystems step's code,
 after it lands.
