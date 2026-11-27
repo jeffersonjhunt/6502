@@ -153,7 +153,7 @@ TEST(the_head_lost_is_found_and_a_bad_sector_is_only_its_own)
     REQUIRE(r.ok);
     has(r.c("dir o:"), "README");
     r.wait(ms(1200));
-    r.poke(SYS_BLOCK_PHYS + sym("D2HT"), 20); // track 10, it thinks
+    r.poke(30u * BLOCK + sym("D2HT") - 0x8000u, 20); // track 10, it thinks (D2HT: the Disk II's block, S6)
     has(r.c("type o:readme.txt"), "THIS IS AN APPLE CP/M DISK");
     // A data field spoiled on track 3 (CP/M's sector 15 there, the file's 1, physical 13): the rest of the
     // track reads, the directory with it; a read of that sector is Disk I/O.

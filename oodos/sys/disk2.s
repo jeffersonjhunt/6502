@@ -119,26 +119,13 @@ TRIES           = 3
 
 .segment "SYSBSS"
 D2DRV:          .res    1              ; the drive, 0 or 1
-D2HT:           .res    2              ; each drive's half track, $FF: not known (recalibrate)
 D2TGT:          .res    1              ; the track wanted
-D2BUFH:         .res    1              ; the track buffer's page in W1's view ($40-$7F)
 D2BLK:          .res    1              ; and its block (29 or 30)
-D2GOT:          .res    2              ; physical sectors read, bit n
 D2GOTF:         .res    2              ; and as the file's sectors: D2TRACK's answer
-D2TRY:          .res    1
-D2CNT:          .res    2              ; ADDR's budget
-D2TRK:          .res    1              ; the last address field's track, sector
-D2SEC:          .res    1
-D2X:            .res    1              ; the running XOR
-D2W1:           .res    1              ; W1 as the caller had it
 D2FS:           .res    1              ; D2WSEC's file sector
-D2FIRST:        .res    1              ; SPIN's first sample
-D2HTT:          .res    1              ; STEPTO's target half track
 D2LAST:         .res    1              ; the drive the card last selected, $FF none: the other's motor is off
 D2WRIT:         .res    1              ; 1 while WLOOP writes (NMI's: Q7 off, DMA back)
 D2DMAS:         .res    1              ; DMA_CONTROL as it was, for WLOOP's end, or NMI's
-D2CP:           .res    1              ; the caller's P: whether D2UNM turns interrupts back on
-D2MSK:          .res    1              ; 1 while the driver has them off for a field
 
 .segment "DISK2"
 
@@ -917,3 +904,20 @@ NIBBUF:         .res    512            ; the field to write: page-aligned, no in
 DEC62:          .res    256            ; a disk byte's six-bit value, $FF not one of the code
 VBUF:           .res    342
 AUXA:           .res    16 * 86        ; each sector's 86 low values, till COMBINE
+
+; The driver's own variables (the subsystems step, S6): what nothing outside
+; this block reads. SYSBSS keeps those the BIOS and the NMI read.
+D2HT:           .res    2              ; each drive's half track, $FF: not known (recalibrate)
+D2BUFH:         .res    1              ; the track buffer's page in W1's view ($40-$7F)
+D2GOT:          .res    2              ; physical sectors read, bit n
+D2TRY:          .res    1
+D2CNT:          .res    2              ; ADDR's budget
+D2TRK:          .res    1              ; the last address field's track, sector
+D2SEC:          .res    1
+D2X:            .res    1              ; the running XOR
+D2W1:           .res    1              ; W1 as the caller had it
+D2FIRST:        .res    1              ; SPIN's first sample
+D2HTT:          .res    1              ; STEPTO's target half track
+D2CP:           .res    1              ; the caller's P: whether D2UNM turns interrupts back on
+D2MSK:          .res    1              ; 1 while the driver has them off for a field
+.assert >D2HT = >(D2HT + 1) && >D2GOT = >(D2GOT + 1), lderror, "D2HT and D2GOT each in one page (indexed)"

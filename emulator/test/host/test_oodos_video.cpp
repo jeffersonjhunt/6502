@@ -667,7 +667,7 @@ TEST(a_vertical_blank_slot_is_copied_only_in_the_blank_and_its_bit_cleared)
     CHECK_EQ(f83(r, vbset(1, 0x10100, 0x91000, 1)), std::string("00 00"));
     CHECK_EQ(f83(r, vbset(0, 0x10000, 0x90000, 0xFFFF)), std::string("FF FF"));
     CHECK_EQ(f83(r, vbset(0, 0x10000, 0x90000, 0xFC00)), std::string("FF FF"));
-    CHECK_EQ(r.phys(SYS_BLOCK_PHYS + sym("SLLEN")) | r.phys(SYS_BLOCK_PHYS + sym("SLLEN") + 1) << 8, 256u);
+    CHECK_EQ(r.phys(MEDIA_PHYS + sym("SLLEN") - 0x8000u) | r.phys(MEDIA_PHYS + sym("SLLEN") - 0x8000u + 1) << 8, 256u);
     CHECK_EQ(f83(r, vbset(1, 0x10100, 0x91000, 0)), std::string("00 00"));
     CHECK_EQ(f83(r, vbset(3, 0x10300, 0x93000, 256)), std::string("00 00"));
     CHECK_EQ(f83(r, vbset(0, 0xF0000, 0x90000, 16)), std::string("FF FF")); // from OODOS's block
@@ -1010,7 +1010,7 @@ TEST(the_warm_boot_puts_the_console_back_by_wboot_ctrl_c_and_break)
         CHECK_EQ(vreg(r, V_PCTL), 0);
         CHECK_EQ(vreg(r, 0x04), 0x01);       // IEN: the vertical blank alone
         CHECK_EQ(sys(r, "VBON"), 0);
-        CHECK_EQ(sys(r, "PTRON"), 0);
+        CHECK_EQ(r.phys(MEDIA_PHYS + sym("PTRON") - 0x8000u), 0);
         CHECK(cmem(r, 0x000000, 0x1400) == units); // the palette and the font, as before the program
     };
     {
@@ -1042,7 +1042,7 @@ TEST(the_warm_boot_puts_the_console_back_by_wboot_ctrl_c_and_break)
         open(r, "2");
         junk(r);
         CHECK(sys(r, "VBON") != 0); // a slot and the pointer on: Break must stop them doing anything
-        CHECK_EQ(sys(r, "PTRON"), 1);
+        CHECK_EQ(r.phys(MEDIA_PHYS + sym("PTRON") - 0x8000u), 1);
         cpoke(r, 0x090000, std::vector<uint8_t>(64, 0));
         const size_t from = r.out.size();
         r.cpu->nmi();
@@ -1055,7 +1055,7 @@ TEST(the_warm_boot_puts_the_console_back_by_wboot_ctrl_c_and_break)
         CHECK_EQ(r.machine->dma()->peek_channel(1, DmaController::CTRL) & 1, 0); // channel 1 not running
         REQUIRE(r.boot());
         CHECK_EQ(sys(r, "VBON"), 0); // booting again starts afresh
-        CHECK_EQ(sys(r, "PTRON"), 0);
+        CHECK_EQ(r.phys(MEDIA_PHYS + sym("PTRON") - 0x8000u), 0);
         CHECK_EQ(vreg2(r, V_SLOT0 + 2), 16u); // the cold boot's slot 1: the program's first card bank
     }
     {

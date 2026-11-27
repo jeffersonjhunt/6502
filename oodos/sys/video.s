@@ -90,6 +90,21 @@ SLOT_MAX        = DM_BUDGET            ; a slot's bytes at most, and all four's
 .segment "SYSBSS"
 VBON:           .res    1              ; not 0: a slot set or the pointer on (the frame handler's test)
 BANK8:          .res    1              ; bit 7: DM_BANK8 done, bank 8 the program's RAM (the warm boot clears it)
+PSTAGE:         .res    4              ; X and Y as they go to the sprite's entry
+FILLB:          .res    1              ; DM_FILL's byte, a DMA's source
+FILLH:          .res    1              ; DM_VFILLW's high byte, the second pass's source
+LFCB:           .res    2              ; DM_LOAD's: the FCB, the next record, the records left,
+LREC:           .res    3              ;   the next destination, and the records loaded
+LCNT:           .res    2
+LDST:           .res    3
+LDONE:          .res    2
+
+.segment "MEDIA"
+
+; Those SYSBSS had that nothing outside this block reads (the subsystems step,
+; S6). VBON, BANK8 and DM_LOAD's stay there (irq.s, common.s, bdosmem.s and
+; bdosfile.s read them), and PSTAGE, FILLB and FILLH, DMA sources by their
+; physical addresses in the system block.
 SLSRC:          .res    3 * DM_SLOTS   ; each slot's source (physical), destination (card) and
 SLDST:          .res    3 * DM_SLOTS   ;   length (2 bytes; 0: the slot free)
 SLLEN:          .res    2 * DM_SLOTS
@@ -99,9 +114,6 @@ PTRSPR:         .res    1              ; its sprite, 0-63
 PTRFULL:        .res    1              ; VIDEO_SPRX_FULL for a full-resolution pointer (DM_POINTER's 64 + n), or 0
 PHOTX:          .res    1              ; its hotspot
 PHOTY:          .res    1
-PSTAGE:         .res    4              ; X and Y as they go to the sprite's entry
-FILLB:          .res    1              ; DM_FILL's byte, a DMA's source
-FILLH:          .res    1              ; DM_VFILLW's high byte, the second pass's source
 VMAP:           .res    8              ; DM_INFO's W1 map, as it is made
 VLEN:           .res    2              ; a destination's length less 1, for its checks
 VSRC:           .res    3              ; DM_VBSET's source and destination
@@ -109,11 +121,6 @@ VDST:           .res    3
 VLEFT:          .res    2              ; the port's and DM_VCOPY's bytes left (0: 65,536)
 PMODE:          .res    1              ; PORTRUN's channel mode and the port's PCTL
 PPCTL:          .res    1
-LFCB:           .res    2              ; DM_LOAD's: the FCB, the next record, the records left,
-LREC:           .res    3              ;   the next destination, and the records loaded
-LCNT:           .res    2
-LDST:           .res    3
-LDONE:          .res    2
 
 .segment "MEDIA"
 

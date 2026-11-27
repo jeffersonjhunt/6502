@@ -82,20 +82,8 @@ SSTLEN          = SN_STATLEN           ; SN_STATUS's block after +0 (SST), put f
 SCLAIM:         .res    1              ; the parts claimed
 SIEN:           .res    1              ; SOUND_IEN as OODOS has it (DEAFEN writes it back): EVT, or 0
 C2ON:           .res    1              ; 1: a stream buffer is moving on channel 2 (its interrupt on)
-WT0:            .res    3              ; the wait's start (MS0-MS2)
-WMS:            .res    3              ; and its time-out, ms
 RB:             .res    SSTLEN         ; the program's record: +0 the command, +1 n, +2 the tag, +3 on
                                        ;   (16 at most), and SN_STATUS's block (SSTLEN)
-SST:            .res    SSTLEN         ; SN_STATUS's block after +0, as SSMAP makes it (the frame's too)
-HB:             .res    8              ; the handler's
-EKIND:          .res    1              ; EVONE's: the record's kind,
-ELEFT:          .res    1              ;   the bytes of it still to read,
-EB:             .res    EBLEN          ;   an event's first bytes (+0 the object, +1-4 the stamp, +5 on)
-BADR:           .res    6              ; each one's physical address, 3 bytes: buffer 0's, then 1's
-BLEN:           .res    4              ; each one's length (0: 65,536)
-BSTRM:          .res    2              ; each one's stream
-CADR:           .res    3              ; its next piece's address
-CLEFT:          .res    3              ; its bytes not yet started (17 bits)
 PNLEFT:         .res    1              ; PPUTN's: the bytes still to put,
 PNEVT:          .res    1              ;   and bit 7 from EVT (else RB)
 
@@ -122,6 +110,22 @@ R61TAB:         .word   SNDIRQ, SFRAME, SNDQUIET, SNDINIT
 .assert R61_VB = 8 && R61_WARM = 10, error, "R61TAB's video entries are sys.inc's R61_VB, R61_WARM"
 
 ; The variables (the media block's RAM).
+; Those SYSBSS had that nothing outside this block reads (the subsystems step,
+; S6); RB, PNLEFT and PNEVT stay there for PPUTN (block 60, W2 on the
+; program's block while it reads them), SCLAIM, SIEN and C2ON for irq.s
+; and input.s.
+WT0:            .res    3              ; the wait's start (MS0-MS2)
+WMS:            .res    3              ; and its time-out, ms
+SST:            .res    SSTLEN         ; SN_STATUS's block after +0, as SSMAP makes it (the frame's too)
+HB:             .res    8              ; the handler's
+EKIND:          .res    1              ; EVONE's: the record's kind,
+ELEFT:          .res    1              ;   the bytes of it still to read,
+EB:             .res    EBLEN          ;   an event's first bytes (+0 the object, +1-4 the stamp, +5 on)
+BADR:           .res    6              ; each one's physical address, 3 bytes: buffer 0's, then 1's
+BLEN:           .res    4              ; each one's length (0: 65,536)
+BSTRM:          .res    2              ; each one's stream
+CADR:           .res    3              ; its next piece's address
+CLEFT:          .res    3              ; its bytes not yet started (17 bits)
 SREV:           .byte   0              ; the card's revision: 0 none, 3 (cold boot's)
 SON:            .byte   0              ; 1: a revision 3 card, up: OODOS drives it
 SFEAT:          .byte   0              ; its FEATURES (SN_INFO's X)
