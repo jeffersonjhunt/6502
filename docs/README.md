@@ -25,7 +25,7 @@ The books are written in phases of their own (decided 2026-10-31):
 - **G2:** the Technical Reference, for what the emulator implements: every chapter, and an entry for each of the
   155 registers backplane.inc names.
 - **G3:** with the OOLIB phase, which settles [hw/oolib.md](../hw/oolib.md)'s open questions first: the
-  Programmer's Guide's chapter 8.
+  Programmer's Guide's chapter 8. Done: chapter 8 covers OOLIB's steps L1-L6.
 
 After G3, an OODOS phase isn't done until its chapters, entries and indexes are.
 
