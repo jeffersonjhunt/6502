@@ -1,6 +1,7 @@
 # DMA revision 3, WIDE in use, and the transfer framework #
 
-*Proposed (2026-11-27), from the owner's decisions; for the owner's review.*
+*Decided (the owner, 2026-11-27, "recommendations as listed"): the spec as written, its ten open questions answered
+as recommended ([Open questions](#open-questions)). The units are to build.*
 
 This is the roadmap's phase 2, step 4 ([roadmap.md](../roadmap.md)): the owner's items A1 (one transfer framework)
 and A2 (WIDE), and north bridge revision 4's stage 3, DMA revision 3
@@ -39,6 +40,19 @@ Why, What changes, memory, tests, units, Considered and not taken, Risks, and Op
   | 2 | `$0A`, the sound card | `DMALOAD` and `PIECE` (sound.s): `SN_TUNE`, `SN_SAMPLE`, `SN_EFFECTS`, `SN_MUSIC`, `SN_FIRMWARE`, and the stream's buffers on NEED, from the interrupt |
   | 3 | `$08`, none | `DMAGO` (bios.s): memory to memory for `DM_COPY`, `DM_FILL`, `DM_VCOPY` (through aperture slots 2 and 3), M:, and the console's scroll and erase (crt.s) |
   | 4-7 | `$08` | nothing; `DMAWARM` stops them at each warm boot |
+
+- **Channels 4 and 7, from this plan on:**
+  - **Channel 4 is the OO-AP's** ([open question 6](#open-questions), decided): its row in the transfer framework,
+    with the OO-AP's software after 1.0. Until then nothing uses it, and `DMAWARM` stops it as now.
+  - **Channel 7 is reserved for the north bridge's millisecond mirror** (north bridge revision 4, stage 1,
+    [north-bridge-rev4.md](north-bridge-rev4.md)). The bridge needs a way to write MS0-MS3 into the event area each
+    millisecond, and on the new bus the CPU card's controller does every DMA, so the mirror is one of its channels
+    rather than a second bus master with an arbitration of its own. Channel 7 is the lowest priority, so the mirror
+    never delays the SD card, video or sound. It is **internal to the CPU card:** the bridge's request and grant are
+    lines between the bridge and the controller on the card, not /DREQ and the module poll, and on the bus the grant
+    is a write to memory at the channel's ADDR. OODOS programs it once (CLKINIT: ADDR the event area's physical
+    address plus the offset, COUNT 4, AUTO) and owns it; `DMAWARM` leaves it armed, the framework's table never
+    names it, and no program touches it.
 
 - **Four copy loops, each with its own pieces:**
   - `DMAGO`: blocks of `DMA_CHUNK` = 2,048 bytes, 2 cycles a byte, asserted under a tick (`DMA_CHUNK * 2 + 400 <
@@ -85,7 +99,7 @@ rule, TC, BURST and WIDE's rules are revision 2's, unchanged. Only the register 
 
 **Revision 4's open question 4, answered.** Two ways to retire the SELECT rule:
 
-**Option A (recommended): a block per channel, the shared registers in the spare bytes.** Channel n's registers are
+**Option A (decided): a block per channel, the shared registers in the spare bytes.** Channel n's registers are
 at `$C400 + $10 × n`, at the offsets revision 2's window has now. Each channel's window uses only `$0-$C`, so its
 `$D-$F` are spare: 24 bytes in all, and the shared registers fit in them. The ID stays at `$7F`, the last byte of
 every card's block, and CONTROL stays at `$7E`.
@@ -131,7 +145,8 @@ every card's block, and CONTROL stays at `$7E`.
   pieces of main code that interleave (DMAGO called from the console's output inside a BDOS copy) still share
   window A. It moves the rule rather than retiring it, and DEAFEN still loops.
 
-**Recommendation: option A.** The owner asked for the rule to be retired, and only option A does that.
+**Decided: option A** ([open question 1](#open-questions)). The owner asked for the rule to be retired, and only
+option A does that.
 
 **Per-channel enables.** IEN is the per-channel interrupt enable, and ACTIVE shows the per-channel ENABLE bits
 together. CTRL's ENABLE stays each channel's own. The master enable stays in CONTROL, for Apple II mode and the
@@ -152,16 +167,23 @@ IEN, puts CONTROL at `$70` and each CARD at its reset value with WIDE 0.
 | The USB card, the serial card | bytes | bytes. WIDE stays 0 on any channel naming module B or 6 |
 
 - **DMAWARM** puts OODOS's own values back at each warm boot (`$17`, `$19`, `$1A`, `$18` on channels 0-3; `$08` on
-  4-7), so a program that changed a CARD can't hand the next program a wrong width. Until the SD card's word port
+  4-6; channel 7, the bridge's mirror, left armed as CLKINIT set it), so a program that changed a CARD can't hand the next program a wrong width. Until the SD card's word port
   exists, channel 0 stays `$07`.
 - **A WIDE card takes any mix of byte and word grants.** The controller moves an odd head and an odd last byte as
   bytes, so a transfer from an odd address, or of an odd length, reaches the card as a byte, words, a byte. Each
   word card's documentation says so.
-- **Pieces are sized by cycles, not bytes.** Today's pieces each hold the CPU for about 2,048-4,096 cycles, and the
-  latency guarantees rest on that: the frame's copies end inside the vertical blank, the serial line's receive keeps
-  up. With WIDE a piece of the same cycles carries twice the bytes. One rule replaces `DMA_CHUNK`, `PORT_PIECE` and
-  `CHUNK`: **a piece holds the CPU 4,096 cycles at most**. That is 4 KB fly-by in bytes or 8 KB in words, and 2 KB
-  memory to memory in bytes or 4 KB in words. The rule doesn't depend on the clock, so it stands at 8.18 MHz too.
+- **Pieces are sized by cycles, not bytes** ([open question 10](#open-questions), decided). Today's pieces each
+  hold the CPU for about 2,048-4,096 cycles, and the latency guarantees rest on that: the frame's copies end inside
+  the vertical blank, the serial line's receive keeps up. With WIDE a piece of the same cycles carries twice the
+  bytes. One rule, with two bounds, replaces `DMA_CHUNK`, `PORT_PIECE` and `CHUNK`:
+  - **a masked piece holds the CPU 2,048 cycles at most**, as `PORT_PIECE` does now: each piece to the video port on
+    channel 1, and a file into a borrowed aperture slot, which run with interrupts off. That is 2 KB fly-by in
+    bytes or 4 KB in words. Keeping today's bound keeps today's worst-case delay before the vertical blank's
+    handler runs its four slot copies, which inventory L7 says isn't swept for its worst phase;
+  - **an unmasked piece holds the CPU 4,096 cycles at most**: 4 KB fly-by in bytes or 8 KB in words, and 2 KB memory
+    to memory in bytes or 4 KB in words.
+
+  The bounds don't depend on the clock, so they stand at 8.18 MHz too.
 
 ### The transfer framework ###
 
@@ -170,7 +192,8 @@ piece at a time. The endpoint table holds what differs between devices.
 
 #### The call ####
 
-**Recommended: a new operation of function 83, `DM_MOVE` (13; `DM_OPS` becomes 14).** Function 83 is already "DMA
+**Decided: a new operation of function 83, `DM_MOVE` (13; `DM_OPS` becomes 14)** ([open question
+2](#open-questions)). Function 83 is already "DMA
 and loading": `DM_LOAD`, its physical and card address rules, its refusals and OOLIB's `OA_DMA` are what the
 framework needs, and no new function number has to be documented, reported in `FT_INFO` and frozen.
 
@@ -193,7 +216,7 @@ framework needs, and no new function number has to be documented, reported in `F
 | 1 | `EP_FILE` | +1-2 an open FCB, +3-5 its first record | yes | yes |
 | 2 | `EP_VIDEO` | +1-3 a card address | anywhere in the fitted memory | the program's part only |
 | 3 | `EP_SOUND` | none: only an `SN_*` load names it, never `DM_MOVE` | no | yes |
-| 4 | `EP_OOAP` | +1-3 a vector memory address | reserved: the row comes with the OO-AP's software | reserved |
+| 4 | `EP_OOAP` | +1-3 a vector memory address | reserved: the row comes with the OO-AP's software, on channel 4 | reserved |
 
 **Results**, as `DM_LOAD`'s are now: A = 0, done; 1, the file ended first (a record past its end, or a block never
 written); 3 or 6 as function 33 gives them; a write's errors as function 34 gives them; `$FE` busy (a channel the
@@ -208,7 +231,7 @@ One row a kind, about 12 bytes:
 |---|---|---|
 | kind | 1 | `EP_*` |
 | flags | 1 | may be a source, may be a destination; memory-like (reachable as physical memory through a window); takes words; a claim the caller must hold (the sound card's parts) |
-| channel | 1 | its DMA channel (0 SD, 1 video, 2 sound, 4 the OO-AP: [open question 6](#open-questions)) |
+| channel | 1 | its DMA channel (0 SD, 1 video, 2 sound, 4 the OO-AP: [open question 6](#open-questions), decided). Never 7, the bridge's mirror |
 | CARD | 1 | its CARD value: MODULE and WIDE |
 | block | 1 | the driver block that holds its routines (after the subsystems step) |
 | check | 2 | the range check: an address in what the program may reach; the length fits |
@@ -227,15 +250,16 @@ the error path.
 | RAM ↔ a card's port | fly-by on the card's channel, demand mode, each piece armed and masked |
 | a file → RAM | today's `LOADGO`: whole sectors straight to the destination on channel 0, other records through a BDOS buffer |
 | a file → a port card (sound, the OO-AP, video by its port) | the SD card to the lent buffer on channel 0, then the buffer to the card on its channel, a piece at a time |
-| a file → video memory | straight on channel 0 into an aperture slot the engine borrows, masked, a 16 KB bank at a time, as `DM_VCOPY` borrows slots 2 and 3 now: one cycle a byte and no buffer ([open question 9](#open-questions)) |
+| a file → video memory | straight on channel 0 into an aperture slot the engine borrows, masked, a 16 KB bank at a time, as `DM_VCOPY` borrows slots 2 and 3 now: one cycle a byte and no buffer ([open question 9](#open-questions), decided) |
 | video → video | memory to memory through two borrowed slots (today's `DM_VCOPY`) |
 | a card → RAM | fly-by, card to memory |
-| RAM or a card → a file | the BDOS's random write, through its buffers ([open question 5](#open-questions)) |
+| RAM or a card → a file | the BDOS's random write, through its buffers ([open question 5](#open-questions), decided) |
 | a card → a card, a file → a file | through the lent buffer |
 
 #### The buffer rule ####
 
-- The caller lends it on each call that needs one, so OODOS keeps no buffer and no state for it between calls.
+- The caller lends it on each call that needs one ([open question 4](#open-questions), decided), so OODOS keeps no
+  buffer and no state for it between calls.
 - It is the program's RAM, checked as a destination is: memory a DMA segment may reach (51), not an aperture window
   that shows OODOS's card memory, and not overlapping the source or the destination.
 - Its address is even, so every piece is word-aligned on both sides of the buffer.
@@ -277,23 +301,36 @@ the error path.
 ### How SN_* and DM_* change ###
 
 **Function 82's loads** (`SN_TUNE`, `SN_SAMPLE`, `SN_EFFECTS`, `SN_MUSIC`, `SN_FIRMWARE`) keep their meaning and
-their commands. Each one's physical address becomes a source endpoint, `EP_RAM` or `EP_FILE`, placed at the end of
-its block with the buffer after it, so every other field keeps one offset. For example `SN_TUNE`: +1-3 the length,
-+4 the slot, +5-10 the source, +11-14 the buffer, read only for a file. The record is sent, the engine moves the
-data with `EP_SOUND` as the destination, and the row's close waits for XFERDONE. `DMALOAD` goes. `SN_BUFFER` (the
+their commands, but their blocks change layout. Each one's 3-byte physical address becomes a 6-byte source
+endpoint, `EP_RAM` or `EP_FILE`, in the same place, so every field after it moves 3 bytes on; the lent buffer's 4
+bytes (+0-2 its physical address, +3 its size in sectors, read only for a file) follow the last field. Layouts are
+free to change before 1.0: M8 names each change in its commit, raises OOLIB's interface version, and updates
+`oodos.inc` and the books.
+
+| Operation | Today (`oodos.inc`) | After M8 |
+|---|---|---|
+| `SN_FIRMWARE` | +1-3 the address, +4-6 the length, +7 the step (0 a piece, 1 begin, 2 commit), +8-11 the image's length (begin) | +1-6 the source, +7-9 the length, +10 the step, +11-14 the image's length (begin), +15-18 the buffer |
+| `SN_TUNE` | +1-3 the address, +4-6 the length, +7 the slot | +1-6 the source, +7-9 the length, +10 the slot, +11-14 the buffer |
+| `SN_SAMPLE` | +1 the slot, +2-4 the address, +5-7 the length, +8 the flags, +9-10 the rate, +11-13 the loop's start, +14-16 its end | +1 the slot, +2-7 the source, +8-10 the length, +11 the flags, +12-13 the rate, +14-16 the loop's start, +17-19 its end, +20-23 the buffer |
+| `SN_EFFECTS` | +1 the first effect, +2-4 the address, +5-7 the length | +1 the first effect, +2-7 the source, +8-10 the length, +11-14 the buffer |
+| `SN_MUSIC` | +1 the slot, +2-4 the address, +5-7 the length, +8 the flags | +1 the slot, +2-7 the source, +8-10 the length, +11 the flags, +12-15 the buffer |
+
+The record is sent, the engine moves the data with `EP_SOUND` as the destination, and the row's close waits for
+XFERDONE. `DMALOAD` goes. `SN_BUFFER` (the
 stream) stays RAM only: it is paced by the card's NEED, from the interrupt. `PIECE` stays as the stream's sender and
 gains WIDE.
 
 **Function 83:**
 - **`DM_MOVE`** is added (13).
-- **`DM_LOAD`, `DM_COPY`, `DM_VWRITE`, `DM_VREAD`, `DM_VCOPY`** keep their blocks and become shorthands: each fills
-  two endpoints and calls the engine ([open question 3](#open-questions)). About thirty sources call them today
+- **`DM_LOAD`, `DM_COPY`, `DM_VWRITE`, `DM_VREAD`, `DM_VCOPY`** keep their blocks and become thin shorthands: each
+  fills two endpoints and calls the engine ([open question 3](#open-questions), decided). About thirty sources call them today
   (OOLIB's `gx*`, `mu.s` and `sid.s`, GW-BASIC, OOUI's loader, PLAYSID, SNDFW, the tests).
 - **Loops removed:** `PORTPIECES` (`PORTRUN`, `PORTLOOP`), `VPIECE`, sound.s's `DMALOAD` and its `SRCOK`. One set of
   checks replaces video.s's and sound.s's.
 - **`DM_FILL`, `DM_VFILL`, `DM_VFILLW`** stay: fills aren't transfers. They run through the engine's RAM and port
   paths with a held source.
-- **`DM_INFO`** gains a bit in X's block for "the framework is here", or nothing: open question 8.
+- **`DM_INFO`** is unchanged: OOLIB's interface version reports the framework, and `DM_INFO` doesn't ([open
+  question 8](#open-questions), decided).
 
 **OOLIB's interface version** is raised once, for `DM_MOVE` and the widened `SN_*` blocks, named in the commit, and
 the books follow.
@@ -324,7 +361,7 @@ Estimated net:
   variables. Its zero page is today's `SRCP`, `DSTP` and `DCOUNT`.
 - **WIDE costs nothing:** a CARD value.
 
-**Where the engine goes.** **Recommended: block 62's resident part**, in the room the subsystems step's third part
+**Where the engine goes.** **Decided: block 62's resident part** ([open question 7](#open-questions)), in the room the subsystems step's third part
 frees (the CCP, DIAG and the loader out: about 8.8 KB). After the subsystems step a driver's block is mapped into W2
 for its calls, so block 61 isn't mapped while the sound or video driver runs. Block 62, in W3, is mapped alongside
 both:
@@ -338,8 +375,6 @@ block 62 the same way. The other places:
 - block 61's core: it is unmapped while a driver block holds W2;
 - a driver block of its own: every load would switch twice;
 - common memory: 61 bytes free.
-
-([Open question 7](#open-questions).)
 
 ## Tests that guard real failures ##
 
@@ -359,6 +394,10 @@ imagined. The cycle figures are records, pinned once, not guards.
   map).
 - **The overlapping copy:** a copy forward by 2 under WIDE repeats the first word through the destination (crt.s's
   `FILL`), and one forward by 1 repeats the first byte (`DM_FILL`). A controller that reads ahead fails it.
+- **Channel 7, the bridge's mirror:** a 4,096-cycle piece on channel 3 running when the millisecond falls due holds
+  the mirror back; its write lands when the piece ends, inside the millisecond, with the count right. Channels 0-6
+  are granted ahead of it. A controller that let channel 7 take the bus in the middle of a held block, or a
+  `DMAWARM` that stopped it, fails it.
 
 **WIDE on the cards:**
 - **The SD card:** sectors to an odd destination and of an odd count of bytes on a WIDE channel land byte for byte
@@ -367,7 +406,8 @@ imagined. The cycle figures are records, pinned once, not guards.
 - **The sound card:** a `.sid` from an odd address, of an odd length, on CARD `$1A`, with XFERDONE good and the
   tune's header read right.
 - **The video port:** a frame's four slots with WIDE land as with bytes, and the latest end of the frame's copies
-  stays inside the blank (the existing test_oodos_video case, with its records updated).
+  stays inside the blank (the existing test_oodos_video case, with its records updated), with a masked port piece of
+  the full 2,048 cycles under way when the blank begins.
 - **The warm boot:** a program's WIDE on a USB or serial channel, or a cleared WIDE on channel 3, is put back to
   OODOS's values.
 
@@ -397,21 +437,27 @@ On `feat/dma-rev3`, one commit each, after the subsystems step and north bridge 
 
 1. **M1. The equates:** `backplane.inc`'s revision 3 map, `DMA_ID_V3 = $83`, IEN and ACTIVE; revision 2's names go.
 2. **M2. The emulator:** `dma_controller.h` 0.5.0, revision 3 only; revision 2's SELECT window goes, and with it its
-   test cases. test_dma moves to the new map, with the controller cases above.
+   test cases. test_dma moves to the new map, with the controller cases above. So do any OO-AP DMA tests that have
+   landed by then (`test_ooap_dma`, from the OO-AP track's milestone 3, which arms the controller directly): moved
+   to the new map, not removed. Channel 7's internal request from the bridge is carried over from north bridge
+   revision 4's stage 1.
 3. **M3. The ROM BIOS:** sd.s, video.s, apple.s, demo.s and bios.s on revision 3. Their `DMA_ID_V2` checks become
    `DMA_ID_V3`, and an ID of `$82` is no controller, as `$81` is now. The diagnostics' DMA tests (diag.inc, diag21.s,
-   diag22.s) are rewritten. The BIOS version is raised.
+   diag22.s) are rewritten. The BIOS version is raised. SYSINFO's list of known ID bytes
+   (`backplane/oohw/hwname.s`, `known:`, which names `DMA_ID_V2`) takes `DMA_ID_V3`, and SYSINFO's golden outputs
+   move with it, so SYSINFO doesn't report revision 3 as an unknown card.
 4. **M4. OODOS on revision 3, file by file:**
    - the nine CONTROL saves and restores go: bios.s (`SDION`, `DMAGO`), video.s (`PORTPIECES`, `VBWORK`,
      `DMAWARM`), sound.s (`C2STOP`, `PIECE`) and irq.s (`DEAFEN`);
    - the Disk II's master-enable save stays (disk2.s, common.s), written for a CONTROL with no SELECT;
    - DEAFEN's loop becomes one IEN write, keeping channel 2's bit while the stream runs;
+   - CLKINIT programs channel 7 (the bridge's mirror) at its revision 3 address, and DMAWARM's loop stops 4-6 only;
    - MODE's IRQ bit becomes IEN in `PIECE`, `BSTART` and the stream's set-up;
    - the `DMA_ID_V2` checks become `DMA_ID_V3`: cold.s, crt.s, bdos.s, irq.s (DEAFEN's), sound.s, and video.s (five).
      Cold boot takes any other ID as no controller.
 5. **M5. WIDE where the cards take it:** channel 3 (`DMAGO`'s CARD `$18`), channel 1 (`$19` for copies) and channel 2
-   (`$1A`), set in DMAWARM's table. The piece rule by cycles replaces `DMA_CHUNK`, `PORT_PIECE` and `CHUNK`, with
-   its assert. The records are re-pinned.
+   (`$1A`), set in DMAWARM's table. The piece rule by cycles replaces `DMA_CHUNK`, `PORT_PIECE` and `CHUNK`: 2,048
+   cycles for a masked piece, 4,096 for an unmasked one, each with its assert. The records are re-pinned.
 6. **M6. The SD card's word port:** the spec's text in design.md (beside "16-bit transfers"), the emulator's
    `SdCard` word hooks, test_sd cases, and channel 0's CARD `$17` in OODOS and the ROM.
 7. **M7. The engine and the table:** RAM, file (read) and video rows, and `DM_MOVE`, in block 62. `DM_LOAD`,
@@ -425,12 +471,17 @@ On `feat/dma-rev3`, one commit each, after the subsystems step and north bridge 
     [83](../../docs/oodos-programmers-guide/07-function-reference.md#bdos-83); the Technical Reference's DMA
     chapter and `registers.json`; `make -C docs check`.
 11. **M11. The records:** design.md's revision 2 section becomes revision 3's, the SELECT rule is retired in its
-    text, the B4 table's card rows are brought up to date, and this file is removed, as N22 did.
+    text, the B4 table's card rows are brought up to date, and this file is removed, as N22 did. **Before it is
+    removed,** every link to it is repointed to the design.md section its text moved into: a search of hw/ and docs/
+    for `dma-rev3.md` (today hw/roadmap.md, hw/roadmap-memory.md, hw/expansion/ooap-design.md and
+    hw/expansion/ooap-emulator-spec.md, and north-bridge-rev4.md if it is still there). The OO-AP track runs in
+    parallel and keeps its links, so nothing may be left pointing at the removed file.
 12. **M12. Review round r1**, its C and T findings fixed as their own commits.
 13. **M13. The release:** OODOS, the ROM, the cards and the site.
 
-The OO-AP's row (`EP_OOAP`, channel 4, VDATA with WIDE) is not a unit here. It comes with the OO-AP's software after
-1.0, as an addition with its interface version raised. Its emulator models the word grant in its milestone 3.
+The OO-AP's row (`EP_OOAP`, channel 4, [open question 6](#open-questions), decided; VDATA with WIDE) is not a unit
+here. It comes with the OO-AP's software after 1.0, as an addition with its interface version raised. Its emulator
+models the word grant in its milestone 3, by module ID, with the tests arming the controller directly.
 
 ## Considered and not taken ##
 
@@ -457,41 +508,48 @@ The OO-AP's row (`EP_OOAP`, channel 4, VDATA with WIDE) is not a unit here. It c
   against 2,048-8,192 bytes. It is measured in M7, as records.
 - **The SD card's word port is new hardware.** The RP2350 card must take mixed byte and word grants at the bus's
   speed. M6 can slip without holding up the rest: channel 0 stays `$07` until it lands.
-- **North bridge revision 4's mirror.** The bridge writes the millisecond count into the event area by DMA every
-  millisecond. A piece that holds the bus delays that write; the piece rule (4,096 cycles, under a millisecond at
-  7.16 or 8.18 MHz) keeps the delay under one millisecond, so no count is lost if the bridge waits for the bus.
-  Check it with revision 4's stage 1 tests.
+- **North bridge revision 4's mirror.** The bridge writes the millisecond count into the event area every
+  millisecond on channel 7, the controller's lowest priority ([above](#why)). It is granted as any channel is: a
+  held block or demand piece on another channel runs to its end (or its BURST limit) first. The piece rule (4,096
+  cycles at most, under a millisecond at 7.16 or 8.18 MHz) keeps that wait under one millisecond, so the mirror is
+  late by at most a piece and never misses a millisecond. North bridge revision 4's stage 1 tests check it on
+  revision 2's controller, and test_dma's channel 7 case on revision 3's.
 - **The rows' code in driver blocks** depends on the subsystems step's mechanism being settled first; the order in
   decision 4 covers it.
-- **The OO-AP's design names channel 3,** shared with the memory copies ([ooap-design.md](../expansion/ooap-design.md),
-  DRQ3 and /DACK3). With the engine on channel 3, a shared channel would mean the engine and the OO-AP's driver
-  arbitrate. Channel 4 avoids it (open question 6).
 - **OO-Amp is read-only.** If it calls the `SN_*` loads by their old blocks, it breaks until its owner updates it.
   M8 checks its sources first and names what it finds.
 
 ## Open questions ##
 
-1. **Revision 3's map: a block per channel (A) or a second SELECT (B)?** Recommended: **A**, with the shared
-   registers in the channels' spare bytes, CONTROL at `$7E` and the ID at `$7F`. It retires the rule; B moves it.
-2. **The call: an operation of function 83 (`DM_MOVE`) or a function of its own (84 is free)?** Recommended:
-   **`DM_MOVE` in function 83.** It is DMA and loading, with 83's rules, and needs no new function to freeze.
+**Decided (the owner, 2026-11-27, "recommendations as listed"):** all ten, as recommended. The text above follows
+them.
+
+1. **Revision 3's map: a block per channel (A) or a second SELECT (B)?** Decided: **A**, a 16-byte register block
+   per channel, with the shared registers in the channels' spare bytes, CONTROL at `$7E` and the ID at `$7F`.
+   SELECT is retired.
+2. **The call: an operation of function 83 (`DM_MOVE`) or a function of its own (84 is free)?** Decided:
+   **`DM_MOVE`, function 83's operation 13.** It is DMA and loading, with 83's rules, and needs no new function to
+   freeze.
 3. **Keep `DM_LOAD`, `DM_COPY`, `DM_VWRITE`, `DM_VREAD` and `DM_VCOPY` as shorthands, or remove them for `DM_MOVE`?**
-   Recommended: **keep them**, as thin entries into the engine. Their loops go; their meaning is the device call, as
+   Decided: **keep them**, as thin shorthands into the engine. Their loops go; their meaning is the device call, as
    `SN_TUNE`'s is; and about thirty sources use them.
-4. **The buffer: lent on each call (in the block) or registered once per program?** Recommended: **on each call**.
+4. **The buffer: lent on each call (in the block) or registered once per program?** Decided: **lent on each call**.
    It needs no state, and a bad buffer is refused at the call that uses it.
-5. **A file as a destination: through the BDOS's random write, or a direct path for whole sectors?** Recommended:
-   **the BDOS's write first** (as function 34 with a DMA segment), measured. A direct write of whole allocated
-   sectors on channel 0 is a later optimisation if the figures ask for it.
-6. **The OO-AP's channel: 4, or 3 shared with the memory copies?** Recommended: **channel 4.** Revision 3 has eight
-   live channels, and 4-7 are free. The OO-AP's design is changed to match when its track reaches DMA.
-7. **Where the engine lives: block 62's resident part, block 61's core, or a driver block of its own?** Recommended:
-   **block 62**, beside `DMAGO` and `SDION` moved there. It is the one block mapped with both block 60 (the file side)
-   and whichever driver block is in W2.
-8. **Does `DM_INFO` report the framework?** Recommended: **no.** It is always there from its release on, and before
-   1.0 versions are reported, never checked; OOLIB's interface version says it.
+5. **A file as a destination: through the BDOS's random write, or a direct path for whole sectors?** Decided:
+   **the BDOS's random write** (as function 34 with a DMA segment), measured. A direct write of whole allocated
+   sectors on channel 0 comes only if a measured need arises.
+6. **The OO-AP's channel: 4, or 3 shared with the memory copies?** Decided: **channel 4.** Revision 3 has eight
+   live channels; 4-6 are free, and 7 is the bridge's mirror. [ooap-design.md](../expansion/ooap-design.md) says the
+   same.
+7. **Where the engine lives: block 62's resident part, block 61's core, or a driver block of its own?** Decided:
+   **block 62's resident part**, with `DMAGO` and `SDION` moved there. It is the one block mapped with both block 60
+   (the file side) and whichever driver block is in W2.
+8. **Does `DM_INFO` report the framework?** Decided: **no.** OOLIB's interface version reports it; before 1.0
+   versions are reported, never checked.
 9. **A file to video memory: straight into a borrowed aperture slot, or through the buffer and the port?**
-   Recommended: **straight**: one cycle a byte, no buffer, and the same slot borrowing `DM_VCOPY` already does. If
-   the borrowing meets trouble with the frame handler, M7 falls back to the buffer and says so.
-10. **The piece rule: 4,096 cycles of CPU held at most, whatever the width?** Recommended: **yes.** It keeps today's
-    latency guarantees and lets WIDE carry twice the bytes a piece.
+   Decided: **straight**, on channel 0 into a borrowed aperture slot: one cycle a byte, no buffer, and the same slot
+   borrowing `DM_VCOPY` already does. If the borrowing meets trouble with the frame handler, M7 falls back to the
+   buffer and says so.
+10. **The piece rule: 4,096 cycles of CPU held at most, whatever the width?** Decided: **yes, for unmasked pieces;
+    masked pieces stay at 2,048 cycles** (review r1, F8), so the vertical blank's worst-case delay doesn't grow.
+    WIDE carries twice the bytes a piece.
