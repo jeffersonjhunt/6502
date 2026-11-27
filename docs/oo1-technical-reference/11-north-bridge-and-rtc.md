@@ -64,8 +64,8 @@ Status: **emulated**
 - **ID** ([`$C6FF`](#reg-c6ff)) reads `$D4`: module D, revision 4, the bridge with
   [the high window registers and MAP](#the-high-window-registers-and-map), [the timebase](#the-timebase) and its
   millisecond mirror and tick hook divider, [the random number chip](#the-random-number-chip) and
-  [the common hole](#the-common-hole) (*proposed*, emulated). Revision 4 replaced revision 3 (`$D3`), which no
-  build supports any more. Every block with registers has its ID byte at `+$7F` ([chapter 1](01-overview.md#slots-and-module-ids)).
+  [the common hole](#the-common-hole) and [the window shadow](#the-window-shadow) (*proposed*, emulated). Revision
+  4 replaced revision 3 (`$D3`), which no build supports any more. Every block with registers has its ID byte at `+$7F` ([chapter 1](01-overview.md#slots-and-module-ids)).
 
 ### Turbo
 
@@ -213,6 +213,29 @@ interrupts only when software has work for it, and a mirror, which writes the co
   the joysticks; with neither, 0, and the bridge doesn't interrupt at all. Its acknowledge is `$A0` (MSF, MSIE
   kept). A program reads the clocks through function 80
   ([the Programmer's Guide, chapter 8](../oodos-programmers-guide/08-game-services.md#the-clocks)).
+
+## The window shadow
+
+Status: **proposed** (north bridge revision 4, `$D4`; emulated)
+
+An interrupt handler that keeps its state in one RAM block has to put that block in W0 first, and put the
+interrupted code's W0 (and WIN1H) back at the end. Revision 4 does that switch in hardware.
+
+- **The entry.** With [SHCTL](#reg-c6b2)'s SHE set, the CPU's fetch of `$FFFE` while VPB is low, the vector of an
+  IRQ or a BRK, saves W0 in [SHW0](#reg-c6b4) and WIN1H in [SHW1H](#reg-c6b5), and puts [SHBLK](#reg-c6b3) in W0
+  and 0 in WIN1H. The vector bytes come through VEC as always. SHCTL's BRK bit catches B from the P the entry
+  pushed (the CPU's last write before the fetch; a bus master's cycles never count), so a handler tells a BRK from
+  an IRQ without reading the interrupted stack.
+- **The exit.** A write to [SHEXIT](#reg-c6b6) puts W0 and WIN1H back from SHW0 and SHW1H. A handler writes it just
+  before its `RTI`, which then pops the interrupted code's stack page.
+- **One level.** The fetches of `$FFFA` (NMI), `$FFFC` and `$FFFF` never act, so an NMI inside a handler leaves the
+  saved values alone; but a second IRQ or BRK entry overwrites them. A handler that runs with interrupts on keeps
+  SHW0 and SHW1H itself and writes them back before its exit.
+- **Resets:** every reset, the /RESET pulse included, puts SHCTL, SHBLK, SHW0 and SHW1H to 0. In Apple II mode a
+  fetch does nothing. The BIOS's Break writes SHCTL 0 (since BIOS 0.23).
+- **Under OODOS** the shadow is OODOS's (AGENTS.md): SHBLK is its system block (31) and SHE is set at cold boot
+  and by every warm boot, so its dispatcher starts on its own block and ends with one SHEXIT write
+  ([chapter 4](04-interrupts.md#under-oodos)).
 
 ## The random number chip
 
@@ -1761,6 +1784,159 @@ All: bits 15–8 of n.
 
 Under OODOS the divider is OODOS's: the tick hook's period, 1 while a layout-2 event area is open, else 0.
 
+<a id="reg-c6b2"></a>
+### $C6B2 NB_SHCTL: the window shadow's control
+
+#### Equates
+
+`NB_SHCTL`
+
+#### Module
+
+D, the north bridge (revision 4)
+
+#### Access
+
+R/W. SHE takes the value written; BRK is read-only.
+
+#### Bits
+
+| Bit | Name | Meaning |
+|---|---|---|
+| 7 | SHE | an IRQ's or BRK's vector fetch saves W0 and WIN1H and switches W0 to SHBLK ([the window shadow](#the-window-shadow)) |
+| 6–5 | | 0 |
+| 4 | BRK | read-only: B in the P the last such entry pushed (1: a BRK) |
+| 3–0 | | 0 |
+
+#### Reset
+
+`$00` at every reset, the /RESET pulse included.
+
+#### Status
+
+**proposed**
+
+#### Notes
+
+The bits' equates are `NB_SH_SHE` and `NB_SH_BRK`. Under OODOS SHE is OODOS's, set at its cold boot and by every
+warm boot.
+
+<a id="reg-c6b3"></a>
+### $C6B3 NB_SHBLK: the block an interrupt's entry puts in W0
+
+#### Equates
+
+`NB_SHBLK`
+
+#### Module
+
+D, the north bridge (revision 4)
+
+#### Access
+
+R/W.
+
+#### Bits
+
+All: the W0 value (a window register's ROM, RO and block bits) the entry puts in place.
+
+#### Reset
+
+`$00` at every reset.
+
+#### Status
+
+**proposed**
+
+#### Notes
+
+OODOS's is `$1F`, its system block.
+
+<a id="reg-c6b4"></a>
+### $C6B4 NB_SHW0: W0 as the entry found it
+
+#### Equates
+
+`NB_SHW0`
+
+#### Module
+
+D, the north bridge (revision 4)
+
+#### Access
+
+R/W. The entry writes it; software may too (a handler that nests keeps and restores it).
+
+#### Bits
+
+All: W0 as it was at the entry's vector fetch.
+
+#### Reset
+
+`$00` at every reset.
+
+#### Status
+
+**proposed**
+
+<a id="reg-c6b5"></a>
+### $C6B5 NB_SHW1H: WIN1H as the entry found it
+
+#### Equates
+
+`NB_SHW1H`
+
+#### Module
+
+D, the north bridge (revision 4)
+
+#### Access
+
+R/W, bits 3–0; bits 7–4 read 0.
+
+#### Bits
+
+3–0: WIN1H as it was at the entry's vector fetch.
+
+#### Reset
+
+`$00` at every reset.
+
+#### Status
+
+**proposed**
+
+<a id="reg-c6b6"></a>
+### $C6B6 NB_SHEXIT: the window shadow's exit
+
+#### Equates
+
+`NB_SHEXIT`
+
+#### Module
+
+D, the north bridge (revision 4)
+
+#### Access
+
+W. Any value written puts W0 back from SHW0 and WIN1H from SHW1H. Reads `$FF`.
+
+#### Bits
+
+None: the write is a strobe.
+
+#### Reset
+
+None.
+
+#### Status
+
+**proposed**
+
+#### Notes
+
+A handler writes it (`STZ NB_SHEXIT`) just before its `RTI`.
+
 <a id="reg-c6ff"></a>
 ### $C6FF NB_ID: the north bridge's ID
 
@@ -1780,7 +1956,8 @@ R.
 
 All: the type, module D, in bits 7–4, and the revision in bits 3–0: 4 (*proposed*), the bridge with
 [WIN0H–WIN3H, VECH and MAP](#the-high-window-registers-and-map), [the timebase](#the-timebase) with its mirror and
-divider, [the random number chip](#the-random-number-chip) and [the common hole](#the-common-hole).
+divider, [the random number chip](#the-random-number-chip), [the common hole](#the-common-hole) and
+[the window shadow](#the-window-shadow).
 
 #### Reset
 

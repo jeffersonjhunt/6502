@@ -236,7 +236,9 @@ the IIe (`$C680` is slot 6's ROM), and the north bridge registers are hidden unt
 | `$20`–`$25` | WIN0H–WIN3H, VECH, MAP | read/write | revision 2: A20–A23 and AP8 ([above](#the-video-aperture-moved-out-of-ram)) | `$00`, MAP `$01` |
 | `$26` | HOLE | read/write | revision 3: the common hole, EN RO BLOCK ([below](#the-common-hole)) | `$00` |
 | `$28`–`$2E` | TBCTL, MS0–MS3, TBSUBL/H | | revision 3: the tick and the millisecond counter ([the timebase](#the-timebase)) | MSF, OVR, MSIE 0 |
-| `$7F` | ID | read | north bridge type and revision: `$D1`, `$D2`, `$D3` | |
+| `$2F`–`$31` | MIRCTL, TBDIVL/H | read/write | revision 4: the millisecond mirror on DMA channel 7 and the tick hook's divider ([below](#the-north-bridge-revision-4)) | `$00`; TBDIV `$0001` |
+| `$32`–`$36` | SHCTL, SHBLK, SHW0, SHW1H, SHEXIT | | revision 4: the window shadow, on an IRQ's or BRK's vector fetch ([below](#the-window-shadow)) | `$00` |
+| `$7F` | ID | read | north bridge type and revision: `$D4` (revision 4, the only one the ROM, OODOS and the emulator know; `$D1`-`$D3` were the earlier ones) | |
 
 With /BOOTSEL held at reset, WIN3 and VEC start at `$3F` (RAM block 63) instead of `$DF`.
 
@@ -433,8 +435,9 @@ so the four bytes belong to one moment: read MS0 first. A later read of MS0 take
 read must not be interrupted by another reader**: OODOS reads all four with interrupts off outside its handlers
 ([below](oodos.md#the-counter-in-oodos)). A debugger's `peek()` takes no latch.
 
-**TBSUB** is how far into the current millisecond the latch was taken: the divider's count of OSC clocks since the
-last tick, halved, so 0-7,159 native cycles. It is for OODOS's debug build, which times hooks by it in place of
+**TBSUB** is how far into the current millisecond the latch was taken, in native cycles since the tick (the clock's
+question 6, decided with revision 4): 0-7,159 at 7.16 MHz, where it is the divider's count of OSC clocks since the
+last tick, halved, and 0-8,181 at 8.18 MHz. It is for OODOS's debug build, which times hooks by it in place of
 timer 1 ([below](oodos.md#the-debug-builds-hook-costs)).
 
 ##### The time to the millisecond #####
@@ -940,6 +943,134 @@ says whether this spec differs from the plan.
   (Microchip's library also holds a self-test-failure answer, `$04 $07 $C4 $40`, whose CRC doesn't match its own
   routine, which gives `$40 $C2`; it isn't used as a check value.)
 - **Revisions 1 and 2** keep `$19-$1B` reading `$FF`; existing tests that pin `revision=1` are unchanged.
+
+### The north bridge, revision 4 ###
+
+Status: **built in the emulator** (OODOS 0.20, the ROM BIOS 0.23, OOLIB interface 20, north bridge `$D4`,
+2026-11-27: feat/nb-rev4's units R1-R10, stages 1 and 2 of the plan); the hardware is proposed. Revision 4 replaces
+revision 3: the ROM, OODOS and the emulator know `$D4` only, and revision 3's support is gone (no version gate:
+nothing refuses an older bridge, there being none). This section is the design record, moved here from the spec
+that proposed it (hw/future/north-bridge-rev4.md, removed as built); OODOS's side is
+[hw/oodos.md, "OODOS 0.20"](oodos.md#oodos-020-north-bridge-revision-4), the ROM's
+[hw/diag.md](diag.md#the-rom-bios-023-north-bridge-revision-4), the tests
+[hw/testing.md](testing.md#north-bridge-revision-4s-tests). Stage 3 (DMA revision 3's register map) is the DMA
+campaign's ([dma-rev3.md](future/dma-rev3.md)); stage 4, vectored IRQs, is deferred to the 65816.
+
+#### Why revision 4 ####
+
+Revision 3's 1 kHz tick was an interrupt every millisecond in every program: 143 cycles with no event area, 188
+with a layout-1 area and 242 with layout 2, of which some 20 were real work. The rest was the BRK test, the
+dispatcher's window bookkeeping (about 55 cycles: W0 and WIN1H saved, switched and put back), finding the source
+and the exit. Most interrupts had nothing to do but copy the counter into an open event area. Revision 4 moves that
+work into hardware in two stages: the bridge keeps time (the event area's copy of the counter by DMA, and a divider
+that interrupts only when the tick hook is due), then the bridge switches the windows on the interrupt's entry.
+
+#### What revision 4 adds ####
+
+| Offset | Name | Access | Bits | Reset |
+|---|---|---|---|---|
+| `$2F` | MIRCTL | r/w | 7 MIRE: each tick asks DMA channel 7 to write MS0-MS3 (the mirror); 6 MLATE: a tick came while the last request still waited, write 1 to clear; 5-0 read 0 | `$00` |
+| `$30`/`$31` | TBDIVL/TBDIVH | r/w | the tick hook divider's period n: MSF at every n-th tick, never at n = 0. The TBDIVL write is held; the TBDIVH write loads n and restarts the count. Both read back the period. OVR as before | `$0001` (revision 3's MSF at every tick) |
+| `$32` | SHCTL | r/w | 7 SHE: an IRQ or BRK vector fetch saves the windows and switches W0; 4 BRK (read-only): B in the P the last such entry pushed; the rest read 0 | `$00` |
+| `$33` | SHBLK | r/w | the W0 the fetch puts in place (OODOS: SYS_BLOCK, `$1F`) | `$00` |
+| `$34` | SHW0 | r/w | W0 as the fetch found it | `$00` |
+| `$35` | SHW1H | r/w | WIN1H as the fetch found it (bits 3-0) | `$00` |
+| `$36` | SHEXIT | write | any value: W0 from SHW0, WIN1H from SHW1H; reads `$FF` | — |
+| `$7F` | ID | read | `$D4`; STATUS's bits 7-4 read 4 | |
+
+The equates (`backplane.inc`): `NB_ID_V4`, `NB_MIRCTL`, `NB_TBDIVL`, `NB_TBDIVH`, `NB_SHCTL`, `NB_SHBLK`, `NB_SHW0`,
+`NB_SHW1H`, `NB_SHEXIT`, `NB_MIR_MIRE`, `NB_MIR_MLATE`, `NB_SH_SHE`, `NB_SH_BRK`; and for channel 7, `DMA_MIRROR`
+(`$42`: block, to memory, AUTO) and `DMA_MOD_NB` (`$0D`).
+
+#### The millisecond mirror ####
+
+- **The request.** With MIRE set, each tick raises a request on a line of its own between the bridge and the DMA
+  controller, both on the CPU card: not /DREQ, and no poll cycle. A tick while the request still waits sets MLATE;
+  MIRE written 0 drops a request.
+- **The channel.** DMA channel 7 is the mirror's: armed on a card direction with CARD's module `$D`, it starts on
+  the request alone, below channels 0-6 in the fixed priority. Software programs it as any channel (through SELECT
+  on today's revision 2 controller): ADDR the destination, COUNT 4, MODE `$42`, CARD `$0D`, ENABLE. One take is the
+  takeover and four fly-by bytes: 5 cycles a millisecond. AUTO reloads ADDR and COUNT. A piece on a higher channel
+  runs to its end first (the piece rule keeps that under a millisecond); with the master enable off the request
+  waits.
+- **The latch.** The bridge gives MS0-MS3 from a latch of the mirror's own, taken at the first byte, so the four
+  bytes are one moment's count and the CPU's MS0 latch is never touched. The byte with TC takes the request; a tick
+  that came after the latch, during the take, raises it again, so the next take has the new count.
+- **Under OODOS** channel 7 is programmed whole at each `FT_OPEN`, at the area's EV_MS (the area's address is known
+  only at the open, and Break's DMA abort stops the channel), and MIRCTL is 0 at `FT_CLOSE`, the warm boot and when
+  OODOS is left (the owner's answer 2, 2026-11-27).
+
+#### The tick hook's divider ####
+
+A 16-bit down-counter on the tick: at 0 it reloads n and sets MSF (OVR too if MSF is still set). The TBDIVH write
+loads the count with n. Under OODOS n is the tick hook's period while no layout-2 area is open, so each MSF is the
+hook due; 1 while a layout-2 area is open (its 1 kHz software tick for the joysticks and paddles, which counts the
+hook down itself: the spec's question 1); and 0 with neither, when the bridge doesn't interrupt at all.
+
+#### The window shadow ####
+
+- **The fetch.** With SHE set and Apple II mode off, the CPU's read of `$FFFE` with VPB low (an IRQ's or a BRK's
+  vector) saves W0 in SHW0 and WIN1H in SHW1H, puts SHBLK in W0 and 0 in WIN1H, and catches B of the pushed P (the
+  CPU's last write before the vector fetch; a bus master's cycles never count) in SHCTL's BRK. The vector bytes
+  come through VEC as before. VPB is already the bridge's (VEC's rule), so no pin is added (the spec's question 2).
+- **The exit.** A write to SHEXIT puts W0 and WIN1H back; the handler writes it just before its RTI, which then
+  pops the interrupted stack page.
+- **BRK** shares `$FFFE`, so it gets the shadow too, and SHCTL's BRK bit tells it apart: the handler tests that bit
+  instead of the pushed P on the stack (the owner's answer 1, 2026-11-27, approving the bit, which the spec didn't
+  have; without it the dispatcher would re-map W0 to read the stack, about 20 cycles an interrupt).
+- **`$FFFA` and `$FFFC` never act**, so an NMI inside a handler can't overwrite a held shadow, and there is no
+  depth: OODOS's one nesting, the frame hook run with interrupts on, keeps SHW0 and SHW1H itself around the hook.
+
+#### Apple II mode, resets and Break ####
+
+Any reset, the /RESET pulse included (entering Apple II mode, Ctrl-Reset), puts every revision 4 register to its
+reset value: MIRCTL 0 with no request, TBDIV 1, SHCTL, SHBLK, SHW0 and SHW1H 0. While APPLE is set there is no
+mirror request and no shadow. The BIOS's Break (QUIET, and the diagnostics' QUIETM) writes MIRCTL `$40` (the mirror
+off, MLATE cleared), TBDIV 1 and SHCTL 0; its DMA abort stops channel 7.
+
+#### The clock in revision 4 ####
+
+Two of [clock-8mhz.md](clock-8mhz.md#open-questions)'s questions are this bridge's, decided with it (the owner,
+2026-11-27):
+
+- **Question 8: the clock goes in revision 4.** The divider on the 57.27 MHz master, the 4:3 PHI2 shape, the early
+  write strobe and the Si5351A are revision 4's hardware, under `NB_ID_V4`, with no register change. They are
+  invisible at 7.16 MHz; the emulator models them at the switch to 8.18 MHz (the roadmap's phase 2, step 6), which
+  re-pins every budget once.
+- **Question 6: TBSUB counts native cycles since the tick**, from the master: 0-8,181 at 8.18 MHz, 0-7,159 at
+  7.16 MHz, where it equals today's oscillator clocks halved. Its name in `backplane.inc` stays true, and OODOS's
+  debug build reads it as cycles at either clock. The emulator's formula is `native_since_tick()`.
+
+#### What the bridge's logic grows by ####
+
+The mirror: a request flip-flop and MLATE, a 4-byte latch with a 2-bit byte counter, and the request and grant
+lines to the controller. The divider: a 16-bit down-counter with its 16-bit period and an 8-bit holding register.
+The shadow: SHCTL's two bits, three 8-bit registers (SHBLK, SHW0, SHW1H's four bits), the VPB-and-`$FFFE` decode,
+and a flip-flop that catches D4 on the CPU's write cycle before the fetch (gated by BE, so a bus master's cycles
+don't count).
+
+#### Revision 4 in the emulator ####
+
+`backplane_bridge.h` 0.7.0 (the mirror, the divider, the shadow; `MirrorSource`'s `mirror_request()`, `dack_read()`
+for the fly-by, `vector_fetch()`), `dma_controller.h` 0.4.1 (channel 7's internal line: the source found at the
+first take, the device on module D's mapping that is one) and `decoder.h` 0.16.0 (`NorthBridge::vector_fetch()`,
+called on a CPU read under VPB after the bus master's take; the CPU's last write kept). The request is seen at the
+next instruction's take, as the run loop catches the bridge up after each instruction. `machines/backplane.machine`
+fits revision 4.
+
+#### Measured (stages 1 and 2) ####
+
+| Figure | Revision 3 (OODOS 0.19) | After stage 1 | After stage 2 |
+|---|---|---|---|
+| A tick, no area, no hook | 143 | none | none |
+| A tick, layout 1 | 188 | none | none |
+| A tick, layout 2 | 242 | 194 | 153 |
+| A frame, no area | 231 | 232 | 192 |
+| A frame, layout 2 | 447 | 367 | 326 |
+| The USB card's key, layout 2 | — | 809 | 769 |
+| A serial byte, no area / layout 1 | — | 286 / 316 | 247 / 276 |
+| The mirror | — | 5 cycles a ms while an area is open | 5 |
+| The tick hook (debug build) | 438 | 438 | 438 |
 
 ### Module decode ###
 

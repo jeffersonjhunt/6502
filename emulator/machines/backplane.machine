@@ -7,7 +7,9 @@
 # It maps the CPU's 64 KB through four 16 KB windows, with WIN0H-WIN3H and
 # VECH (A20-A23), MAP (AP8 sends bank 8 to the video aperture), the common
 # hole, the timebase (the 1 kHz tick, its interrupt as module D, the
-# millisecond counter) and the random number chip (an ATECC608B). At reset
+# millisecond counter, revision 4's tick hook divider and its mirror on DMA
+# channel 7), the window shadow (W0 and WIN1H switched at an IRQ's or BRK's
+# vector fetch) and the random number chip (an ATECC608B). At reset
 # W0-W2 are RAM blocks 0-2 and W3 is the top 16 KB of ROM A, read-only, so
 # the BIOS starts in flash and shadows itself into bank F (hw/design.md,
 # "Boot"). Add `bootsel` to start with W3 on RAM block 63 instead, as when

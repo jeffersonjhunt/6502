@@ -131,9 +131,12 @@ I flag clear: programs, the CCP, and the BDOS during its calls. Its IRQ vector p
 ([chapter 11](11-north-bridge-and-rtc.md#the-common-hole)), and a vector pull reads the hole whatever VEC holds, so
 the handler is there whatever block a program or a far call has in W3.
 
-- **The dispatcher** (`oodos/sys/irq.s`) tells BRK from an IRQ as the BIOS does (BRK still enters the monitor),
-  saves A, X, Y and W0, puts W0 on OODOS's system block (31) without moving S, and reads IRQL and IRQH once each.
-  It touches nothing of the BDOS's, and puts back every window it changes.
+- **The dispatcher** (`oodos/sys/irq.s`) starts with W0 on OODOS's system block (31) and WIN1H 0 already: since
+  OODOS 0.20 the north bridge's [window shadow](11-north-bridge-and-rtc.md#the-window-shadow) switches them at the
+  vector fetch. It tells BRK from an IRQ by SHCTL's BRK bit (BRK still enters the monitor), saves A, X and Y on the
+  system block's stack page without moving S, reads IRQL and IRQH once each, and ends with one write to SHEXIT,
+  which puts the interrupted W0 and WIN1H back, then `RTI`. It touches nothing of the BDOS's, and puts back every
+  window it changes. The frame hook, which runs with interrupts on, has SHW0 and SHW1H kept around it.
 - **What OODOS turns on:** the north bridge's tick interrupt (TBCTL's MSIE, IRQH bit 5;
   [chapter 11](11-north-bridge-and-rtc.md#the-timebase)), whose counter is OODOS's millisecond counter; since OODOS
   0.20 (north bridge revision 4) its divider makes it interrupt only when there is work: at the tick hook's period,
@@ -184,11 +187,11 @@ the handler is there whatever block a program or a far call has in W3.
   the sound part and the frame hook. It is in the media block, reached as the sound card's handler is; with nothing set it
   costs the frame 7 cycles, and with no event area nothing ([chapter 6](06-video.md#under-oodos)).
 - **What it costs** (OODOS 0.20, measured): with no hook and no layout-2 area, no tick interrupt at all (142 cycles a
-  millisecond through OODOS 0.19, with layout 1 188); with a layout-2 area a tick is 194 (241 before), twice a frame
+  millisecond through OODOS 0.19, with layout 1 188); with a layout-2 area a tick is 153 (241 before), twice a frame
   more (the paddles started, then read); the mirror takes 5 cycles of the bus a millisecond while an area is open. A
-  frame is 232 cycles, 367 with a layout-2 area (447 before). These include
-  the dispatcher's 17 cycles for WIN1H, read, saved and found 0. While a program that called OOLIB's `GX_BANK8` has
-  slot 1 in W1 (WIN1H `$0E`), the dispatcher clears WIN1H and puts it back, 10 cycles more on every interrupt.
+  frame is 192 cycles, 326 with a layout-2 area (231 and 447 through OODOS 0.19). The window shadow took the
+  dispatcher's W0 and WIN1H bookkeeping, about 40 cycles an interrupt; a program with slot 1 in W1 (WIN1H `$0E`,
+  after OOLIB's `GX_BANK8`) costs nothing more.
 - **DMA:** the CPU is held through a memory-to-memory copy, so OODOS's copies on channel 3 go 2 KB at a time
   (4,096 cycles, under a tick): the tick due, and the mirror's write, are taken between them, on time. (Before OODOS
   0.16 timer 1's one flag made that a must; the bridge's counter loses nothing either way, but the hooks, the

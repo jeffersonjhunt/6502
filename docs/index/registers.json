@@ -1713,46 +1713,46 @@
   "equate": "NB_SHCTL",
   "address": "$C6B2",
   "module": "D",
-  "documented": false,
-  "anchor": null,
-  "file": null,
-  "status": null
+  "documented": true,
+  "anchor": "reg-c6b2",
+  "file": "oo1-technical-reference/11-north-bridge-and-rtc.md",
+  "status": "proposed"
  },
  {
   "equate": "NB_SHBLK",
   "address": "$C6B3",
   "module": "D",
-  "documented": false,
-  "anchor": null,
-  "file": null,
-  "status": null
+  "documented": true,
+  "anchor": "reg-c6b3",
+  "file": "oo1-technical-reference/11-north-bridge-and-rtc.md",
+  "status": "proposed"
  },
  {
   "equate": "NB_SHW0",
   "address": "$C6B4",
   "module": "D",
-  "documented": false,
-  "anchor": null,
-  "file": null,
-  "status": null
+  "documented": true,
+  "anchor": "reg-c6b4",
+  "file": "oo1-technical-reference/11-north-bridge-and-rtc.md",
+  "status": "proposed"
  },
  {
   "equate": "NB_SHW1H",
   "address": "$C6B5",
   "module": "D",
-  "documented": false,
-  "anchor": null,
-  "file": null,
-  "status": null
+  "documented": true,
+  "anchor": "reg-c6b5",
+  "file": "oo1-technical-reference/11-north-bridge-and-rtc.md",
+  "status": "proposed"
  },
  {
   "equate": "NB_SHEXIT",
   "address": "$C6B6",
   "module": "D",
-  "documented": false,
-  "anchor": null,
-  "file": null,
-  "status": null
+  "documented": true,
+  "anchor": "reg-c6b6",
+  "file": "oo1-technical-reference/11-north-bridge-and-rtc.md",
+  "status": "proposed"
  },
  {
   "equate": "NB_ID",

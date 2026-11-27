@@ -295,14 +295,14 @@ them. Question 10 is new and open.
    with no wait states. Their status in this document is decided.
 6. **TBSUB at 8.18 MHz.** Decided: **TBSUB counts native cycles** from the master (0–8,181), as its name in
    `backplane.inc` says. North bridge revision 4 carries it
-   ([north-bridge-rev4.md](future/north-bridge-rev4.md#the-clock-in-revision-4)).
+   ([design.md, "The clock in revision 4"](design.md#the-clock-in-revision-4)).
 7. **The I²C address.** The Si5351A's usual address is `$60`, and so is the ATECC608B's as shipped; both are on the
    bridge's bus. Decided: **check both datasheets, then order the Si5351A at another address** (`$61`, say), with
    the ATECC608B left as shipped. *To verify against the datasheets:* that the two do clash at `$60`, and which
    other addresses the Si5351A is offered at. An NVM-programmed Si5351A (question 1) still answers on the bus.
 8. **Which north bridge revision carries the clock.** Decided: **revision 4.** The divider, the 4:3 shape, the early
    write strobe and the Si5351A are revision 4's hardware, under `$D4`, with no register change for them
-   ([north-bridge-rev4.md](future/north-bridge-rev4.md#the-clock-in-revision-4)).
+   ([design.md, "The clock in revision 4"](design.md#the-clock-in-revision-4)).
 9. **Does software ever need to know the clock?** Decided: **OODOS reports the native clock before 1.0,** as an
    addition to `FT_INFO` ([Software](#software)).
 10. **Which RAM part is fitted first (new, open).** The card is laid out for the 1M × 16 part (question 2). Does the

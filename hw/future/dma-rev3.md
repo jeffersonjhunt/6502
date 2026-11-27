@@ -5,7 +5,8 @@ as recommended ([Open questions](#open-questions)). The units are to build.*
 
 This is the roadmap's phase 2, step 4 ([roadmap.md](../roadmap.md)): the owner's items A1 (one transfer framework)
 and A2 (WIDE), and north bridge revision 4's stage 3, DMA revision 3
-([north-bridge-rev4.md](north-bridge-rev4.md), which points here for the detail). It is one campaign because all
+([design.md, "The north bridge, revision 4"](../design.md#the-north-bridge-revision-4), whose stages 1 and 2 are
+built). It is one campaign because all
 three change the same controller and the same OODOS code. It is laid out like the north bridge revision 3 spec:
 Why, What changes, memory, tests, units, Considered and not taken, Risks, and Open questions.
 
@@ -45,13 +46,14 @@ Why, What changes, memory, tests, units, Considered and not taken, Risks, and Op
   - **Channel 4 is the OO-AP's** ([open question 6](#open-questions), decided): its row in the transfer framework,
     with the OO-AP's software after 1.0. Until then nothing uses it, and `DMAWARM` stops it as now.
   - **Channel 7 is reserved for the north bridge's millisecond mirror** (north bridge revision 4, stage 1,
-    [north-bridge-rev4.md](north-bridge-rev4.md)). The bridge needs a way to write MS0-MS3 into the event area each
+    [design.md](../design.md#the-millisecond-mirror)). The bridge needs a way to write MS0-MS3 into the event area each
     millisecond, and on the new bus the CPU card's controller does every DMA, so the mirror is one of its channels
     rather than a second bus master with an arbitration of its own. Channel 7 is the lowest priority, so the mirror
     never delays the SD card, video or sound. It is **internal to the CPU card:** the bridge's request and grant are
     lines between the bridge and the controller on the card, not /DREQ and the module poll, and on the bus the grant
-    is a write to memory at the channel's ADDR. OODOS programs it once (CLKINIT: ADDR the event area's physical
-    address plus the offset, COUNT 4, AUTO) and owns it; `DMAWARM` leaves it armed, the framework's table never
+    is a write to memory at the channel's ADDR. OODOS programs it whole at each `FT_OPEN` (ADDR the event area's
+    physical address plus EV_MS, COUNT 4, AUTO: the area's address is known only at the open, and Break's abort
+    stops the channel; the owner's answer 2, 2026-11-27) and owns it; `DMAWARM` leaves it armed, the framework's table never
     names it, and no program touches it.
 
 - **Four copy loops, each with its own pieces:**
@@ -167,7 +169,7 @@ IEN, puts CONTROL at `$70` and each CARD at its reset value with WIDE 0.
 | The USB card, the serial card | bytes | bytes. WIDE stays 0 on any channel naming module B or 6 |
 
 - **DMAWARM** puts OODOS's own values back at each warm boot (`$17`, `$19`, `$1A`, `$18` on channels 0-3; `$08` on
-  4-6; channel 7, the bridge's mirror, left armed as CLKINIT set it), so a program that changed a CARD can't hand the next program a wrong width. Until the SD card's word port
+  4-6; channel 7, the bridge's mirror, left armed as FT_OPEN set it), so a program that changed a CARD can't hand the next program a wrong width. Until the SD card's word port
   exists, channel 0 stays `$07`.
 - **A WIDE card takes any mix of byte and word grants.** The controller moves an odd head and an odd last byte as
   bytes, so a transfer from an odd address, or of an odd length, reaches the card as a byte, words, a byte. Each
@@ -451,7 +453,8 @@ On `feat/dma-rev3`, one commit each, after the subsystems step and north bridge 
      `DMAWARM`), sound.s (`C2STOP`, `PIECE`) and irq.s (`DEAFEN`);
    - the Disk II's master-enable save stays (disk2.s, common.s), written for a CONTROL with no SELECT;
    - DEAFEN's loop becomes one IEN write, keeping channel 2's bit while the stream runs;
-   - CLKINIT programs channel 7 (the bridge's mirror) at its revision 3 address, and DMAWARM's loop stops 4-6 only;
+   - FT_OPEN's MIRON programs channel 7 (the bridge's mirror) at its revision 3 address (DMAWARM's loop already
+     stops 4-6 only, since OODOS 0.20);
    - MODE's IRQ bit becomes IEN in `PIECE`, `BSTART` and the stream's set-up;
    - the `DMA_ID_V2` checks become `DMA_ID_V3`: cold.s, crt.s, bdos.s, irq.s (DEAFEN's), sound.s, and video.s (five).
      Cold boot takes any other ID as no controller.
@@ -474,7 +477,7 @@ On `feat/dma-rev3`, one commit each, after the subsystems step and north bridge 
     text, the B4 table's card rows are brought up to date, and this file is removed, as N22 did. **Before it is
     removed,** every link to it is repointed to the design.md section its text moved into: a search of hw/ and docs/
     for `dma-rev3.md` (today hw/roadmap.md, hw/roadmap-memory.md, hw/expansion/ooap-design.md and
-    hw/expansion/ooap-emulator-spec.md, and north-bridge-rev4.md if it is still there). The OO-AP track runs in
+    hw/expansion/ooap-emulator-spec.md; north-bridge-rev4.md was removed when its stages 1 and 2 were built). The OO-AP track runs in
     parallel and keeps its links, so nothing may be left pointing at the removed file.
 12. **M12. Review round r1**, its C and T findings fixed as their own commits.
 13. **M13. The release:** OODOS, the ROM, the cards and the site.
