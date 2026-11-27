@@ -8,6 +8,9 @@ mp3join/), and git (6502, ooamp, ooe-site).
 Fields: **what** / **status** / **deps** (needs -> ; <- needed by) / **size** (S, M, L) / **where** / **1.0?**
 (yes = recorded as a 1.0 gate; rec = I recommend it before 1.0, not recorded as a gate; no).
 
+Note: this is the 2026-11-27 baseline, brought up to date for phase 1 (docs/plan-unify) where an entry changed;
+[roadmap.md](roadmap.md) is the plan, and overrides an entry here where they differ.
+
 Note: AGENTS.md on disk (line 67) says interfaces are **free before 1.0, then only grow**. The older wording ("only
 grow until 1.0") is gone.
 
@@ -26,8 +29,9 @@ table entry, BIOS jump-table entry and OOUI call once. Remove or reserve what is
 (not yet)", which function 83 already covers; stale "since interface N" notes. Decide how much 65C816/24-bit headroom
 1.0's records keep: hw/future/fs.md lists "the 65C816 interfaces that must widen (block numbers, 20-bit physical
 addresses)". Status: not started (my proposal; not in any record). Deps: -> nothing; <- O1. Size: M. Where:
-oodos/include/oodos.inc:133; hw/future/fs.md:296-297; hw/design.md:954-994. 1.0: rec. After 1.0, every mistake
-found here can only be added to, never fixed.
+oodos/include/oodos.inc:133; hw/future/fs.md:296-297; hw/design.md:954-994. 1.0: rec (roadmap phase 2, step 7).
+After 1.0, every mistake found here can only be added to, never fixed. OA_VIDEO's "function 84" is one of the stale
+list's items, handled here.
 
 **O3. Direct writes for functions 21, 34, 40.** The write side of fn20's direct path. Its hazards: a changed buffer
 of the same sector, ZEROBLK, 40's zero fill. Status: deferred ("not now", the owner, 2026-11-26). Deps: none. Size:
@@ -44,7 +48,8 @@ what a frozen function means).
 
 **O6. Function 15 (Open) grew from 5,342 to about 6,700 cycles since 3c; cause unknown.** Status: never looked at.
 fn20's COPY change (A) has moved these paths since. Size: S. Where: memory oodos-todo.md item 10 (last bullet).
-1.0: no. See the stale list: re-measure once or drop.
+1.0: no. On the stale list: re-measured once with the clock's re-pin (roadmap phase 2, step 6), then dropped if
+nothing is wrong.
 
 **O7. Should functions 53-58 hand out banks 9-B now that they are RAM?** Status: open question. Deps: owner
 decision. Size: S. Where: hw/oolib.md:1501 (1); memory video-rev2.md. 1.0: rec (it is the meaning of an interface).
@@ -66,8 +71,10 @@ freeze on the real chip).
 Settle it, or leave it out on purpose. Status: open. Size: S (the decision). Where: hw/oodos.md:5191. 1.0: yes
 (7g's "settled or left out").
 
-**O12. A sound-card load from an open file, through OODOS's buffer.** Status: later, not built. Size: M. Where:
-hw/oodos.md:7228; hw/design.md:4755-4760 (Q14). 1.0: no.
+**O12. A sound-card load from an open file, through OODOS's buffer.** Status: taken into the DMA campaign
+(roadmap phase 2, step 4): the `SN_*` loads take a file as their source, through a buffer the caller lends
+(hw/future/dma-rev3.md, M8). Size: M. Where: hw/oodos.md:7228; hw/design.md:4755-4760 (Q14);
+hw/future/dma-rev3.md. 1.0: yes (phase 2).
 
 **O13. IOCTL/IOCTL$ and installed device drivers.** GW-BASIC's manual has them; they need OODOS support first.
 Status: after 1.0 (the owner, G16). Size: M. Where: hw/oodos.md:5190. 1.0: no.
@@ -139,8 +146,10 @@ no.
 hook can draw again. Status: a design question; until then the rule is "after GX_BANK8 a hook must not map W1".
 Size: M. Where: hw/oolib.md:1536. 1.0: no.
 
-**L6. DM_LOAD straight to card memory**, with no staging buffer. Status: open, "left to OOLIB". Size: M. Where:
-hw/oolib.md:1501 (3); memory video-rev2.md. 1.0: no.
+**L6. DM_LOAD straight to card memory**, with no staging buffer. Status: taken into the DMA campaign (roadmap phase
+2, step 4): `DM_MOVE`'s file to video memory path, straight into a borrowed aperture slot (hw/future/dma-rev3.md,
+open question 9, M7). Size: M. Where: hw/oolib.md:1501 (3); memory video-rev2.md; hw/future/dma-rev3.md. 1.0: yes
+(phase 2).
 
 **L7. A worst-case sweep of the frame's phase.** The latest copy end (line 505) is sampled, not a worst case.
 Status: later work. Size: S-M (a measurement). Where: hw/oolib.md:1019, :1547. 1.0: no.
@@ -161,8 +170,10 @@ Emulator:
 mirror) and COM2/LPT. No real OO-1 has a 6551. Status: not started. Deps: <- O9, B5, G1's flow control. Size: M-L.
 Where: hw/design.md:4724-4731; hw/oodos.md:6505; memory no-superseded-hardware.md. 1.0: rec.
 
-**H2. Turbo (÷1, MODE_TURBO): kept, not modelled.** It may be superseded by W1's 8.18 MHz. Size: S. Where:
-emulator/components/devices/include/backplane_bridge.h:219; Tech Ref chapter 11. 1.0: no.
+**H2. Turbo (÷1, MODE_TURBO): kept, not modelled.** Superseded by the 8.18 MHz clock (decided): at the switch
+(roadmap phase 2, step 6) MODE's TURBO bit becomes reserved for a 10.23 MHz setting (hw/clock-8mhz.md, "What
+changes where"). Size: S. Where: emulator/components/devices/include/backplane_bridge.h:219; Tech Ref chapter 11.
+1.0: no (done with step 6).
 
 **H3. Disk II formats .nib, .d13, .2mg.** Status: backlog. Size: S each. Where:
 emulator/docs/EMULATOR_PLAN.md:932-938. 1.0: no.
@@ -219,10 +230,11 @@ the headroom).
 
 **H18. Old emulator gaps.** Harte's invalid-BCD decimal cases (HARTE_STRICT); the Eater keyboard's #/$ swap and its
 2 ms init race; the open-ended RDY halt. Size: S each. Where: memory emulator-refactor.md. 1.0: no. All on the
-stale list.
+stale list: kept in the emulator's backlog (roadmap phase 6), not worked toward 1.0.
 
-**H19. Modelling the aperture cache's misses** (W1's open question). Deps: -> W1. Size: M. Where:
-origin/docs/backplane-8-slots hw/clock-8mhz.md. 1.0: no.
+**H19. Modelling the aperture cache's misses.** Decided (the owner, 2026-11-27): not until the video card's RTL
+exists (hw/clock-8mhz.md, open question 3). Deps: -> the video card's RTL (H11). Size: M. Where: hw/clock-8mhz.md,
+open question 3. 1.0: no.
 
 ## Sound (6)
 
@@ -230,8 +242,10 @@ origin/docs/backplane-8-slots hw/clock-8mhz.md. 1.0: no.
 header says) and fuller RSID support (VIC-II raster interrupt, CIA 2, NMI samples), each with its own corpus
 baseline. Status: none scheduled. Size: L. Where: hw/design.md:4755-4760; EMULATOR_PLAN.md:919-922. 1.0: no.
 
-**S2. WIDE on the DATA port, and a `fwslots=` machine option.** Size: S each. Where: hw/design.md:4755-4760;
-hw/oodos.md:7228-7230. 1.0: no.
+**S2. WIDE on the DATA port, and a `fwslots=` machine option.** WIDE on the DATA port is taken into the DMA
+campaign (roadmap phase 2, step 4; hw/future/dma-rev3.md, M5: CARD `$1A`). `fwslots=` stays after 1.0 (roadmap
+phase 6). Size: S each. Where: hw/design.md:4755-4760; hw/oodos.md:7228-7230. 1.0: yes for WIDE (phase 2); no for
+`fwslots=`.
 
 **S3. The SID model's fidelity.** Real values for combined waveforms, DAC nonlinearity, 6581 filter distortion, a
 third SID. 148 tunes are known failures in sid_known_failures.txt, and 8 decided flips in
@@ -270,8 +284,9 @@ docs/oo1-technical-reference/README.md:34-38; memory video-rev2.md (H DONE line)
 function, command or register is unwritten. Size: S. Where: docs/oodos-programmers-guide/README.md:33-35;
 docs/README.md:27-30. 1.0: no.
 
-**B4. Technical Reference chapter 9 (serial)**, rewritten for the TL16C552A when H1 lands. Chapters 1, 11 and 14
-follow W1 if the owner takes it. Deps: -> H1, W1. Size: M. Where: docs/oo1-technical-reference/README.md row 9.
+**B4. Technical Reference chapter 9 (serial)**, rewritten for the TL16C552A when H1 lands. The 8.18 MHz clock
+(decided) touches chapters 1, 5, 6, 9, 10, 11, 14 and 15, which name 7.16 MHz (hw/clock-8mhz.md, "What changes
+where"), with the emulator's switch. Deps: -> H1, the clock's switch (roadmap phase 2, step 6). Size: M. Where: docs/oo1-technical-reference/README.md row 9.
 1.0: rec (with H1).
 
 ## Site and release (6)
@@ -329,13 +344,15 @@ worth the time. Size: S. Where: memory oodos-todo.md item 9. 1.0: no.
 
 **W1. docs/backplane-8-slots** (f2c4e6c7, 2026-11-22, cut from 2818ad37, before north bridge rev 3 merged): 8 slots;
 native at 8.18 MHz (14.31818 x 4/7) from an Si5351A; the video aperture as a block-RAM cache that pulls /WAIT on a
-miss; 3.3 V RAM. New hw/clock-8mhz.md, plus edits to design.md and modules.md. Open: who programs the Si5351 at
-power-on; whether the emulator models aperture misses (H19). Status: the owner's WIP, unmerged. design.md has moved
-a lot since, so a merge will conflict. Deps: <- H2, H19, B4, every ms/cycle figure if the emulator's clock changes.
-Size: L. 1.0: not recorded; I recommend the clock question is decided before 1.0 (see the roadmap).
+miss; 3.3 V RAM. Status: folded in by phase 1 (docs/pu-clock, on docs/plan-unify): the 8-slot corrections
+re-applied by hand to design.md, modules.md and the Technical Reference's overview, and hw/clock-8mhz.md added; the
+branch itself isn't merged. The clock is decided (the owner, 2026-11-27), and so are the cache, the 3.3 V RAM card
+and the clock's open questions (2026-11-27, "recommendations as listed"). Deps: <- H2, H19, B4, every ms/cycle
+figure at the emulator's switch (roadmap phase 2, step 6). Size: L. 1.0: yes, the switch (phase 2, step 6).
 
-**W2. hw/expansion/: OO-AP** (ooap-design.md, ooap-emulator-spec.md; untracked; not opened). video-card-hw.md ties
-its FPGA family to OO-AP's. 1.0: no.
+**W2. hw/expansion/: OO-AP** (ooap-design.md, ooap-emulator-spec.md). Now the owner's item A4 and tracked: made to
+fit the new bus in phase 1 (docs/pu-ooap), its open questions on the bus answered (2026-11-27); its emulator runs
+in parallel after phase 1, its software after 1.0. video-card-hw.md ties its FPGA family to OO-AP's. 1.0: no.
 
 **W3. The pin positions and PCB work** (H11, H13, H14). The video KiCad sheets are KiCad's once arranged by hand
 (no more generator runs).
@@ -364,7 +381,8 @@ partition map, running programs from it, 65C816 widening, the RP2350 command set
 
 OODOS 14, GW-BASIC 10, OOLIB/OOUI 10, hardware/emulator 19 (10 emulator, 9 real hardware), sound 6, video 3,
 books 4 (2 shared with G5/L2), site/release 6, tests/tooling 9, the owner's design work 5 (3 cross-referenced).
-86 entries in all. Recorded 1.0 gates: O1, O11, G1-G5, R4, B1 (=G5), R6. Recommended before 1.0: O2, O5, O7, O9,
+86 entries in all. Recorded 1.0 gates: O1, O11, G1-G5, R4, B1 (=G5), R6; and, taken into phase 2 on 2026-11-27,
+O12, L6, S2's WIDE and W1's clock switch. Recommended before 1.0: O2, O5, O7, O9,
 H1, G6, L2/B2, B4.
 
 ## Added 2026-11-27 (the owner)
@@ -374,5 +392,7 @@ done, and wasn't intended. It may hold good material: the clock raised to 8 MHz 
 backplane physically has 8 slots. Review it, fold what is right into hw/design.md and hw/modules.md (which moved on
 with north bridge rev 3), and retire the branch. Then sweep hw/ for other plans and drafts that are stale or were
 never really decided. Size: M. Where: origin/docs/backplane-8-slots f2c4e6c7. 1.0: the clock decision does.
+Status: the 8-slot fold is done (phase 1, docs/pu-clock: see W1); retiring the branch and the sweep of hw/ are
+still to do.
 
 More roadmap items are coming from the owner, one at a time.

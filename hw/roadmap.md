@@ -1,7 +1,7 @@
 # OO-1 roadmap: to OODOS 1.0 and beyond
 
-*Proposal, revised 2026-11-27 with the owner's first four items. Nothing here is decided until the owner's answers
-are recorded. Item codes (H1, O2, G1 …) are from [roadmap-inventory.md](roadmap-inventory.md); the owner's items are
+*Revised 2026-11-27. The owner's decisions are recorded under [Decided](#decided-and-still-open); the rest is
+proposal. Item codes (H1, O2, G1 …) are from [roadmap-inventory.md](roadmap-inventory.md); the owner's items are
 A1-A4.*
 
 ## The owner's items
@@ -32,6 +32,9 @@ A1-A4.*
   6. **The OO-AP's emulator** runs in parallel after phase 1; its software comes after 1.0.
   7. **`docs/nb-rev4` and `docs/ooap-gwbasic-formats` are pushed to Gitea,** and phase 1's unification is done on
      one branch, `docs/plan-unify`.
+- **Decided (the owner, 2026-11-27, "recommendations as listed"):** review round r1's 19 findings on phase 1 were
+  fixed as recommended, and the specs' 27 open questions answered as recommended (north-bridge-rev4.md 3,
+  clock-8mhz.md 9, dma-rev3.md 10, the OO-AP's design 5), each recorded in its file's open questions.
 
 ## The standing rules this roadmap keeps
 
@@ -50,7 +53,7 @@ A1-A4.*
 
 | Unit | Branch | What |
 |---|---|---|
-| The 8 slots and the clock | `docs/pu-clock` | The 8-slot corrections are re-applied by hand to today's `hw/design.md`, `hw/modules.md` and the Technical Reference's overview. [clock-8mhz.md](clock-8mhz.md) is added: the clock is decided, and the aperture cache and the 3.3 V RAM card are proposed as what 8.18 MHz needs. `docs/backplane-8-slots` itself isn't merged. |
+| The 8 slots and the clock | `docs/pu-clock` | The 8-slot corrections are re-applied by hand to today's `hw/design.md`, `hw/modules.md` and the Technical Reference's overview. [clock-8mhz.md](clock-8mhz.md) is added: the clock is decided, and the aperture cache and the 3.3 V RAM card are proposed as what 8.18 MHz needs (both decided since, 2026-11-27). `docs/backplane-8-slots` itself isn't merged. |
 | North bridge revision 4 | `docs/pu-nbrev4` | [north-bridge-rev4.md](future/north-bridge-rev4.md): the versions renumbered and the figures checked (the tick is 143 cycles now). Revision 3 is removed, not refused. Stage 3 points at the DMA spec. |
 | The DMA spec | `docs/pu-dma` | [dma-rev3.md](future/dma-rev3.md), new: revision 3's registers, WIDE per card, the framework (`DM_MOVE`), units M1-M13, tests, risks and open questions. |
 | The OO-AP | `docs/pu-ooap` | [ooap-design.md](expansion/ooap-design.md) and its emulator spec, on the new bus: ID 5, DMA by module ID, /WAIT, 8.18 MHz, 5 V. The card's own design is unchanged. |
@@ -78,9 +81,13 @@ The order matters. Freed memory comes first, then the DMA work that spends it, t
    - Not the Disk II's other choices: a smart native mode on the card stays on the hardware track (phase 7) as an
      option, and native O:/P: stay.
 3. **A3, stages 1-2: the north bridge keeps time and switches the windows on interrupt entry** (M-L).
-   - It gains about 2-3.4% of the CPU.
-   - TICK, EVALL, EVDIRTY and the dispatcher's window bookkeeping leave OODOS's resident code, which shrinks the
-     interrupt code in block 60, block 62 and common memory.
+   - With no event area or a layout-1 area open, it gains the tick's share of the CPU: about 2% at 7.16 MHz, 1.7%
+     at 8.18 MHz (2.6% and 2.3% with layout 1). Layout 2 keeps its 1 kHz software tick for the joysticks, about 45
+     cycles cheaper a tick after stage 2.
+   - The bridge writes the millisecond count into the event area on DMA channel 7, reserved for it inside the CPU
+     card.
+   - TICK shrinks to running the hook; EVALL, EVDIRTY and the dispatcher's window bookkeeping leave OODOS's
+     resident code, which shrinks the interrupt code in block 60, block 62 and common memory.
    - No program interface changes: the event area's layout and the hook rules stay.
 4. **The DMA campaign: A1, A2, and A3's stage 3** (L). This is one campaign, because all three change the same
    controller and the same OODOS code.
@@ -98,10 +105,13 @@ The order matters. Freed memory comes first, then the DMA work that spends it, t
      the loops it removes; revision 3 frees about 0.25 KB.
    - This is a program interface change, so it belongs before 1.0, when it is free.
 5. **H1 + O9: the TL16C552A model and AUX:'s back end on it** (M-L). Then the 6551 stand-in and its tests go.
-6. **The clock, 8.18 MHz (decided).** First make it one constant: the emulator has twelve `NATIVE_HZ =
-   7'159'090` copies in its device headers, the ROM has `HZ` in diag21.s and diag22.s, OODOS has `TICK_CYCLES =
-   7159` and millisecond counts in disk2.s, input.s and bios.s, and the WebUI has its own. Then switch it, and re-pin
-   the cycle budgets once, as records ([clock-8mhz.md](clock-8mhz.md), "Software").
+6. **The clock, 8.18 MHz (decided).** First make it one constant: the emulator's devices have twelve copies of
+   7,159,090 (ten `NATIVE_HZ`, `acia6551.h`'s `CPU_HZ` and `disk2_card.h`'s `cpu_hz_` member), and more in the
+   tests; the ROM has `HZ` in diag21.s and diag22.s; OODOS has `TICK_CYCLES = 7159` and millisecond counts in
+   disk2.s, input.s and bios.s; and the WebUI has its own. The ROM's and OODOS's one `HZ` goes in
+   `backplane/bios/backplane.inc`. Then switch it, report the native clock in `FT_INFO` (an addition, before 1.0),
+   and re-pin the cycle budgets once, as records ([clock-8mhz.md](clock-8mhz.md#software)). Function 15's figures
+   (O6) are re-measured with them, and MODE's TURBO bit (H2) becomes reserved for a 10.23 MHz setting.
 7. **O2: the interface audit** (M), last, over what the steps above produced.
 
 ## Phase 3: GW-BASIC 7g
@@ -135,7 +145,8 @@ The OO-AP's emulator is a device with no OODOS interface, so it can run beside p
 new bus. Its milestones are the emulator spec's:
 1. the card's registers and vector memory;
 2. HLE arithmetic and golden vectors;
-3. HLE jobs and DMA, on the transfer framework and WIDE;
+3. HLE jobs and DMA by module ID, with WIDE (the controller armed directly; the framework's row, on channel 4,
+   after 1.0);
 4. the microcode engine;
 5. bank 0's microcode.
 
@@ -157,7 +168,7 @@ Each item is an addition, with its interface version raised.
 - **Speed:** O4 (profile PIP), O3 (direct writes), L1 (OOUI O7-O9), L4, and V1's small part.
 - **OOLIB additions**, and O10 (C stdio).
 - **GW-BASIC's after-1.0 list** (G7, O13), and G8.
-- **The sound firmware's steps**, S1-S4.
+- **The sound firmware's steps:** S1, S2's `fwslots=`, S3 and S4. (S2's WIDE is phase 2's DMA campaign.)
 - **The emulator's backlog.**
 - **A3's stage 4, vectored IRQs,** with the 65816 work.
 
@@ -234,13 +245,17 @@ file, or RAM". Pre-1.0, remove the duplicate loops it replaces, named in the com
 
 ## Still for the owner to drop
 
-The first draft's stale items (done or not worth doing) are unchanged. The first five are already handled; the rest
-are the owner's call:
-- the tone clamp above 24 kHz;
-- function 15's old figures;
-- OA_VIDEO's "function 84";
-- turbo ÷1;
-- the old emulator gaps (Harte's invalid BCD, the Eater keymap, the RDY halt);
+The first draft's stale items (done or not worth doing). The first five have a place already, marked to match in
+the inventory:
+- the tone clamp above 24 kHz: closed (the inventory's "Checked and closed");
+- function 15's old figures (O6): re-measured once with the clock's re-pin (phase 2, step 6), then dropped if
+  nothing is wrong;
+- OA_VIDEO's "function 84" (in O2): removed or reserved in the interface audit (phase 2, step 7);
+- turbo ÷1 (H2): MODE's TURBO bit becomes reserved for a 10.23 MHz setting at the clock switch (phase 2, step 6);
+- the old emulator gaps (H18: Harte's invalid BCD, the Eater keymap, the RDY halt): the emulator's backlog (phase
+  6), not worked toward 1.0.
+
+The rest are the owner's call:
 - PLAY with SID instruments;
 - PLAYSID's run-out note;
 - OO-Amp's "revisit on DMA";
