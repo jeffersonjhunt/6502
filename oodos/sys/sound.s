@@ -7,21 +7,24 @@
 ;
 ; Where the code lives (the owner's decision, 2026-11-08, from L3's sizing):
 ;
-;   block 61 (BIOS)   all of it, and its own variables (block 61 is RAM, as
-;                     disk2.s's buffers are): function 82 (the BDOS's table's
-;                     entry, reached with W2 on this block, its parameters
-;                     read and its results put by PGET and PPUT, a reply's
-;                     by PPUTN in block 60, a run at a time, each of which
-;                     puts W2 back on this block); the record sender, the reply wait
+;   the media block (58, since the subsystems step; block 61 before)
+;                     all of it but PPUTN, and its own variables (the block
+;                     is RAM): function 82 (bdos.s's T_SOUND thunk maps the
+;                     block and sets W2OWN; its parameters read and its
+;                     results put by PGET and PPUT, a reply's by PPUTN in
+;                     block 60, a run at a time, each of which puts W2 back
+;                     on W2OWN's block); the record sender, the reply wait
 ;                     and the event reader; and the handlers, reached from the
 ;                     dispatcher through a W2 borrow (CALL61): the card's
 ;                     events, channel 2's terminal count (the stream's next
 ;                     piece), the frame's status requests, the warm boot's
 ;                     and cold boot's parts. W1 is never code here: the
 ;                     handlers borrow it for the event area.
+;   block 60 (BDOS)   PPUTN, and irq.s's SIEN60 (SIENSET for function 80)
 ;   block 62 (RES)    only IRQOTH's branch (input.s), DEAFEN's care of what
 ;                     L3 owns, and the warm and cold boots' calls (irq.s)
-;   SYSBSS            SCLAIM, SIEN and C2ON, which irq.s and input.s read
+;   SYSBSS            SCLAIM, SIEN and C2ON, which irq.s and input.s read,
+;                     and RB, PNLEFT and PNEVT, which PPUTN reads
 ;
 ; The card is revision 3 (ID $A3), the card as a device; with no such card
 ; SN_INFO says 0 and every other operation is refused.

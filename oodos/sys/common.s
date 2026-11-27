@@ -5,7 +5,7 @@
 ; instruction comes from the same bytes. No block needs a copy.
 ;
 ;   $F800   the BIOS's jump table: CP/M 3's 30 entries in CP/M 3's order
-;           (system.inc's BIOS), for the BDOS: they jump into block 61, so
+;           (system.inc's BIOS; BOOT is COLD0, below), for the BDOS: they jump into block 61, so
 ;           they work only with the system's windows. Programs use function 50.
 ;           Each but BOOT and WBOOT goes through its own entry below, which
 ;           puts W2 on the BIOS for the call and back as it was, so the BDOS

@@ -20,7 +20,7 @@ physical `n × $4000`, and bank b is blocks 4b to 4b+3.
 | 1–7 | `$10000–$7FFFF` | 4–31 | free to the system |
 | 8 | `$80000–$8FFFF` | 32–35 | RAM C's; while MAP's AP8 is set (from reset, and under OODOS unless a program asks: *proposed*, B7), sent to the video card's aperture at `$E00000` instead ([below](#revision-2-bank-8-the-aperture)) |
 | 9–D | `$90000–$DFFFF` | 36–55 | free to the system |
-| E | `$E0000–$EFFFF` | 56–59 | free; Apple II mode copies the IIe ROM image into it each time it starts, with the zero byte its fills copy from at `$EBFFF` |
+| E | `$E0000–$EFFFF` | 56–59 | free; Apple II mode copies the IIe ROM image into it each time it starts, with the zero byte its fills copy from at `$EBFFF` (under OODOS, blocks 58–59 hold its media and CCP blocks: OODOS is gone by then) |
 | F | `$F0000–$FFFFF` | 60–63 | free, but for block 63: the BIOS's copy of itself, read-only through W3, and under the I/O hole its first 2 KB, `$FC000–$FC7FF`, BIOS 0.13's scroll buffer, reached by DMA alone ([chapter 6](06-video.md#the-bioss-text-screen)) |
 
 Apple II mode uses banks 0–5 and E in its own way, and puts the IIe's character ROM in the video card's own

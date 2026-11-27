@@ -4,14 +4,17 @@
 ;
 ; Where the code lives:
 ;
-;   block 61 (BIOS)   all of it but DM_LOAD's file work: function 83's entry
-;                     (FJUMPS's, reached with W2 on this block, as the stub
-;                     leaves it) and every operation's parameters, read by
-;                     PGET and PPUT, which run in W1 and put W2 back on this
-;                     block before they return; the copies and fills by the
-;                     BIOS's DMAGO; VBWORK, from the frame handler through
+;   the media block (58, since the subsystems step; block 61 before)
+;                     all of it but DM_LOAD's file work: function 83's entry
+;                     (bdos.s's T_DMAOP thunk maps the block and sets W2OWN)
+;                     and every operation's parameters, read by PGET and
+;                     PPUT, which run in W1 and put W2 back on W2OWN's block
+;                     before they return; the copies and fills by this
+;                     block's own DMAGO (MDMAGO, dmago.inc); CRTREGS through
+;                     CRTR62 (RES2); VBWORK, from the frame handler through
 ;                     CALL61; VBQUIET, from the warm boot
-;   block 60 (BDOS)   DM_LOAD's file work (bdosfile.s's LOADGO), which calls
+;   block 60 (BDOS)   DM_LOAD's file work (bdosfile.s's LOADGO, by bdos.s's
+;                     LDGO60, which puts W2 back on block 61), which calls
 ;                     the BDOS's positioning and buffers: they move W2, so
 ;                     they can't be called from here
 ;

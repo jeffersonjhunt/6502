@@ -2,6 +2,12 @@
 
 *Measured 2026-11-27 from main 341194eb (OODOS 0.18): `make -C oodos/sys sizes` and the link map.*
 
+**Done (2026-11-27, branch feat/subsystems, OODOS 0.19):** the subsystems step, as decided below:
+the Disk II's driver in block 30, sound and video in a media block (58), the CCP, its DIAG, the loader and cold
+boot in the CCP's block (59), the drivers' own variables with them. Block 61 went from 788 bytes free to 11,358,
+block 62's window from 192 to 10,303, SYSBSS from 26 to 166; block 60 has 542, common memory 25. The figures
+below are the measurement that led to it; [hw/oodos.md](oodos.md#oodos-019-the-subsystems-step) has the result.
+
 **Decided (the owner, 2026-11-27, "use your recommendations"):** a driver-block mechanism with the Disk II first
 (choice 1 below), then sound and video in driver blocks, then the CCP, DIAG and the loader in a block of their own
 mapped while no program runs; at the start of the roadmap's phase 2. The Disk II's smart native mode stays a

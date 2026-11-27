@@ -2350,8 +2350,9 @@ With a segment, the records of functions 17, 18, 20, 21, 33, 34 and 40 go to and
 segment × 16 + the DMA address (function 26's), not the program's CPU address. Nothing else uses it: FCBs, console
 strings and buffers, function 46's free space and the passwords read from the DMA buffer stay CPU addresses.
 
-A segment may reach any RAM but OODOS's own: banks 0–5, 8–B and E. Refused are banks 6–7 (the hash, the buffers,
-the system block), C–D (M:), blocks 60–63 (the BDOS, the BIOS, OODOS's resident block, the ROM BIOS's copy) and
+A segment may reach any RAM but OODOS's own: banks 0–5, 8–B and blocks 56–57 of bank E. Refused are banks 6–7
+(the hash, the buffers, the system block), C–D (M:), blocks 58–63 (the media and CCP blocks since OOLIB interface
+19, the BDOS, the BIOS, OODOS's resident block, the ROM BIOS's copy) and
 anything past `$FFFFF`. A DMA address whose record would run past `$FFFF` is refused, as it is without a segment. A
 refused record is A = X = `$FF` with nothing done: checked before the first record for 20, 21, 33, 34 and 40, and
 when the record moves for 17 and 18.
