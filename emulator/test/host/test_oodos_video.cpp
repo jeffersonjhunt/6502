@@ -699,16 +699,16 @@ TEST(the_frame_costs_and_the_latest_a_slot_ends)
     time_interrupts(r, none, ms(300));
     Costs::print("no area, a frame", none.frame);
     Costs::print("no area, a tick", none.tick);
-    // The bridge's tick: 143 (142 at N10; 162 with timer 1's). The frame: 231 (215 before N9: the long way's test of
-    // IRQH bit 5, the tick, added).
-    CHECK(!none.tick.empty() && Costs::mode(none.tick) <= 143u + 4);
-    CHECK(!none.frame.empty() && Costs::mode(none.frame) <= 231u + 4);
+    // No tick (north bridge revision 4: no hook, no area, no MSF; it was 143). The frame: 231 (215 before N9: the long
+    // way's test of IRQH bit 5, the tick, added).
+    CHECK(none.tick.empty());
+    CHECK(!none.frame.empty() && Costs::mode(none.frame) <= 232u + 4u); // 232 measured (R4), 231 at revision 3
     open(r, "2");
     Costs area2;
     time_interrupts(r, area2, ms(200));
     Costs::print("layout 2, no slot, a frame", area2.frame);
-    // 447 (412 before N9: the tick's test on the long way and IRQOTH's, N9 and N10)
-    CHECK(!area2.frame.empty() && Costs::mode(area2.frame) <= 447u + 4);
+    // 447 at revision 3 (412 before N9: the tick's test on the long way and IRQOTH's, N9 and N10)
+    CHECK(!area2.frame.empty() && Costs::mode(area2.frame) <= 367u + 4u); // 367 measured (R4)
     const std::vector<uint8_t> src = noise(512, 4);
     r.poke(0x10000, src);
     CHECK_EQ(f83(r, vbset(0, 0x10000, 0x90000, 512)), std::string("00 00"));

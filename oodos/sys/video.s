@@ -1326,13 +1326,13 @@ QSLOT:          .word   0, VM_PROG_BANK, 2, 3 ; SLOT0-SLOT3 as the warm boot lea
 DMAWARM:        LDA     DMA_ID
                 CMP     #DMA_ID_V2
                 BNE     @done
-                LDA     #DMA_CH4 | DMA_CH5 | DMA_CH6 | DMA_CH7
+                LDA     #DMA_CH4 | DMA_CH5 | DMA_CH6 ; channel 7 is the mirror's: left armed
                 STA     DMA_ABORT
                 LDA     DMA_CONTROL
                 PHA                    ; put back after
                 AND     #<~DMA_SEL
                 STA     DMACTL         ; the master and BURST (DEAFEN sets it again after)
-                LDX     #7
+                LDX     #6             ; channels 6 down to 0: channel 7's CARD the mirror's
 @chan:          TXA
                 ASL     A              ; SELECT X
                 ORA     DMACTL

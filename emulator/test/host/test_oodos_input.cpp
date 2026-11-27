@@ -640,37 +640,42 @@ TEST(a_layout_1_program_is_as_l1_left_it)
 
 TEST(the_tick_costs_its_measured_cycles)
 {
-    // O6 (N9 and N10): the dispatcher's cost for a tick alone, the bridge's (IRQL $FF, IRQH $DF), the interrupt's 7
-    // and the RTI included: with no area 143 (142 before common memory shrank 14 bytes, 162 with timer 1's tick and
-    // OODOS's own MS, to 0.15), with a layout-1 area 188 (189 at N10, 201 before); a layout-2 area's, said; and the
-    // USB card's interrupt for a key, said. The bridge's counter has no carry to take, so a tick has one cost. The
-    // figures are printed as a record and checked as ceilings, today's plus 4 (a page crossing or two): code moving a
-    // few bytes in common memory changes them by a cycle, and that alone isn't a failure (the owner, 2026-11-26).
+    // O6 (N9 and N10), for north bridge revision 4: the bridge interrupts only when there is work. At the prompt,
+    // with no area (L2TEST's X) and with a layout-1 area, and no hook, no tick interrupt at all in 600 ms (it was 143
+    // cycles a ms with no area and 188 with layout 1 before: the event area's EV_MS is the bridge's mirror now). A
+    // layout-2 area keeps its 1 kHz software tick (TBDIV 1): its cost, the interrupt's 7 and the RTI included, is
+    // printed as a record and checked as a ceiling, the measurement plus 4 (a page crossing or two: code moving a few
+    // bytes in common memory changes it by a cycle, and that alone isn't a failure; the owner, 2026-11-26); and the
+    // USB card's interrupt for a key, said. Then at the prompt again, after layout 2's warm boot, none. Must fail
+    // with the warm boot's WBDMA leaving TBDIV as layout 2 had it (1: a tick each ms at the prompt). (CLKINIT's
+    // TBDIV 0 can't be seen here: cold boot reaches the prompt through the warm boot, whose WBDMA writes it too.)
     CcpRig r;
     REQUIRE(r.ok);
+    const Costs prompt = time_interrupts(r, ms(600));
+    Costs::print("at the prompt, a tick", prompt.tick);
+    CHECK(prompt.tick.empty());
     open(r, "X");
     const Costs none = time_interrupts(r, ms(600));
     Costs::print("no area, a tick", none.tick);
-    REQUIRE(!none.tick.empty());
-    CHECK(Costs::mode(none.tick) <= 143u + 4); // 143 measured: the fast path's two polls, TICK's acknowledge
-    for (const auto &[c, n] : none.tick)
-        CHECK(c <= 143u + 4); // every tick (no carry of OODOS's own to take since N10)
+    CHECK(none.tick.empty());
     wboot(r);
     open(r, "1");
     const Costs one = time_interrupts(r, ms(600));
     Costs::print("layout 1, a tick", one.tick);
-    // 188 measured (N16): BIT TBCTL, the acknowledge, MS0's low byte
-    CHECK(!one.tick.empty() && Costs::mode(one.tick) <= 188u + 4);
+    CHECK(one.tick.empty());
     wboot(r);
     open(r, "2");
     const Costs two = time_interrupts(r, ms(600));
     Costs::print("layout 2, a tick", two.tick);
     Costs::print("layout 2, other interrupts", two.other);
-    CHECK(Costs::mode(two.tick) > 189u && Costs::mode(two.tick) < 300u); // 242 measured (N10; 249 at 0.15)
+    CHECK(!two.tick.empty() && Costs::mode(two.tick) <= 194u + 4u); // 194 measured (revision 4, R4); 242 at revision 3 (N10)
     const Costs key = time_interrupts(r, ms(60), [&] { r.machine->usb_card()->key(A_KEY, true); });
     Costs::print("layout 2, the USB card's interrupt for a key", key.usb);
     CHECK(!key.usb.empty());
     wboot(r);
+    const Costs after = time_interrupts(r, ms(600)); // the warm boot ended layout 2's software tick
+    Costs::print("at the prompt after layout 2, a tick", after.tick);
+    CHECK(after.tick.empty());
 }
 
 TEST(ctrl_c_reaches_the_queue_with_function_109_s_mode_set)

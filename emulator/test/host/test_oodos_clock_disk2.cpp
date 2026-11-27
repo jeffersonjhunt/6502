@@ -92,6 +92,20 @@ TEST(a_disk_ii_write_keeps_up_under_a_full_budget_frame_hook)
     CHECK_EQ(field(o, "KREAD"), std::string("00 00")); // the last pass's 8 records read back as written
 }
 
+TEST(a_disk_ii_read_with_an_event_area_open_reads_right)
+{
+    // North bridge revision 4 (the plan's risk 1): with an event area open the bridge's mirror takes the bus 5
+    // cycles each ms (DMA channel 7) whatever the CPU's interrupt flag, so it lands inside the driver's timed read
+    // loops; the writes run with the DMA master off (D2WSEC), the reads with it on. L1TEST KA: K's 16 passes of
+    // writes to O: under the full-budget frame hook with a layout-1 area open, then the last pass's file read back
+    // and compared (FT_OPEN maps the area, so the mirror runs from the first pass to the warm boot).
+    Dr r;
+    REQUIRE(r.ok);
+    const std::string o = r.go("l1test.com", " KA", ms(120000));
+    CHECK_EQ(field(o, "KERR"), std::string("00 00"));
+    CHECK_EQ(field(o, "KREAD"), std::string("00 00")); // read back as written, the mirror running
+}
+
 int main()
 {
     if (!std::ifstream(P6).good())
