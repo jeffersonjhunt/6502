@@ -155,6 +155,7 @@ DMA_REQ         = DMA + $12            ; bit n: channel n's module asked at the 
 DMA_CONTROL     = DMA + $7E            ; master enable, SELECT (bits 1-3), BURST (bits 4-6)
 DMA_ID          = DMA + $7F
 
+DMA_MIRROR      = $42                  ; MODE: block, card to memory, AUTO: channel 7's millisecond mirror
 DMA_M2M         = $0A                  ; MODE: memory to memory, block (the CPU waits)
 DMA_GO          = $03                  ; CTRL: ENABLE + REQ
 DMA_ON          = $71                  ; CONTROL: master enable, no burst limit, SELECT 0
@@ -183,6 +184,7 @@ DMA_WIDE        = $10                  ; CARD: 16-bit transfers (B4)
 DMA_MOD_SD      = $07                  ; CARD: the module channel 0 serves at reset, the SD card
 DMA_MOD_VIDEO   = $09                  ;   channel 1's, the video card
 DMA_MOD_SOUND   = $0A                  ;   channel 2's, the sound card (channels 3-7: DMA_NONE)
+DMA_MOD_NB      = $0D                  ;   the north bridge's: channel 7's internal line (the mirror)
 DMA_MODE_IRQ    = $80                  ; MODE: interrupt at terminal count
 
 ; Video card (module 9, revision 2, ID $92, hw/video-rev2.md, proposed): VGA 640x480

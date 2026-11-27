@@ -540,7 +540,8 @@ IRQ:            PHA
 ; RESET: its tunes, music, effects, streams and beep, an open transfer and both FIFOs, IEN 0; one write, no
 ; wait); and turn off the interrupts that
 ; IRQ can't answer, so a program run with R can CLI: the clock's tick too
-; (its time runs on), a front-panel key already pending, and the VIA's. What
+; (its time runs on; the mirror off and the tick hook's divider at 1, as reset
+; leaves them), a front-panel key already pending, and the VIA's. What
 ; it doesn't know (a program's own state) is left alone; the serial card the
 ; monitor's entry (WOZMON) programs afresh. The serial card always has the VIA
 ; at $C340; only an emulator machine without its via6522 line has the stand-in
@@ -550,6 +551,11 @@ QUIET:
                 STA     NB_RTCCTL
                 LDA     #NB_TB_MSF | NB_TB_OVR ; the timebase's flags cleared, MSIE off
                 STA     NB_TBCTL
+                LDA     #NB_MIR_MLATE  ; the millisecond mirror off (revision 4), MLATE cleared
+                STA     NB_MIRCTL
+                LDA     #1
+                STA     NB_TBDIVL      ; the divider back to every tick, as reset leaves it
+                STZ     NB_TBDIVH
                 LDA     DMA_ID
                 CMP     #DMA_ID_V2
                 BNE     @sd
