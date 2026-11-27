@@ -317,7 +317,7 @@ hw/testing.md:532-540. 1.0: no.
 
 **T7. DONE 2026-11-27:** the nine worktrees of merged branches removed (branches kept); main-gate kept for gating main.
 
-**T8. Unmerged remote branches (the owner deletes; the standing rule is never to delete a branch).** origin/perf/wasm (the owner said delete, 2026-11-11); gh/feat/builder-on-demand
+**T8. DONE 2026-11-27 (the owner's word):** perf/wasm, wip/gwbasic-f3-draft and feat/diag-d2 deleted on Gitea and locally; the stale gh/feat/builder-on-demand ref removed. GitHub's copy of feat/diag-d2 stays until the mirror job prunes it. Was: origin/perf/wasm (the owner said delete, 2026-11-11); gh/feat/builder-on-demand
 (the AWS builder is retired); origin and github feat/diag-d2 (kept as a record; DIAG.COM won't merge);
 origin/wip/gwbasic-f3-draft (F3 merged 80a70aa6). Size: S. Where: `git branch -r --no-merged origin/main`;
 hw/testing.md Q4. 1.0: no.

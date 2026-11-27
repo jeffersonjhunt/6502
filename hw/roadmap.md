@@ -22,7 +22,7 @@ Item codes are from inventory.md, in the same directory. This is a proposal for 
 ## Phases
 
 **Phase 0: land what's finished (days, now).**
-R1, R2 and T7 are done (2026-11-27); B3 on docs/g3-done. T8 is the owner's (deleting branches). Was: T7 and T8 (remove merged
+R1, R2 and T7 are done (2026-11-27); B3 on docs/g3-done. T8 is done (the owner's word). Was: T7 and T8 (remove merged
 worktrees; the owner decides perf/wasm, builder-on-demand, diag-d2, f3-draft). B3 (mark G3 done; fix the Programmer's
 Guide README). These are all S and depend on nothing.
 
