@@ -45,29 +45,17 @@ A1-A4.*
 
 ## Phase 1: one coherent set of plans (docs only, now)
 
-The design records disagree with each other today. Make them agree, then merge every document branch into main.
+**Written 2026-11-27** on `docs/plan-unify`, which merges `docs/roadmap`, `docs/g3-done`, `docs/nb-rev4` and
+`docs/ooap-gwbasic-formats`, and four units:
 
-1. **The 8 slots and the clock** (D1, from `docs/backplane-8-slots`): keep its correction that the backplane has 8
-   slots and that a possible expansion bus (BR0-BR2) takes the machine to the module IDs' 15 cards. Bring
-   `hw/clock-8mhz.md`'s proposal to the owner: 8.18 MHz, the video aperture's cache and /WAIT, 3.3 V RAM. Rebase the
-   branch's text onto today's `hw/design.md`, which moved on with north bridge revision 3.
-2. **North bridge revision 4** (A3): renumber the draft. OODOS 0.17 and BIOS 0.21 are taken, so it becomes OODOS
-   0.19+, BIOS 0.23+, interface 19+. Settle its open questions, and decide with the DMA spec where the event-area
-   mirror lives (its question 3).
-3. **The DMA spec** (A1, A2, and revision 4's stage 3): one document for DMA revision 3 on the CPU card, WIDE on the
-   cards, and the transfer framework ([below](#a1-one-transfer-framework-pros-and-cons)).
-4. **The OO-AP made to fit the new bus** (A4). The design was written for the 62-pin bus. It still names DRQ3 and
-   /DACK3, the PS lines, "ROM B's ID 5", +24 V on the edge, the Game Cart edge as the attachment, 7.16 MHz, and
-   "interfaces only grow". On the new bus:
-   - ID 5 is a free module ID; ROM B is the cartridge, by address;
-   - DMA is by module ID (a channel's CARD register), with no DRQ or DACK lines;
-   - there is no +24 V;
-   - its place is a slot, or the expansion bus, which the 8-slot correction already names as the OO-AP's.
+| Unit | Branch | What |
+|---|---|---|
+| The 8 slots and the clock | `docs/pu-clock` | The 8-slot corrections are re-applied by hand to today's `hw/design.md`, `hw/modules.md` and the Technical Reference's overview. [clock-8mhz.md](clock-8mhz.md) is added: the clock is decided, and the aperture cache and the 3.3 V RAM card are proposed as what 8.18 MHz needs. `docs/backplane-8-slots` itself isn't merged. |
+| North bridge revision 4 | `docs/pu-nbrev4` | [north-bridge-rev4.md](future/north-bridge-rev4.md): the versions renumbered and the figures checked (the tick is 143 cycles now). Revision 3 is removed, not refused. Stage 3 points at the DMA spec. |
+| The DMA spec | `docs/pu-dma` | [dma-rev3.md](future/dma-rev3.md), new: revision 3's registers, WIDE per card, the framework (`DM_MOVE`), units M1-M13, tests, risks and open questions. |
+| The OO-AP | `docs/pu-ooap` | [ooap-design.md](expansion/ooap-design.md) and its emulator spec, on the new bus: ID 5, DMA by module ID, /WAIT, 8.18 MHz, 5 V. The card's own design is unchanged. |
 
-   Its emulator spec follows.
-5. **The roadmap and inventory** (this branch) and **G3's status** (`docs/g3-done`).
-6. **Merge them all** into main once they agree: `docs/roadmap`, `docs/g3-done`, `docs/nb-rev4`,
-   `docs/ooap-gwbasic-formats`, and `docs/backplane-8-slots`'s kept parts. `make -C docs check` passes on each.
+Then: one review round, the owner's triage, and the merge into main on the owner's word.
 
 ## Phase 2: what 1.0 freezes, settled
 
@@ -96,18 +84,24 @@ The order matters. Freed memory comes first, then the DMA work that spends it, t
    - No program interface changes: the event area's layout and the hook rules stay.
 4. **The DMA campaign: A1, A2, and A3's stage 3** (L). This is one campaign, because all three change the same
    controller and the same OODOS code.
-   - **DMA revision 3** on the CPU card: per-channel enables, no SELECT rule, and the 36 save/restore pairs gone.
+   - **DMA revision 3** on the CPU card: a register block per channel, the SELECT rule retired, and the SELECT
+     saves and restores in oodos/sys gone (29 instructions name DMA_CONTROL today, nine of them saves), with every
+     DMA_ID_V2 check in the ROM and OODOS.
    - **WIDE in use.** The bus and the controller already move words (B4, emulated), but nothing in the ROM or OODOS
-     sets WIDE, and the SD, sound, USB and serial cards take bytes. Give words to the cards that carry bulk data:
-     the SD card's DATA, the sound card's DMA port and the OO-AP's VDATA (already two addresses). The video card's
-     port already takes a word as two PDATA accesses. USB and serial stay bytes. Memory-to-memory copies (DM_COPY)
-     can use WIDE at once, whenever source and destination have the same parity.
-   - **The transfer framework** (A1): a file, RAM or a card's memory to RAM or a card's memory. The sound card's
-     tunes, samples, effects and firmware can then load straight from a file, as `DM_LOAD` does for memory.
+     sets WIDE. The sound card's DATA (revision 3) and the video port already take a word as two bytes, so for them
+     WIDE is an OODOS change; the SD card's DATA and the OO-AP's VDATA gain words. USB and serial stay bytes.
+     Memory-to-memory copies (DM_COPY) use WIDE at once, whenever the parity allows.
+   - **The transfer framework** (A1): `DM_MOVE`, function 83's next operation. A file, RAM or a card's memory to RAM
+     or a card's memory. The sound card's tunes, samples, effects and firmware can then load straight from a file,
+     and a file goes to video memory straight through a borrowed aperture slot. The engine sits in block 62's
+     resident part, which is mapped beside both the BDOS and any driver block. It costs about 0.6-1 KB more than
+     the loops it removes; revision 3 frees about 0.25 KB.
    - This is a program interface change, so it belongs before 1.0, when it is free.
 5. **H1 + O9: the TL16C552A model and AUX:'s back end on it** (M-L). Then the 6551 stand-in and its tests go.
-6. **The clock, 8.18 MHz (decided):** switch the emulator's one constant and `oohw.inc`'s `HZ`, and re-pin the
-   cycle budgets once, as records.
+6. **The clock, 8.18 MHz (decided).** First make it one constant: the emulator has twelve `NATIVE_HZ =
+   7'159'090` copies in its device headers, the ROM has `HZ` in diag21.s and diag22.s, OODOS has `TICK_CYCLES =
+   7159` and millisecond counts in disk2.s, input.s and bios.s, and the WebUI has its own. Then switch it, and re-pin
+   the cycle budgets once, as records ([clock-8mhz.md](clock-8mhz.md), "Software").
 7. **O2: the interface audit** (M), last, over what the steps above produced.
 
 ## Phase 3: GW-BASIC 7g
@@ -213,8 +207,9 @@ or byte, how to finish a piece, and how to end. One engine chooses the path: mem
 buffer.
 
 **Pros:**
-- **Space.** One copy loop, one channel setup, one error path. A new device is a table row, not a new routine, and
-  the OO-AP's loads come almost free.
+- **Simpler code.** One copy loop, one channel setup, one error path. A new device is a table row, not a new
+  routine, and the OO-AP's loads come almost free. **It does not save space:** dma-rev3.md's sizing has the
+  engine about 0.6-1 KB larger than the loops it replaces. The space comes from the subsystems step.
 - **WIDE once.** The engine decides byte or word per piece, as the controller already does each take, so no driver
   carries its own word rules.
 - **One interface to freeze at 1.0,** and one set of books entries and tests, not one per device.
