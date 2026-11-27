@@ -163,7 +163,8 @@ and 3).
 
 | ID | Module | Where |
 | --- | --- | --- |
-| 0x0-0x5 | free (once RAM A-D, ROM A and ROM B; memory is selected by its address on the new bus) | |
+| 0x0-0x4 | free (once RAM A-D and ROM A; memory is selected by its address on the new bus) | |
+| 0x5 | proposed for the OO-AP (the owner, 2026-11-27; once ROM B): [expansion/ooap-design.md](expansion/ooap-design.md) | a slot or the expansion bus |
 | 0x6 | serial: COM1/COM2, LPT, the VIA | a slot |
 | 0x7 | mass storage (SD) | a slot |
 | 0x8 | the DMA controller (revision 2, ID byte `$82`) | the CPU card |
@@ -180,15 +181,16 @@ and 3).
 | none | the bus spy (a bus master, no registers) | a slot |
 
 - **The new bus (98 pins, 2026-11-14):** memory is selected by its address, so IDs 0x0-0x5 (once RAM A-D, ROM A
-  and B) are free, six IDs for new cards; 0xF is the idle bus's, never a card's (B6):
+  and B) are free, six IDs for new cards (0x5 since proposed for the OO-AP, 2026-11-27); 0xF is the idle bus's,
+  never a card's (B6):
   [design.md](design.md#the-new-bus-memory-by-address-dma-by-module-id-one-backplane).
 - **Decided (B0, 2026-11-14):** the video card's aperture moves to `$E00000`, so all 1 MB is RAM. The DMA
   controller (revision 2, ID `$82`) grants by the module ID in each channel's CARD register, through one channel
   window chosen by CONTROL's SELECT, and the serial card (0x6) picks its DMA stream with DMASTREAM. The north bridge
   (0xD) is revision 2, ID `$D2`, with the wider windows: [design.md](design.md#the-physical-map-on-the-new-bus).
 - **Decided (2026-11-14): one backplane, no expansion chassis.** The backplane has 8 slots (corrected, the
-  owner, 2026-11-22: earlier text said "about 14-15"). A possible expansion bus takes the machine to 15 cards, the
-  module IDs' limit (at most 13 cards with IDs, plus the RAM card and the cartridge); the OO-AP is its likely only
+  owner, 2026-11-22: earlier text said "about 14-15"). A possible expansion bus takes the machine to 15 cards: 13
+  cards with IDs, plus the RAM card and the cartridge; the OO-AP is its likely only
   device. The CPU card carries the CPU, the north bridge, the clock, the DS3231, the DMA controller and ROM A. It is
   a passive bus at 7.16 MHz (8.18 MHz is the design from 2026-11-27: [clock-8mhz.md](clock-8mhz.md)). BR0-BR2 are
   reserved, unassigned, for the expansion bus. Slow cards ask for wait states

@@ -3017,8 +3017,8 @@ The decisions with it:
 - **An expansion chassis is more slots, nothing else** (the owner, 2026-11-14, replacing the expansion port at
   module ID `0xF` and its fifth module-ID bit, neither of which comes back). *Replaced the same day: no expansion chassis; one backplane, with three pins reserved for a bridged bus
   ([the new bus](#the-new-bus-memory-by-address-dma-by-module-id-one-backplane)). Corrected (the owner, 2026-11-22):
-  the backplane has 8 slots; a possible expansion bus on those pins takes the machine to 15 cards, the module IDs'
-  limit, and the OO-AP is the likely only device on it ([one backplane](#one-backplane-the-slots-and-the-reserved-pins)).*
+  the backplane has 8 slots; a possible expansion bus on those pins takes the machine to 15 cards (13 cards with
+  IDs plus the RAM card and the cartridge), and the OO-AP is the likely only device on it ([one backplane](#one-backplane-the-slots-and-the-reserved-pins)).*
 
 **The 16-bit data bus (the owner's direction, 2026-11-14; not designed yet):**
 - **DMA transfers 16 bits.** A card with DMA moves a word on D0–D15 in each transfer to or from main memory, so a
@@ -3057,8 +3057,8 @@ with them is dropped, below).
   its meaning: the north bridge puts out a flash address instead of a RAM one, so software doesn't see the change.
 - **Module IDs `0x0`–`0x5` are free** (they were RAM A–D, ROM A and ROM B, which never had registers: their blocks
   at `$C000–$C2FF` are unused today). `0xF` is the idle bus's ID, the value PS0–PS3's pull-ups give a cycle no
-  master drives, and is never given to a card (B6, review round 2). Six IDs for new cards; the interrupt poll already
-  gives each ID its own bit, in IRQL or IRQH.
+  master drives, and is never given to a card (B6, review round 2). Six IDs for new cards (`0x5` since proposed for
+  the OO-AP, 2026-11-27); the interrupt poll already gives each ID its own bit, in IRQL or IRQH.
 - With flash on the memory side, the DMA controller can read it too (today it reaches only RAM), for instance to
   copy the Apple IIe ROM at boot.
 
@@ -3085,7 +3085,7 @@ with them is dropped, below).
 (more slots in a second box on a buffered link, with /SEL and /CDRV, "ALL pins on the bus carry over to the
 chassis", and memory and bus masters kept in the main chassis) is dropped. Memory is one card, selected by address,
 and DMA is on the CPU card, so any card goes in any slot. *Corrected (the owner, 2026-11-22):* the backplane has 8
-slots; a possible expansion bus takes the machine to 15 cards, which the module IDs bound ([one backplane](#one-backplane-the-slots-and-the-reserved-pins)).
+slots; a possible expansion bus takes the machine to 15 cards, 13 cards with IDs plus the RAM card and the cartridge ([one backplane](#one-backplane-the-slots-and-the-reserved-pins)).
 The timing that remains is in [wait states and the read budget](#wait-states-and-the-read-budget).
 
 **New lines:** /MEM, /DMA, /DREQ and **/WAIT** (slow cards' wait states, [wait states](#wait-states-and-the-read-budget)), and the reserved BR0–BR2 ([one backplane](#one-backplane-the-slots-and-the-reserved-pins)). /SEL and /CDRV went with the expansion chassis. **Dropped on the new bus:** DRQ0–DRQ3 and /DACK0–/DACK3. The 62-pin
@@ -3671,7 +3671,7 @@ new layout. *(There is no such panel: the owner's answer 10 leaves one for later
     card's: B6, review round 2), two of them, `0x8` (DMA) and `0xD` (the north bridge), on the CPU card. So at most
     13 cards with an ID, across the backplane and the expansion bus together.
   - Cards without an ID: the RAM card, and the cartridge (ROM B).
-  - **The expansion bus** (possible, not designed) is how the machine goes past 8 slots, up to 15 cards. The OO-AP
+  - **The expansion bus** (possible, not designed) is how the machine goes past 8 slots, up to 15 cards (13 with IDs, plus the RAM card and the cartridge). The OO-AP
     ([expansion/ooap-design.md](expansion/ooap-design.md)) is the likely only external device on it.
   - **Open (the owner's):** today's cards are ten (the CPU card, the RAM card, the cartridge and the seven cards
     with IDs in the table below), two more than 8 slots. Which share a card, leave the backplane (the cartridge's
@@ -3692,7 +3692,8 @@ new layout. *(There is no such panel: the owner's answer 10 leaves one for later
   | — | the RAM card (by address) | a slot |
   | — | the cartridge, ROM B (by address) | a slot |
 
-  **Free:** `0x0`–`0x5` (once RAM A–D, ROM A and ROM B), six IDs for new cards. `0xF` is reserved: it is the idle
+  **Free:** `0x0`–`0x4` (once RAM A–D and ROM A), five IDs for new cards. `0x5` (once ROM B) is proposed for the
+  OO-AP (the owner, 2026-11-27; a proposed card, [expansion/ooap-design.md](expansion/ooap-design.md)). `0xF` is reserved: it is the idle
   bus's ID, the value PS0–PS3's pull-ups give a cycle no master drives (B6, review round 2).
 - **No fifth ID bit (decided, the owner, 2026-11-14: "just drop the 5th bit").** There is no PS4: the module IDs
   stay 16, and cards decode PS0–PS3 only. 32 IDs would need a new set of cards that decode a fifth line; that is
