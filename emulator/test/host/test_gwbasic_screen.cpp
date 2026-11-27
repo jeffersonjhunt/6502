@@ -1075,7 +1075,7 @@ TEST(print_and_scroll_are_timed)
     r.watch = [&](uint16_t pc) {
         // the key's span counts everything, its drain and any interrupt; so it is followed before the scroll's
         // interrupts are left out
-        if (!kspan.open && pc == kev)
+        if (!kspan.open && pc == kev && r.nb(3) != 62) // P6's block in W3: OODOS's QEV may sit at KEYEV's address
             kspan.enter(r);
         else if (kspan.returned(r, pc))
         {
@@ -1172,7 +1172,7 @@ TEST(the_key_line_and_soft_keys_cost)
     const std::function<void(uint16_t)> watch = [&](uint16_t pc) {
         if (left.inside(pc, span.open))
             return;
-        if (!span.open && pc == kev)
+        if (!span.open && pc == kev && r.nb(3) != 62) // P6's block in W3: OODOS's QEV may sit at KEYEV's address
         {
             span.enter(r);
             left.out = 0;
