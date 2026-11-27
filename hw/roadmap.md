@@ -64,7 +64,7 @@ Then: one review round, the owner's triage, and the merge into main on the owner
 
 The order matters. Freed memory comes first, then the DMA work that spends it, then the audit of the result.
 
-1. **T1: test_bios's key sampling** (S). It removes the "ROM code only at the end" trap before the BIOS work below.
+1. **T1: test_bios's key sampling** (S). **DONE 2026-11-27** (fix/key-sampling, merged). It removes the "ROM code only at the end" trap before the BIOS work below.
 2. **OODOS's subsystems: drivers out of resident memory** (M-L; decided with the owner, 2026-11-27, from
    [roadmap-memory.md](roadmap-memory.md)). Today block 60 has 285 bytes free, block 61 788, block 62 192 and
    common memory 61. This step frees about 19 KB, and changes no program interface.
