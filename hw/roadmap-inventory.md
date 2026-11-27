@@ -265,7 +265,7 @@ docs/oo1-technical-reference/README.md:34-38; memory video-rev2.md (H DONE line)
 
 **B2. The Programmer's Guide chapter 9 (OOUI).** This is L2. 1.0: rec.
 
-**B3. G3's loose ends.** Chapter 8 (OOLIB) is written for L1-L6, but the Programmer's Guide README still says
+**B3. DONE on branch docs/g3-done (936c23ab), awaiting merge:** G3 marked done; the Programmer's Guide README fixed. Was:  Chapter 8 (OOLIB) is written for L1-L6, but the Programmer's Guide README still says
 "Chapter 8 comes with OOLIB (G3)", and docs/README.md doesn't mark G3 done. docs/tools/unwritten.txt is empty: no
 function, command or register is unwritten. Size: S. Where: docs/oodos-programmers-guide/README.md:33-35;
 docs/README.md:27-30. 1.0: no.
@@ -315,10 +315,9 @@ hw/testing.md:532-540. 1.0: no.
 
 **T6. The 8-sector run cap is held by review, not a test.** Accepted. Size: S. Where: hw/oodos.md:7296. 1.0: no.
 
-**T7. Worktrees left from merged branches.** cleanup, fn20-direct, gwbasic-sound3, main-gate, mp3-join, need-urgent,
-ooamp-prep, ooui-s3, sound-emu, sound-sys (and card-lifegfx until R1). Size: S. Where: `git worktree list`. 1.0: no.
+**T7. DONE 2026-11-27:** the nine worktrees of merged branches removed (branches kept); main-gate kept for gating main.
 
-**T8. Unmerged remote branches.** origin/perf/wasm (the owner said delete, 2026-11-11); gh/feat/builder-on-demand
+**T8. Unmerged remote branches (the owner deletes; the standing rule is never to delete a branch).** origin/perf/wasm (the owner said delete, 2026-11-11); gh/feat/builder-on-demand
 (the AWS builder is retired); origin and github feat/diag-d2 (kept as a record; DIAG.COM won't merge);
 origin/wip/gwbasic-f3-draft (F3 merged 80a70aa6). Size: S. Where: `git branch -r --no-merged origin/main`;
 hw/testing.md Q4. 1.0: no.
