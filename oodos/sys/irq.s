@@ -3,8 +3,11 @@
 ; event area, the frame and tick hooks, and function 80 (frame and timing).
 ;
 ; The dispatcher is the IRQ vector's (block 62's $FFFE, VEC). It runs in any
-; window state: a program, the CCP, the BDOS or the BIOS interrupted. It
-; puts W0 on the system block, so its state is there, but keeps S as it
+; window state: a program, the CCP, the BDOS or the BIOS interrupted. The
+; north bridge (revision 4's window shadow, SHCTL's SHE, set by CLKINIT and
+; DEAFEN) puts W0 on the system block and WIN1H to 0 as it fetches the
+; vector, keeping what it found in SHW0 and SHW1H, and the dispatcher's
+; exit (SHEXIT, just before its RTI) puts them back; S is kept as it
 ; was: when the BDOS was running W0 was the system block already and the
 ; dispatcher stacks under it; when anything else was, the system's stack is
 ; empty (the BDOS stub starts it afresh at each call), so the same S points
@@ -29,8 +32,7 @@
 ;                      /IRQ low for ever
 ;
 ; It touches no BDOS state, only its own (here) and the windows, which it
-; puts back as they were. WIN1H too (B7): it runs with WIN1H 0, and puts back
-; what it read (0 is never written). The event area is the
+; puts back as they were (W0 and WIN1H by SHEXIT). The event area is the
 ; program's memory: W1 is put on its block for the writes and back after
 ; (the frame counter's and layout 2's; EV_MS is the mirror's).
 ; A hook gets its own WIN1H (HK_W1H, the program's when it set the hook).
@@ -92,7 +94,8 @@ VIAL:           .res    1              ; IRQL for the VIA alone, <~NB_IRQ_VIA, i
 .segment "SYSBSS"
 CLOCKS:         .res    1              ; CLK_FRAME, CLK_MS, CLK_T1: the clocks cold boot started
 FRAMES:         .res    4              ; the frame counter (the millisecond counter is the bridge's: MS0-MS3)
-IW0:            .res    1              ; W0 as the interrupt found it ($SYS_BLOCK: the BDOS's)
+FHSW0:          .res    1              ; SHW0 and SHW1H while the frame hook runs, interrupts on:
+FHSW1H:         .res    1              ;   an interrupt inside it takes the shadow for its own
 EVON:           .res    1              ; 1: the event area open
 EVBLK:          .res    1              ; its block
 FHBUSY:         .res    1              ; 1 while the frame hook runs
@@ -124,33 +127,28 @@ THMAX           = HK + HT + HK_MAX
 
 
 ; ---------------------------------------------------------------------------
-; The entry, in common memory. BRK is the monitor, as before (NMI). The RTI
-; at IRQ + 12 is the way out when no card is interrupting at all.
+; The entry, in common memory, W0 already the system's (the bridge's shadow),
+; so A, X and Y go on the system's stack page, S as it was. BRK is the monitor,
+; as before (NMI): SHCTL's BRK bit says the entry was one (B in the P it
+; pushed). IRQRTI is the way out when no card is interrupting at all: the
+; windows back (SHEXIT), then RTI on the interrupted W0's stack.
 
 .segment "COMMON"
 
 IRQ:            PHA
-                PHX
-                TSX
-                LDA     $0103,X        ; the P the interrupt pushed
-                AND     #$10           ; B: a BRK
+                LDA     NB_SHCTL
+                AND     #NB_SH_BRK     ; the entry a BRK
                 BNE     IRQBRK
+                PHX
                 BRA     DISPATCH
-IRQRTI:         RTI
-.assert IRQRTI = IRQ + 12, error, "IRQ's RTI moved (test_oodos_sys's an_irq_that_isnt_brk_returns)"
-IRQBRK:         JMP     NMI
+IRQRTI:         STZ     NB_SHEXIT      ; W0 and WIN1H back
+                RTI
+.assert IRQRTI = IRQ + 11, error, "IRQ's way out moved (test_oodos_sys's an_irq_that_isnt_brk_returns)"
+IRQBRK:         PLA
+                JMP     NMI            ; (it puts W0 on the system block itself: no SHEXIT)
 
-DISPATCH:       LDA     NB_WIN0
-                LDX     #SYS_BLOCK
-                STX     NB_WIN0        ; the system's state, and its stack page: S as it was
-                PHA                    ; the interrupted W0
-                STA     IW0
-                PHY
-                LDA     NB_WIN1H       ; and its WIN1H (B7), 0 while the dispatcher runs: cleared
-                PHA                    ; only when it isn't 0
-                BEQ     @w1h
-                STZ     NB_WIN1H
-@w1h:           LDA     NB_IRQL
+DISPATCH:       PHY
+                LDA     NB_IRQL
                 INC     A
                 BNE     @more          ; a card in IDs 0-7
                 LDA     NB_IRQH
@@ -164,12 +162,7 @@ DISPATCH:       LDA     NB_WIN0
                 AND     NB_IRQH
                 INC     A
                 BNE     @some
-                PLA                    ; no card interrupting: nothing to answer; WIN1H back
-                BEQ     @none
-                STA     NB_WIN1H
-@none:          PLY
-                PLA
-                STA     NB_WIN0
+                PLY                    ; no card interrupting: nothing to answer
                 PLX
                 PLA
                 BRA     IRQRTI
@@ -199,14 +192,10 @@ DISPATCH:       LDA     NB_WIN0
                 BEQ     @out
 @deaf:          LDX     #R62_OTHER     ; the USB card's events (a layout-2 area), or DEAFEN
                 JSR     CALL62
-@out:           PLA                    ; the interrupted WIN1H, as it was read
-                BEQ     @back
-                STA     NB_WIN1H
-@back:          PLY
-                PLA
-                STA     NB_WIN0        ; the interrupted stack page, under the same S
+@out:           PLY
                 PLX
                 PLA
+                STZ     NB_SHEXIT      ; the interrupted W0 and WIN1H: its stack page, under the same S
 IRQEND:         RTI                    ; (test_oodos_input times the dispatcher to here)
 
 ; The VIA (cold boot found one: VIAL): OODOS enables none of its interrupts
@@ -303,7 +292,7 @@ CALLHOOK:       LDA     NB_WIN1
                 TSX
                 TXA
                 STA     HK + HK_S,Y
-                LDA     IW0
+                LDA     NB_SHW0        ; W0 as the interrupt found it (the shadow's)
                 CMP     #SYS_BLOCK
                 BNE     @s             ; not the BDOS: S as it is
                 CPX     ST_S
@@ -419,10 +408,20 @@ VIDSRV:         LDA     VIDEO_ISR
 @done:          RTS
 
 ; The frame hook, with interrupts on while it runs: nothing nests in it but
-; the tick's handler and its hook (FHBUSY).
+; the tick's handler and its hook (FHBUSY). The shadow has no depth, so an
+; interrupt inside the hook takes SHW0 and SHW1H for its own: they are kept
+; in FHSW0 and FHSW1H and put back after (interrupts off again: FHRET's SEI).
 FHOOK:          INC     FHBUSY
+                LDA     NB_SHW0
+                STA     FHSW0
+                LDA     NB_SHW1H
+                STA     FHSW1H
                 LDY     #HF
                 JSR     CALLHOOK
+                LDA     FHSW0
+                STA     NB_SHW0
+                LDA     FHSW1H
+                STA     NB_SHW1H
                 STZ     FHBUSY
                 RTS
 
@@ -614,6 +613,7 @@ DEAFEN:         LDA     #NB_RTC_TICK   ; the clock: TICK cleared, TIE off (SET 0
 .assert DMA_SEL7 = 14 && DMA_SEL2 = 4 && DMA_SEL = $0E, error, "DEAFEN's X is SELECT's field, 2 x the channel"
 @acia:          JSR     RXDEAF         ; the stand-in 6551's: OODOS's receiver interrupt on (off
                                        ; while the ring is full), its transmitter's off (serial.s)
+                JSR     SHON           ; the window shadow on (every time: a program may have written it)
                 LDA     #NB_TB_MSIE    ; MSIE alone: a tick pending stays pending
                 STA     NB_TBCTL       ; the tick on (the bridge's timebase)
                 BIT     VIAL
@@ -641,6 +641,7 @@ CLKOFF:         STZ     USB_IEN
                 LDA     #NB_TB_MSF | NB_TB_OVR
                 STA     NB_TBCTL       ; the tick off
                 STZ     NB_MIRCTL      ; and the mirror
+                STZ     NB_SHCTL       ; and the window shadow: the ROM's IRQ is its own
                 LDA     CLOCKS
                 AND     #CLK_FRAME
                 BEQ     @done
@@ -667,7 +668,8 @@ CLKINIT:        STZ     CLOCKS
                 STA     VIAL           ; VIASRV, and the sticks' ports, from here
                 LDA     #CLK_T1        ; FC_T1: timer 1 the program's (interface 17)
                 TSB     CLOCKS
-@tick:          STZ     NB_TBDIVL      ; no MSF until a hook or a layout-2 area wants one (TBSET)
+@tick:          JSR     SHON           ; the window shadow, before the first interrupt
+                STZ     NB_TBDIVL      ; no MSF until a hook or a layout-2 area wants one (TBSET)
                 STZ     NB_TBDIVH
                 LDA     #NB_TB_MSF | NB_TB_OVR | NB_TB_MSIE
                 STA     NB_TBCTL       ; the tick hook's interrupt: north bridge revision 4's, MSIE on
@@ -1245,6 +1247,14 @@ MIRON:          PHP
                 LDA     #NB_MIR_MIRE | NB_MIR_MLATE
                 STA     NB_MIRCTL      ; each tick from here
                 PLP
+                RTS
+
+; The window shadow on (north bridge revision 4): an IRQ's or BRK's vector fetch puts W0 on the system block
+; (SHBLK) and WIN1H to 0, keeping them in SHW0 and SHW1H for the dispatcher's SHEXIT. A.
+SHON:           LDA     #SYS_BLOCK
+                STA     NB_SHBLK
+                LDA     #NB_SH_SHE
+                STA     NB_SHCTL
                 RTS
 
 ; The mirror off: no request from the next tick, so a closed area is written no more. Channel 7 stays armed,

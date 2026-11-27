@@ -702,13 +702,13 @@ TEST(the_frame_costs_and_the_latest_a_slot_ends)
     // No tick (north bridge revision 4: no hook, no area, no MSF; it was 143). The frame: 231 (215 before N9: the long
     // way's test of IRQH bit 5, the tick, added).
     CHECK(none.tick.empty());
-    CHECK(!none.frame.empty() && Costs::mode(none.frame) <= 232u + 4u); // 232 measured (R4), 231 at revision 3
+    CHECK(!none.frame.empty() && Costs::mode(none.frame) <= 192u + 4u); // 192 measured (R9, the window shadow); 232 at R4; 231 at revision 3
     open(r, "2");
     Costs area2;
     time_interrupts(r, area2, ms(200));
     Costs::print("layout 2, no slot, a frame", area2.frame);
     // 447 at revision 3 (412 before N9: the tick's test on the long way and IRQOTH's, N9 and N10)
-    CHECK(!area2.frame.empty() && Costs::mode(area2.frame) <= 367u + 4u); // 367 measured (R4)
+    CHECK(!area2.frame.empty() && Costs::mode(area2.frame) <= 326u + 4u); // 326 measured (R9); 367 at R4
     const std::vector<uint8_t> src = noise(512, 4);
     r.poke(0x10000, src);
     CHECK_EQ(f83(r, vbset(0, 0x10000, 0x90000, 512)), std::string("00 00"));
