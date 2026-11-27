@@ -58,8 +58,8 @@ Status: **proposed**
 
 The slots take the 98-contact card edge that PCIe x8 uses, 49 contacts a side, but the bus is the OO-1's own:
 each slot is shrouded and keyed so that no other card fits. The backplane carries 5 V only, and a card that needs
-another voltage makes it on the card. There are about 15 slots, one for each card that can exist and the CPU card,
-on a passive bus at 7.16 MHz. The pull-ups are on the backplane, so an empty slot leaves its lines in a known
+another voltage makes it on the card. There are 8 slots (the owner, 2026-11-22), on a
+passive bus at 7.16 MHz; a possible expansion bus would take the machine to 15 cards: 13 cards with module IDs, plus the RAM card and the cartridge. The pull-ups are on the backplane, so an empty slot leaves its lines in a known
 state, and a cycle that no master drives, as one master hands the bus to another with BE, is a read that selects
 no memory, no card's registers (PS0–PS3 are pulled up to `0xF`, the idle bus's ID, which no card is given) and no
 poll. A pull-up alone is slow to raise a line on a loaded bus, so the Console card and the bus spy leave none of
