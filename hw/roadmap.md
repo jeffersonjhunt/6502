@@ -13,6 +13,21 @@ A1-A4.*
 | **A3** | Interrupt work moved from the CPU to the north bridge ([north-bridge-rev4.md](future/north-bridge-rev4.md), branch `docs/nb-rev4`) | Phase 2, before the DMA campaign |
 | **A4** | The OO-AP ([expansion/ooap-design.md](expansion/ooap-design.md), branch `docs/ooap-gwbasic-formats`) | Phase 1 (its design made to fit the new bus), then its own track |
 
+## Decided, and still open
+
+- **Decided (the owner, 2026-11-27):** OODOS's subsystems step, at the start of phase 2:
+  - the driver-block mechanism, Disk II first;
+  - then sound and video;
+  - then the CCP, DIAG and the loader in a block of their own.
+- **Open:** the seven questions on A1-A4:
+  1. the transfer framework, with the caller lending its buffer;
+  2. WIDE on the SD, sound and OO-AP cards;
+  3. revision 4's stages 1-3 before 1.0, and where the event-area mirror lives;
+  4. 8.18 MHz before 1.0;
+  5. the OO-AP as a normal card, ID 5;
+  6. the OO-AP's emulator in parallel, its software after 1.0;
+  7. pushing `docs/nb-rev4` and `docs/ooap-gwbasic-formats`, and unifying them on one branch.
+
 ## The standing rules this roadmap keeps
 
 - **No superseded hardware.** Until 1.0, no support or tests for a revision we have moved past; a replaced
@@ -54,12 +69,27 @@ The design records disagree with each other today. Make them agree, then merge e
 The order matters. Freed memory comes first, then the DMA work that spends it, then the audit of the result.
 
 1. **T1: test_bios's key sampling** (S). It removes the "ROM code only at the end" trap before the BIOS work below.
-2. **A3, stages 1-2: the north bridge keeps time and switches the windows on interrupt entry** (M-L).
+2. **OODOS's subsystems: drivers out of resident memory** (M-L; decided with the owner, 2026-11-27, from
+   [roadmap-memory.md](roadmap-memory.md)). Today block 60 has 285 bytes free, block 61 788, block 62 192 and
+   common memory 61. This step frees about 19 KB, and changes no program interface.
+   1. **The driver-block mechanism, with the Disk II first.** The helpers that name block 61 today (`CALL61`,
+      `PGET`/`PPUT`'s restore) take the driver's block from a variable instead. The Disk II driver goes to a block
+      of its own, mapped in for each O:/P: call, and is loaded only if a Disk II is fitted. Its loops keep their
+      page alignment. Measure the switch's cost, and bring the moved handler-cost pins to the owner once, as
+      records. This frees about 4.3 KB of block 61.
+   2. **Sound and video** go into driver blocks the same way, once the Disk II has proved the mechanism. That
+      frees about 6.2 KB of block 61.
+   3. **The CCP, DIAG and the loader** go into a block of their own, mapped into W3 while no program runs, and
+      cold boot's bytes are reused after boot. Nothing is read from the card, so warm boot stays as fast. That
+      frees about 8.8 KB of block 62, and its 1.3 KB of buffers.
+   - Not the Disk II's other choices: a smart native mode on the card stays on the hardware track (phase 7) as an
+     option, and native O:/P: stay.
+3. **A3, stages 1-2: the north bridge keeps time and switches the windows on interrupt entry** (M-L).
    - It gains about 2-3.4% of the CPU.
-   - More to the point here, TICK, EVALL, EVDIRTY and the dispatcher's window bookkeeping leave OODOS's resident
-     code. Block 60 has 285 bytes free and block 61 about 788, and the transfer framework needs room.
+   - TICK, EVALL, EVDIRTY and the dispatcher's window bookkeeping leave OODOS's resident code, which shrinks the
+     interrupt code in block 60, block 62 and common memory.
    - No program interface changes: the event area's layout and the hook rules stay.
-3. **The DMA campaign: A1, A2, and A3's stage 3** (L). This is one campaign, because all three change the same
+4. **The DMA campaign: A1, A2, and A3's stage 3** (L). This is one campaign, because all three change the same
    controller and the same OODOS code.
    - **DMA revision 3** on the CPU card: per-channel enables, no SELECT rule, and the 36 save/restore pairs gone.
    - **WIDE in use.** The bus and the controller already move words (B4, emulated), but nothing in the ROM or OODOS
@@ -70,10 +100,10 @@ The order matters. Freed memory comes first, then the DMA work that spends it, t
    - **The transfer framework** (A1): a file, RAM or a card's memory to RAM or a card's memory. The sound card's
      tunes, samples, effects and firmware can then load straight from a file, as `DM_LOAD` does for memory.
    - This is a program interface change, so it belongs before 1.0, when it is free.
-4. **H1 + O9: the TL16C552A model and AUX:'s back end on it** (M-L). Then the 6551 stand-in and its tests go.
-5. **The clock** (from phase 1): if 8.18 MHz is taken for 1.0, switch the emulator's one constant and `oohw.inc`'s
+5. **H1 + O9: the TL16C552A model and AUX:'s back end on it** (M-L). Then the 6551 stand-in and its tests go.
+6. **The clock** (from phase 1): if 8.18 MHz is taken for 1.0, switch the emulator's one constant and `oohw.inc`'s
    `HZ` here, and re-pin the cycle budgets once, as records.
-6. **O2: the interface audit** (M), last, over what the steps above produced.
+7. **O2: the interface audit** (M), last, over what the steps above produced.
 
 ## Phase 3: GW-BASIC 7g
 
@@ -142,7 +172,9 @@ O8 (resident memory) limits all of it.
 4. The CPU card's CPLD, with the DMA controller and the bridge's revision 4 logic.
 5. The RP2350 firmware.
 6. The bus spy.
-7. The first-board campaign.
+7. An option: a smart native mode on the Disk II card (an RP2350 doing the encoding, Apple mode still
+   the exact clone); see [roadmap-memory.md](roadmap-memory.md).
+8. The first-board campaign.
 
 ## Phase 8: the long horizon
 

@@ -1,7 +1,11 @@
 # OODOS's memory: where it goes, and what could move out
 
-*Measured 2026-11-27 from main 341194eb (OODOS 0.18): `make -C oodos/sys sizes` and the link map. This is a record
-for the roadmap. The proposals at the end are for the owner; nothing there is decided.*
+*Measured 2026-11-27 from main 341194eb (OODOS 0.18): `make -C oodos/sys sizes` and the link map.*
+
+**Decided (the owner, 2026-11-27, "use your recommendations"):** a driver-block mechanism with the Disk II first
+(choice 1 below), then sound and video in driver blocks, then the CCP, DIAG and the loader in a block of their own
+mapped while no program runs; at the start of the roadmap's phase 2. The Disk II's smart native mode stays a
+hardware option; native O:/P: stay.
 
 ## Why it is tight
 
