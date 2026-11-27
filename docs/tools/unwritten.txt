@@ -9,10 +9,7 @@
 
 # Commands with the RSXs (phase 5)
 
-# North bridge revision 4's registers (feat/nb-rev4, R1): their entries come with the books' unit
-reg-c6af
-reg-c6b0
-reg-c6b1
+# North bridge revision 4's shadow registers (feat/nb-rev4): their entries come with stage 2's books
 reg-c6b2
 reg-c6b3
 reg-c6b4

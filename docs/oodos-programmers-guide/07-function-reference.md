@@ -3317,9 +3317,11 @@ memory that isn't the program's (the I/O hole, flash), and:
 #### Side effects
 
 - `FT_OPEN` writes the whole area first: +0 the layout, +1 the clocks (`FC_*`), +2 the size, +4–7 and +8–11
-  the counters, and 0 everywhere else. From then on OODOS's interrupt handlers write the counters there, at each
-  tick and each frame, through the block the area's window had at the call: a later change of the program's
-  windows doesn't move it. An area already open is closed first, its input with it. [Chapter
+  the counters, and 0 everywhere else. From then on the counters are written there, the millisecond counter at each
+  tick by the north bridge's mirror (DMA channel 7, which `FT_OPEN` programs; since OODOS 0.20) and the frame
+  counter at each frame by OODOS's handler, into the block the area's window had at the call: a later change of the
+  program's windows doesn't move it. `FT_CLOSE` and the warm boot stop the mirror: a closed area is written no
+  more. An area already open is closed first, its input with it. [Chapter
   8](08-game-services.md#the-event-area) has the layout.
 - An area of 144 bytes (`EV_LEN2`) or more, 0 for 256, is **layout 2**: +18 its queue's slots, and the input as it is
   now (the modifiers, the devices, the mouse, the controllers and the paddles; no keys held, the queue empty).
@@ -3327,11 +3329,11 @@ memory that isn't the program's (the I/O hole, flash), and:
   ([chapter 8](08-game-services.md#input)). Less is layout 1, and the USB card's interrupt stays off.
 - A hook is called with the windows the program had at the `FT_FRAMEHOOK` or `FT_TICKHOOK` call. The rules it
   must keep are [chapter 8's](08-game-services.md#hooks).
-- `FT_WAIT` and `FT_DELAY` wait in the BDOS with interrupts on, so the hooks run meanwhile.
-- The warm boot takes every hook off, closes the event area, and sets timer 1 up again as the cold boot did
-  (free-running, its latch, its interrupt enable) should a program have changed it. The counters run on, but a
-  program that changed timer 1's latch may cost the millisecond counter 1 ms: writing the latch back clears timer
-  1's flag, and with it a tick already due.
+- `FT_WAIT` and `FT_DELAY` wait in the BDOS with interrupts on, so the hooks run meanwhile. `FT_DELAY` polls the
+  counter (since OODOS 0.20), so it ends on time with no hook, no area and no video card.
+- The warm boot takes every hook off and closes the event area (the mirror off, the bridge's divider 0: no tick
+  interrupt). The counters run on. Timer 1 is the program's since OODOS 0.16: the warm boot puts the VIA's ACR to
+  0 and leaves its latch alone.
 
 #### Cycles
 

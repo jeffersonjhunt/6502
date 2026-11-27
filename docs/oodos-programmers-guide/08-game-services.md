@@ -54,7 +54,7 @@ with ordinary loads: no call at all.
 
 Two counters, 32 bits each, low byte first, from the cold boot on:
 
-- **The millisecond counter** is the north bridge's own (revision 3, which OODOS 0.16 needs): a 1 kHz tick from
+- **The millisecond counter** is the north bridge's own (since OODOS 0.16; revision 4 since OODOS 0.20): a 1 kHz tick from
   the master oscillator, a millisecond exactly over every 11, 7,159 or 7,160 cycles at 7.16 MHz. It is the clock for
   anything not tied to the picture: timers in a game's logic, timeouts, sound effects played by the CPU. It runs
   for about 49 days before it goes round. (Before OODOS 0.16 it counted timer 1 of the serial card's VIA.)
@@ -72,16 +72,18 @@ all from one latch of the clock, and two flags: `FK_SYNC`, the milliseconds are 
 and `FK_LOST`, the clock chip's time is invalid ([function 80](07-function-reference.md#bdos-80)).
 
 **On O: and P:** the Disk II driver turns interrupts off for each sector it reads or writes, about 12 ms, because
-the CPU times the disk's bits itself. The counter is the bridge's, so it loses nothing: the ticks that came
-meanwhile are taken as one at the end, and an open event area's counter is written whole then. A sector takes less
-than a frame, so no frame is missed.
+the CPU times the disk's bits itself. The counter is the bridge's, so it loses nothing, and an open event area's
+copy is the bridge's too (below), current through a read; through a write's field it waits, then has the latest. A
+sector takes less than a frame, so no frame is missed.
 
-**What the clocks cost** (OODOS 0.16, measured). Each tick is an interrupt: 142 cycles with no event area and no
-hooks, 2% of the CPU, in every program (162 with OODOS 0.15's VIA tick); a frame is 231. These include the
+**What the clocks cost** (OODOS 0.20, measured). Nothing a millisecond while no tick hook is set and no layout-2
+area is open: the bridge interrupts only when there is work (through OODOS 0.19 every tick was an interrupt, 142
+cycles, 2% of the CPU). A frame is 232 cycles. These include the
 dispatcher's 17 cycles for WIN1H, where WIN1H is 0 and nothing needs clearing; while a program that called
 `GX_BANK8` has slot 1 in W1, WIN1H `$0E`, the dispatcher clears it and puts it back, 10 cycles more on every
-interrupt. An open event area of layout 1 makes a tick 188, one of layout 2 (input) 241, and each hook adds its own
-time ([the input's cost](#what-input-costs)).
+interrupt. An open event area costs the bus 5 cycles a millisecond (its counter's copy, by DMA); one of layout 2
+(input) brings back a tick each millisecond, 194 cycles; and each hook adds its own time
+([the input's cost](#what-input-costs)).
 
 `FT_COUNT` reads both counters at one moment: A/X has the millisecond counter's low word, and a block gets all 8
 bytes. To wait, there are two calls, both with interrupts on, so the hooks keep running:
@@ -89,12 +91,14 @@ bytes. To wait, there are two calls, both with interrupts on, so the hooks keep 
 - **`FT_WAIT`** returns at the next vertical blank, or after the count of frames in its block's +1. A/X is the
   frame counter's low word then. A game that draws in a loop calls it once a round, so it draws once a frame.
 - **`FT_DELAY`** returns after the count of milliseconds in its block's +1–2, up to 65,535, by the bridge's
-  counter, which can't be stopped. (OODOS 0.15 and before gave up with A = X = `$FF` if timer 1 had been stopped.)
+  counter, which can't be stopped. It polls the counter (since OODOS 0.20: with no hook and no area there is no tick
+  to wake a `WAI`). (OODOS 0.15 and before gave up with A = X = `$FF` if timer 1 had been stopped.)
 
 ## The event area
 
-A program gives OODOS a block of its own memory, the **event area**, and OODOS's interrupt handlers write the
-counters into it. Then the program reads them with a load: `LDA area + EV_FRAMES` is the frame counter's low byte,
+A program gives OODOS a block of its own memory, the **event area**, and the counters are written into it: the
+millisecond counter by the north bridge itself, each tick, on DMA channel 7 (OODOS programs it at `FT_OPEN`;
+since OODOS 0.20), the frame counter by OODOS's frame handler. Then the program reads them with a load: `LDA area + EV_FRAMES` is the frame counter's low byte,
 current to the last frame.
 
 ```
@@ -314,12 +318,12 @@ pressed or let go is, one event a button, and so is each turn of the wheel, whos
 
 ### What input costs
 
-With a layout-2 area open each tick costs 249 cycles, against 162 with no area: 87 more, about 1.2% of the CPU.
-Twice a frame a tick costs more, when it starts the paddles (382) and when it reads them (687), and a stick's
-change is a little more again. The USB card's interrupt for a key is 679 cycles. Without a layout-2 area
-OODOS samples nothing: a program that doesn't open one pays only the 162 a tick with no area. These include the
-dispatcher's 17 cycles for WIN1H 0 (since OODOS 0.11, B7; 10 more while WIN1H is `$0E`, [as the clocks
-say](#the-clocks)), measured at B7's final build.
+With a layout-2 area open there is a tick each millisecond, 194 cycles (OODOS 0.20; 249 at B7's build), where with
+no area and no tick hook there is none. Twice a frame a tick costs more, when it starts the paddles and when it
+reads them (382 and 687 at B7's build), and a stick's change is a little more again. The USB card's interrupt for a
+key is 809 cycles (OODOS 0.20). Without a layout-2 area OODOS samples nothing, and a program that doesn't open one
+pays no tick at all. These include the dispatcher's 17 cycles for WIN1H 0 (since OODOS 0.11, B7; 10 more while
+WIN1H is `$0E`, [as the clocks say](#the-clocks)).
 
 **Reading a value whole.** As with the counters, an interrupt can come between two loads: read a 2-byte X twice,
 or take only the low byte. A wheel cleared by the program with `STZ` can lose a step that came between its load
@@ -338,8 +342,9 @@ registers. It asks OODOS, through function 82, and OODOS sends the card command 
 events. The card does the playing: once a tune, a block of notes or an effect is loaded and started, it costs the
 65C02 nothing.
 
-This is OOLIB's interface 19 (OODOS 0.19). Interface 18 (OODOS 0.17) numbered function 82 afresh; 19 keeps its
-operations, and its loads, like function 51's segments, no longer reach blocks 58–63. Before OODOS 1.0 a program ships with
+This is OOLIB's interface 20 (OODOS 0.20). Interface 18 (OODOS 0.17) numbered function 82 afresh; 19 keeps its
+operations, and its loads, like function 51's segments, no longer reach blocks 58–63; 20 changes nothing here (the
+event area's counter is the north bridge's mirror). Before OODOS 1.0 a program ships with
 the OODOS it was built for and checks no version: `FT_INFO` reports the interface, it isn't a gate.
 
 **The parts.** Three things on the card are taken by one program at a time: **the tune player** (`SC_TUNE`, `$01`:

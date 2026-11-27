@@ -1686,28 +1686,28 @@
   "equate": "NB_MIRCTL",
   "address": "$C6AF",
   "module": "D",
-  "documented": false,
-  "anchor": null,
-  "file": null,
-  "status": null
+  "documented": true,
+  "anchor": "reg-c6af",
+  "file": "oo1-technical-reference/11-north-bridge-and-rtc.md",
+  "status": "proposed"
  },
  {
   "equate": "NB_TBDIVL",
   "address": "$C6B0",
   "module": "D",
-  "documented": false,
-  "anchor": null,
-  "file": null,
-  "status": null
+  "documented": true,
+  "anchor": "reg-c6b0",
+  "file": "oo1-technical-reference/11-north-bridge-and-rtc.md",
+  "status": "proposed"
  },
  {
   "equate": "NB_TBDIVH",
   "address": "$C6B1",
   "module": "D",
-  "documented": false,
-  "anchor": null,
-  "file": null,
-  "status": null
+  "documented": true,
+  "anchor": "reg-c6b1",
+  "file": "oo1-technical-reference/11-north-bridge-and-rtc.md",
+  "status": "proposed"
  },
  {
   "equate": "NB_SHCTL",
