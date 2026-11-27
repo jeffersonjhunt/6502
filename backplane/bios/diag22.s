@@ -205,6 +205,7 @@ STAGE7:
                 jsr     NB10
                 jsr     NB12
                 jsr     NB13
+                jsr     NB14
                 lda     #DR_PASS
                 jmp     CEND
 
@@ -1000,6 +1001,90 @@ NB13:
 @still:         jsr     MIRDONE
                 plp
                 TD      "MIRE OFF: STILL WRITTEN"
+                rts
+
+; NB14, the window shadow (hw/design.md, "The north bridge, revision 4"; the vector fetch itself is the bench's, with
+; the CPLD: the owner's answer 5). With interrupts off: SHBLK, SHW0 and SHW1H read back $5A and $A5 (SHW1H bits 3-0),
+; SHCTL's SHE reads back set and clear (its BRK bit, read-only, left out); then SHEXIT with SHW0 a tested block
+; and SHW1H 5 puts the block in W0 a moment (W0's own back from Y at once, as NB2 does) and 5 in WIN1H. Whatever
+; the outcome SHCTL, SHBLK, SHW0 and SHW1H are 0 and WIN1H 0 at the end.
+NB14:
+                TB      "NB14 THE WINDOW SHADOW AND SHEXIT"
+                php
+                sei
+                lda     #$5A
+                sta     T_REV
+@pat:           lda     T_REV
+                sta     NB_SHBLK
+                sta     NB_SHW0
+                sta     NB_SHW1H
+                cmp     NB_SHBLK
+                jne     @rb
+                cmp     NB_SHW0
+                jne     @rb
+                and     #$0F
+                cmp     NB_SHW1H
+                jne     @rb
+                lda     T_REV
+                eor     #$FF
+                sta     T_REV
+                cmp     #$5A
+                bne     @pat
+                lda     #NB_SH_SHE
+                sta     NB_SHCTL
+                lda     NB_SHCTL
+                and     #<~NB_SH_BRK
+                cmp     #NB_SH_SHE
+                jne     @rb
+                stz     NB_SHCTL
+                lda     NB_SHCTL
+                and     #<~NB_SH_BRK
+                jne     @rb
+                lda     #$FF
+@b:             jsr     GOODBLK
+                jcs     @none
+                cmp     DG_W0
+                beq     @b
+                sta     DG_BLK
+                sta     NB_SHW0
+                lda     #5
+                sta     NB_SHW1H
+                ldy     DG_W0          ; W0's own, in Y: no zero page or stack while W0 has the block
+                stz     NB_SHEXIT
+                ldx     NB_WIN0
+                sty     NB_WIN0
+                lda     NB_WIN1H
+                stz     NB_WIN1H
+                cpx     DG_BLK
+                bne     @w0
+                cmp     #5
+                bne     @w1h
+                jsr     SHDONE
+                plp
+                jmp     TPASS
+@rb:            jsr     SHDONE
+                plp
+                TD      "SHCTL, SHBLK, SHW0 OR SHW1H DIDN'T READ BACK"
+                rts
+@w0:            jsr     SHDONE
+                plp
+                TD      "SHEXIT DIDN'T PUT SHW0 IN W0"
+                rts
+@w1h:           jsr     SHDONE
+                plp
+                TD      "SHEXIT DIDN'T PUT SHW1H IN WIN1H"
+                rts
+@none:          jsr     SHDONE
+                plp
+                TS      "NO TESTED BLOCK"
+                rts
+
+; The shadow's registers to 0, as reset leaves them, and WIN1H 0. A.
+SHDONE:         stz     NB_SHCTL
+                stz     NB_SHBLK
+                stz     NB_SHW0
+                stz     NB_SHW1H
+                stz     NB_WIN1H
                 rts
 
 ; TBDIV back to 1, as reset leaves it; MSF and OVR cleared. A.

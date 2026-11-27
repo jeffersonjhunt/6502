@@ -226,7 +226,7 @@ SN_PTR:         .res    2              ; SNDCMD's record; SNDDATA's bytes
 ; stopped (all eight channels, each one's CARD back to its reset module; X and Y
 ; not kept), the SD card's command abandoned, every card's interrupt off, the
 ; sound card's every sound stopped (CTRL's RESET), the clock's TICK
-; cleared, the timebase's MSIE off (the mirror off, TBDIV 1), the VIA's interrupts off. The breakpoint is left alone.
+; cleared, the timebase's MSIE off (the mirror off, TBDIV 1, the shadow off), the VIA's interrupts off. The breakpoint is left alone.
 .macro QUIETM
         .local sd, idle, chans, chan, card, usb, video, sound, panel, via
                 lda     #NB_RTC_TICK
@@ -238,6 +238,7 @@ SN_PTR:         .res    2              ; SNDCMD's record; SNDDATA's bytes
                 lda     #1
                 sta     NB_TBDIVL
                 stz     NB_TBDIVH
+                stz     NB_SHCTL
                 lda     DMA_ID
                 cmp     #DMA_ID_V2
                 bne     sd
