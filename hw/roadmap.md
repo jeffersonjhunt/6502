@@ -1,116 +1,218 @@
-# OO-1 roadmap: to OODOS 1.0 and beyond (proposal, 2026-11-27)
+# OO-1 roadmap: to OODOS 1.0 and beyond
 
-Item codes are from inventory.md, in the same directory. This is a proposal for the owner; nothing here is decided.
+*Proposal, revised 2026-11-27 with the owner's first four items. Nothing here is decided until the owner's answers
+are recorded. Item codes (H1, O2, G1 …) are from [roadmap-inventory.md](roadmap-inventory.md); the owner's items are
+A1-A4.*
 
-## The owner's standing rules this roadmap keeps
+## The owner's items
 
-- **No superseded hardware.** Until 1.0 there is no support and no tests for a card or board revision we have
-  moved past, or for one that never existed as real hardware. When a revision is replaced, remove its options, paths
-  and tests in the same build, and name the removals (memory no-superseded-hardware.md). The 6551 stand-in falls
-  under this rule once the TL16C552A model lands.
-- **No version gates before 1.0.** There is no "old OODOS", only pre-1.0. Programs and OODOS ship together.
-  Versions are reported, never checked. Interfaces change freely before 1.0 and only grow after it (AGENTS.md:67).
-- **Tests guard real failures.** A must-fail case stands for a failure the code could really have on the real
-  hardware. A reviewer's hypothetical is not enough; contrived findings get docs, not code. Measurement tests are
-  records, not guards: bring them to the owner once, plainly. Cycle pins are ceilings (memory test-real-failures.md,
-  measurement-tests.md).
-- **Testing cost.** Per unit, run only the mapped suites. A branch's gate is `check.sh changed main` plus
-  `make -C docs check`. The full tier only for a release whose emulator C++ changed (memory test-tiers.md).
-- **Interfaces after 1.0** go to the owner before any break or removal. Prod deploys only on the owner's word, run
-  from the main session.
+| | Item | Where it goes |
+|---|---|---|
+| **A1** | Load the sound card the way the video card is loaded: storage to RAM by DMA, then RAM to the card by DMA. Could one framework, taking a source and a destination, serve video, sound, the OO-AP and the rest, and save system space? | Phase 2, the DMA campaign |
+| **A2** | WIDE: full 16-bit transfers between RAM and DMA devices (storage, video, sound, OO-AP) | Phase 2, the DMA campaign |
+| **A3** | Interrupt work moved from the CPU to the north bridge ([north-bridge-rev4.md](future/north-bridge-rev4.md), branch `docs/nb-rev4`) | Phase 2, before the DMA campaign |
+| **A4** | The OO-AP ([expansion/ooap-design.md](expansion/ooap-design.md), branch `docs/ooap-gwbasic-formats`) | Phase 1 (its design made to fit the new bus), then its own track |
 
-## Phases
+## The standing rules this roadmap keeps
 
-**Phase 0: land what's finished (days, now).**
-R1, R2 and T7 are done (2026-11-27); B3 on docs/g3-done. T8 is done (the owner's word). Was: T7 and T8 (remove merged
-worktrees; the owner decides perf/wasm, builder-on-demand, diag-d2, f3-draft). B3 (mark G3 done; fix the Programmer's
-Guide README). These are all S and depend on nothing.
+- **No superseded hardware.** Until 1.0, no support or tests for a revision we have moved past; a replaced
+  revision's options, paths and tests go in the same build, named.
+- **No version gates before 1.0.** Versions are reported, never checked. Interfaces change freely before 1.0,
+  each change named, and only grow after it.
+- **Tests guard real failures**; measurement tests are records; cycle pins are ceilings.
+- **Each campaign** follows the north bridge revision 3 pattern: a spec on a `docs/` branch, the owner's answers,
+  numbered units with one commit each, one review round, the records, the release.
 
-D1 (clean up the plans and docs, starting with docs/backplane-8-slots: 8 MHz, physically 8 slots) belongs here or at the start of Phase 1.
+## Phase 1: one coherent set of plans (docs only, now)
 
-**Phase 1: what 1.0 freezes, settled (1-2 weeks).**
-Do this before the last features, so they are built on the frozen shape and not reworked after.
-- **H1 + O9: the TL16C552A model and AUX:'s back end on it.** Soft baud, RTS/CTS, INTSTAT. Then the 6551 stand-in
-  and its tests are removed (the rule above). This sets function 85's meaning on the real chip before it freezes.
-  B4 (Tech Ref chapter 9) goes with it.
-- **O2: the interface audit**, with the small meaning questions it turns up: O5 (F_SIZE's user), O7 (banks 9-B
-  from 53-58), O11 (SHELL/ENVIRON: settle, or leave out on purpose), and OA_VIDEO's reserved bit. The owner also
-  decides here how much 24-bit/65C816 headroom 1.0's records keep (H17, fs.md).
-- **The owner on W1's clock**, only the part that matters for 1.0: does the emulated native clock stay 7.16 MHz
-  for 1.0? If it changes later, every ms-based figure and cycle budget moves. The rest of W1 (slots, aperture
-  cache, 3.3 V RAM) is hardware and can wait.
-- **T1: test_bios's key sampling.** It is small, and it removes the "ROM code only at the end" constraint before
-  7g's and phase 8's BIOS-touching work.
+The design records disagree with each other today. Make them agree, then merge every document branch into main.
 
-**Phase 2: GW-BASIC 7g (2-3 weeks).** Deps: phase 1's AUX work for G1 (ON COM can be built on the stand-in, but it
-would then be redone).
-- G9 first: recount the blocks against the stop lines.
-- G1: ON COM(n), LOC/LOF on the buffer, the overflow error, OPEN "COM1:" and TTY.
-- G2: SCREEN 13 on bitmap 640.
-- G3: CALL (and CALLS).
-- G6: one pass against the IBM manual since ibmspec; the owner settles the "Found" items.
-- G4: GWBASIC.COM, .OVL and LICENSE.TXT on the cards; the demo programs with expected outputs.
+1. **The 8 slots and the clock** (D1, from `docs/backplane-8-slots`): keep its correction that the backplane has 8
+   slots and that a possible expansion bus (BR0-BR2) takes the machine to the module IDs' 15 cards. Bring
+   `hw/clock-8mhz.md`'s proposal to the owner: 8.18 MHz, the video aperture's cache and /WAIT, 3.3 V RAM. Rebase the
+   branch's text onto today's `hw/design.md`, which moved on with north bridge revision 3.
+2. **North bridge revision 4** (A3): renumber the draft. OODOS 0.17 and BIOS 0.21 are taken, so it becomes OODOS
+   0.19+, BIOS 0.23+, interface 19+. Settle its open questions, and decide with the DMA spec where the event-area
+   mirror lives (its question 3).
+3. **The DMA spec** (A1, A2, and revision 4's stage 3): one document for DMA revision 3 on the CPU card, WIDE on the
+   cards, and the transfer framework ([below](#a1-one-transfer-framework-pros-and-cons)).
+4. **The OO-AP made to fit the new bus** (A4). The design was written for the 62-pin bus. It still names DRQ3 and
+   /DACK3, the PS lines, "ROM B's ID 5", +24 V on the edge, the Game Cart edge as the attachment, 7.16 MHz, and
+   "interfaces only grow". On the new bus:
+   - ID 5 is a free module ID; ROM B is the cartridge, by address;
+   - DMA is by module ID (a channel's CARD register), with no DRQ or DACK lines;
+   - there is no +24 V;
+   - its place is a slot, or the expansion bus, which the 8-slot correction already names as the OO-AP's.
 
-**Phase 3: the books for 1.0 (1-2 weeks, overlapping phase 2).** G5/B1: the User's Guide GW-BASIC chapter and the
-Programmer's Guide's blocks note. L2/B2: the Programmer's Guide chapter 9 for OOUI (U5's chapter; the owner decides
-whether UIDEMO is the "second app"). B4 if phase 1 hasn't done it. After 1.0 the books are the contract, so these
-come before the bump.
+   Its emulator spec follows.
+5. **The roadmap and inventory** (this branch) and **G3's status** (`docs/g3-done`).
+6. **Merge them all** into main once they agree: `docs/roadmap`, `docs/g3-done`, `docs/nb-rev4`,
+   `docs/ooap-gwbasic-formats`, and `docs/backplane-8-slots`'s kept parts. `make -C docs check` passes on each.
 
-**Phase 4: OODOS 1.0 and phase 8 (1 week).** Deps: phases 1-3.
-- R4: the site's 1.0 card; the key strip for F5/F11; the credits (Microsoft's copyright, MIT); the smoke test.
-- O1: the version, and AGENTS.md's declaration of stability.
-- R6: the release (full tier if the emulator's C++ changed, staging, prod on the owner's word). R5 (OO-Amp's card
-  in the catalog) can go here if the owner wants it.
+## Phase 2: what 1.0 freezes, settled
 
-**Phase 5: after 1.0, grow-only work (ongoing, any order; each an addition with its interface version raised).**
-- Speed: O4 (profile PIP), O3 (direct writes), L1 (OOUI O7-O9), L4 (profile ui_load), V1's small part (DM_VSCROLL).
-- OOLIB additions: L5, L6, L8, L9, L10, L7 (a measurement); O10 (C stdio, .PRL in C, OOLIB headers).
-- GW-BASIC's after-1.0 list (G7), with O13 for IOCTL. G8.
-- Sound firmware steps: S1, S2, S4; S3 against the corpus with each fix's baseline.
-- The emulator's backlog: H3, H4, H8, H10.
-- O8 is the constraint on all of it. The first new BDOS feature should open BDOS2 room deliberately, not by accident.
+The order matters. Freed memory comes first, then the DMA work that spends it, then the audit of the result.
 
-**Phase 6: the hardware track (parallel, led by the owner).** The pin positions (H13); W1's slots and aperture
-cache (H19 follows); the video card carrier, then its RTL against the golden frames (H11, H12); the CPU card's CPLD
-(H14); the RP2350 firmware ports, sound first since sound_fw exists in C++ (H15); the bus spy and BUS_TRACE's review
-(H5, W5). Then the first-board campaign (H16), with OO-Amp's HARDWARE-RUN.md and DIAG as its test plan.
+1. **T1: test_bios's key sampling** (S). It removes the "ROM code only at the end" trap before the BIOS work below.
+2. **A3, stages 1-2: the north bridge keeps time and switches the windows on interrupt entry** (M-L).
+   - It gains about 2-3.4% of the CPU.
+   - More to the point here, TICK, EVALL, EVDIRTY and the dispatcher's window bookkeeping leave OODOS's resident
+     code. Block 60 has 285 bytes free and block 61 about 788, and the transfer framework needs room.
+   - No program interface changes: the event area's layout and the hook rules stay.
+3. **The DMA campaign: A1, A2, and A3's stage 3** (L). This is one campaign, because all three change the same
+   controller and the same OODOS code.
+   - **DMA revision 3** on the CPU card: per-channel enables, no SELECT rule, and the 36 save/restore pairs gone.
+   - **WIDE in use.** The bus and the controller already move words (B4, emulated), but nothing in the ROM or OODOS
+     sets WIDE, and the SD, sound, USB and serial cards take bytes. Give words to the cards that carry bulk data:
+     the SD card's DATA, the sound card's DMA port and the OO-AP's VDATA (already two addresses). The video card's
+     port already takes a word as two PDATA accesses. USB and serial stay bytes. Memory-to-memory copies (DM_COPY)
+     can use WIDE at once, whenever source and destination have the same parity.
+   - **The transfer framework** (A1): a file, RAM or a card's memory to RAM or a card's memory. The sound card's
+     tunes, samples, effects and firmware can then load straight from a file, as `DM_LOAD` does for memory.
+   - This is a program interface change, so it belongs before 1.0, when it is free.
+4. **H1 + O9: the TL16C552A model and AUX:'s back end on it** (M-L). Then the 6551 stand-in and its tests go.
+5. **The clock** (from phase 1): if 8.18 MHz is taken for 1.0, switch the emulator's one constant and `oohw.inc`'s
+   `HZ` here, and re-pin the cycle budgets once, as records.
+6. **O2: the interface audit** (M), last, over what the steps above produced.
 
-**Phase 7: the long horizon.** The native file system (O14, W4), a 65C816 and 16 MB (H17), the OOUI bitmap backend
-(L3), the card-side blitter (V1), MOD (S5), the GPU for OO-2/OO-3 (V2), OO-AP (W2).
+## Phase 3: GW-BASIC 7g
 
-## The next items, recommended first
+These come after phase 2, so ON COM is built once, on the real serial back end.
+- G9 first: recount block space.
+- G1: ON COM.
+- G2: SCREEN 13.
+- G3: CALL/CALLS.
+- G6: a pass against the IBM manual.
+- G4: GWBASIC.COM, .OVL and LICENSE on the cards.
 
-1. **Land R1 and clear T7/T8** (S, now). A finished branch sits unmerged, and eleven stale worktrees invite work on
-   dead trees. This follows the owner's "land work promptly" rule.
-2. **T1, test_bios's key sampling** (S). It is a known trap in the test harness, not the ROM: today any BIOS change
-   that moves code 86+ bytes stalls two cases. 7g and phase 8 will touch the BIOS. Fix it once, before that.
-3. **H1 + O9, the TL16C552A model and AUX:'s back end** (M-L). It is the last program-facing interface on a stand-in
-   that no real OO-1 has. The owner's rule says the stand-in goes. Function 85 and ON COM should freeze on the chip
-   the board will have, and with 1.0 they can only grow.
-4. **O2, the interface audit** (M). It is the cheapest moment there will be: before 1.0 a change is free, and after
-   it every oddity (OA_VIDEO's "not yet" bit, F_SIZE's user, banks 9-B) is permanent or needs the owner.
-5. **G1, ON COM(n)** (M). It is a recorded 1.0 gate, unblocked since OODOS 0.15. Build it right after (3) so it is
-   built once, on the real back end. If the owner would rather not wait for (3), it can go first on the stand-in.
+## Phase 4: the books for 1.0
 
-## Stale or not worth doing (for the owner to drop)
+These overlap phase 3.
+- The User's Guide's GW-BASIC chapter.
+- The Programmer's Guide: chapter 9 (OOUI), the transfer framework's entries, and the blocks note.
+- The Technical Reference: chapter 9 on the TL16C552A, DMA revision 3, north bridge revision 4.
 
-- **A firmware clamp for the tone generator above 24 kHz.** Already handled: BEEP refuses above 20 kHz and music
-  entries above 20 kHz are rests (sound_fw.cpp:2323; hw/design.md:2225).
-- **Function 15's cycle growth since 3c** (O6). The figures predate fn20's COPY change. Re-measure once, or drop.
-- **origin/perf/wasm.** The owner said delete on 2026-11-11 (hw/testing.md Q4); it is still on origin.
-- **gh/feat/builder-on-demand.** The AWS builder is retired.
-- **origin/wip/gwbasic-f3-draft.** F3 merged as 80a70aa6.
-- **feat/diag-d2 (origin and github).** DIAG.COM will never merge; its useful parts went into the ROM build. It is
-  kept only as a record.
-- **OA_VIDEO / "function 84, video memory (not yet)".** Function 83 does video memory. Drop it, or reserve it
-  explicitly in O2.
-- **Turbo ÷1 (H2).** Superseded if W1's 8.18 MHz is taken; it isn't modelled anyway.
-- **Harte's invalid-BCD cases, the Eater keymap swap and init race, the open-ended RDY halt (H18).** Nothing on the
-  OO-1 needs them, and the Eater machine is a side system.
-- **PLAY with SID instruments in GW-BASIC.** "Not planned" in the record.
-- **PLAYSID's "let the release run out before a new tune".** The device's firmware owns tunes now.
-- **"Revisit OO-Amp on OOUI when OOUI loads by DMA".** ui_load already uses DM_LOAD (the memory corrected it).
-- **e2e's retry and the port 4173 clash (T9).** The owner said not worth the time; leave as is.
-- **The Tech Ref's "proposed" tag on the rev 2 video card (V3).** Rev 2 is the only supported card. Either drop the
-  tag or keep it until a board exists; a two-minute decision, not work.
-- **The 6551 stand-in itself**, once H1 lands (the owner's rule: remove it, with its tests).
+## Phase 5: OODOS 1.0
+
+- The site's 1.0 card.
+- The F5/F11 key strip.
+- The credits.
+- The version, and AGENTS.md's declaration of stability.
+- The release.
+
+## The OO-AP track (A4): parallel, after phase 1
+
+The OO-AP's emulator is a device with no OODOS interface, so it can run beside phases 2-5 once its design fits the
+new bus. Its milestones are the emulator spec's:
+1. the card's registers and vector memory;
+2. HLE arithmetic and golden vectors;
+3. HLE jobs and DMA, on the transfer framework and WIDE;
+4. the microcode engine;
+5. bank 0's microcode.
+
+Its software comes after 1.0, as additions:
+- the `ooap` library;
+- a BDOS function group;
+- GW-BASIC's single-precision floats on the card;
+- OO-Amp's FFT.
+
+Milestone 6 (`WOLF.MC`) asks the owner first, as its spec says. After that:
+- the FPGA RTL against the emulator's microword trace;
+- the FPGA card;
+- the discrete card, one board at a time;
+- the OO-2 port.
+
+## Phase 6: after 1.0, grow-only
+
+Each item is an addition, with its interface version raised.
+- **Speed:** O4 (profile PIP), O3 (direct writes), L1 (OOUI O7-O9), L4, and V1's small part.
+- **OOLIB additions**, and O10 (C stdio).
+- **GW-BASIC's after-1.0 list** (G7, O13), and G8.
+- **The sound firmware's steps**, S1-S4.
+- **The emulator's backlog.**
+- **A3's stage 4, vectored IRQs,** with the 65816 work.
+
+O8 (resident memory) limits all of it.
+
+## Phase 7: the hardware track (the owner's, parallel)
+
+1. The pin positions.
+2. The 8-slot backplane and the expansion bus.
+3. The video card's carrier, then its RTL.
+4. The CPU card's CPLD, with the DMA controller and the bridge's revision 4 logic.
+5. The RP2350 firmware.
+6. The bus spy.
+7. The first-board campaign.
+
+## Phase 8: the long horizon
+
+- The native file system.
+- The 65C816 and 16 MB, with the 10.23 MHz option in `clock-8mhz.md`.
+- The OOUI bitmap backend.
+- The card-side blitter and draw commands, which the OO-AP's game work needs too.
+- MOD.
+- The GPU for OO-2/OO-3.
+
+## A1: one transfer framework, pros and cons
+
+**Today:**
+- `DM_LOAD` reads a file's records into any physical address, which includes the video aperture.
+- The video card's `DM_VWRITE` and `DM_VREAD` copy between RAM and the card's port.
+- The sound card's loads (`SN_TUNE`, `SN_SAMPLE`, `SN_EFFECTS`, `SN_FIRMWARE`, `SN_BUFFER`) take a RAM address, so
+  a program first loads the file into RAM itself.
+- Each device has its own copy loop, its own channel setup and its own error path.
+
+**A file can't go to a card in one DMA.** A fly-by transfer moves data between memory and one card, so the SD card
+can't hand data straight to the sound card. Storage to a card is always storage to a RAM buffer, then the buffer to
+the card, a piece at a time. That is the loop the framework would own.
+
+**The framework:** one call naming a source and a destination, each one of:
+- a file (an FCB and a record);
+- RAM (a physical address);
+- a card's memory: video memory, the sound card's store or a slot, the OO-AP's vector memory.
+
+Each card is a row in a table of endpoints. A row says how to set the card up, which DMA channel and module, word
+or byte, how to finish a piece, and how to end. One engine chooses the path: memory to memory, fly-by, or through a
+buffer.
+
+**Pros:**
+- **Space.** One copy loop, one channel setup, one error path. A new device is a table row, not a new routine, and
+  the OO-AP's loads come almost free.
+- **WIDE once.** The engine decides byte or word per piece, as the controller already does each take, so no driver
+  carries its own word rules.
+- **One interface to freeze at 1.0,** and one set of books entries and tests, not one per device.
+- **Fewer bugs over time.** Today each loop handles its odd head and tail bytes, end of file and busy channel on
+  its own.
+
+**Cons:**
+- **The devices aren't alike.** The sound card takes data as commands with handshakes (a load is "begin, pieces,
+  end", as `SN_FIRMWARE` already shows); the video card needs PSTEP and its port address; the OO-AP has a ring.
+  Each endpoint still needs its own code, so the table saves the loop, not everything.
+- **The buffer needs RAM.** OODOS's resident memory is nearly full. Recommended: the caller lends the buffer, so
+  the framework holds no RAM of its own.
+- **One engine, one failure point.** A bug there breaks every device at once, so its tests carry more weight.
+- **A generic loop costs a few cycles per piece** against a hand-tuned one. That is small next to the transfers,
+  which are 512 bytes or more each.
+- **Rework before 1.0.** `DM_LOAD`, `DM_VWRITE`/`DM_VREAD` and the sound loads are replaced or become thin wrappers.
+  That is free before 1.0 and expensive after it: another reason it sits in phase 2.
+
+**Recommendation:** build the framework, with an endpoint table and a buffer the caller lends. Keep each device's
+meaning in its own call: `SN_TUNE` still says "this is a tune in slot n", and only its data's source widens to "a
+file, or RAM". Pre-1.0, remove the duplicate loops it replaces, named in the commits.
+
+## Still for the owner to drop
+
+The first draft's stale items (done or not worth doing) are unchanged. The first five are already handled; the rest
+are the owner's call:
+- the tone clamp above 24 kHz;
+- function 15's old figures;
+- OA_VIDEO's "function 84";
+- turbo ÷1;
+- the old emulator gaps (Harte's invalid BCD, the Eater keymap, the RDY halt);
+- PLAY with SID instruments;
+- PLAYSID's run-out note;
+- OO-Amp's "revisit on DMA";
+- e2e retries;
+- the rev 2 video card's "proposed" tag.
+
+The stale branches are deleted (T8).
