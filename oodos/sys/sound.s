@@ -90,6 +90,12 @@ RB:             .res    SSTLEN         ; the program's record: +0 the command, +
 PNLEFT:         .res    1              ; PPUTN's: the bytes still to put,
 PNEVT:          .res    1              ;   and bit 7 from EVT (else RB)
 
+; F1 (review r1): these stay in SYSBSS, the system block's $0300-$07FF: PPUTN reads them while W2 holds the
+; program's block.
+.assert RB >= $0300 && RB + SSTLEN <= $0800, lderror, "RB must stay in SYSBSS (PPUTN reads it)"
+.assert PNLEFT >= $0300 && PNLEFT + 1 <= $0800, lderror, "PNLEFT must stay in SYSBSS (PPUTN reads it)"
+.assert PNEVT >= $0300 && PNEVT + 1 <= $0800, lderror, "PNEVT must stay in SYSBSS (PPUTN reads it)"
+
 ; ---------------------------------------------------------------------------
 ; Block 61: the handlers, function 82, and what they share.
 

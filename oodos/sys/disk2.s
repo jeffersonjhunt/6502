@@ -127,6 +127,11 @@ D2LAST:         .res    1              ; the drive the card last selected, $FF n
 D2WRIT:         .res    1              ; 1 while WLOOP writes (NMI's: Q7 off, DMA back)
 D2DMAS:         .res    1              ; DMA_CONTROL as it was, for WLOOP's end, or NMI's
 
+; F1 (review r1): these stay in SYSBSS, the system block's $0300-$07FF: the NMI reads them with only W0 on
+; the system block.
+.assert D2WRIT >= $0300 && D2WRIT + 1 <= $0800, lderror, "D2WRIT must stay in SYSBSS (the NMI reads it)"
+.assert D2DMAS >= $0300 && D2DMAS + 1 <= $0800, lderror, "D2DMAS must stay in SYSBSS (the NMI reads it)"
+
 .segment "DISK2"
 
 ; ---------------------------------------------------------------------------

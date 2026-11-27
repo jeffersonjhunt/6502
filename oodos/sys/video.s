@@ -100,6 +100,12 @@ LFCB:           .res    2              ; DM_LOAD's: the FCB, the next record, th
 LREC:           .res    3              ;   the next destination, and the records loaded
 LCNT:           .res    2
 LDST:           .res    3
+
+; F1 (review r1): these stay in SYSBSS, the system block's $0300-$07FF: DMA sources named by their physical
+; address there (SYS_BLOCK * $4000 + the label).
+.assert PSTAGE >= $0300 && PSTAGE + 4 <= $0800, lderror, "PSTAGE must stay in SYSBSS (a DMA source)"
+.assert FILLB >= $0300 && FILLB + 1 <= $0800, lderror, "FILLB must stay in SYSBSS (a DMA source)"
+.assert FILLH >= $0300 && FILLH + 1 <= $0800, lderror, "FILLH must stay in SYSBSS (a DMA source)"
 LDONE:          .res    2
 
 .segment "MEDIA"
