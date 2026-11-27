@@ -20,7 +20,7 @@
 #     3:USER3.TXT      text, as README.TXT
 #     3:SMALL.BIN      384 bytes, seed 3
 #     0:OODOS.SYS      OODOS (oodos/sys/), built here
-#     0:TESTSYS.SYS    OOLDR's test system (oodos/ldr/testsys.s), 268
+#     0:TESTSYS.SYS    OOLDR's test system (oodos/ldr/testsys.s), 262
 #                      records, two entries: test_oodos_boot names it
 #                      OODOS.SYS in its own copy of the card
 #     0:HELLO.COM      oodos/examples/hello.s, for the CCP to run; SYS, so

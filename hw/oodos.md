@@ -478,8 +478,10 @@ The addresses after the jump table aren't fixed: programs find FARCALL through f
 | +9–+15 | reserved, 0 |
 | +16 | 8 bytes a segment: its physical address (3 bytes), its length in bytes (2, at most 16 KB), the record of the file it starts at (2), reserved (1) |
 
-Each segment's bytes start on a record. A segment must lie inside block 31 or blocks 60–62 and not overlap
-another, or OOLDR refuses the file.
+Each segment's bytes start on a record. A segment must lie inside blocks 30–31 or blocks 58–62 and not overlap
+another, or OOLDR refuses the file. Those are the blocks no program reaches, by allocation or by a DMA segment:
+the system's data blocks and the driver blocks (`system.inc`'s `SYS_LOAD_*`, which `mksys.py` reads; the
+subsystems step, 2026-11-27, widened them from block 31 and blocks 60–62).
 
 **OOLDR** is `/BOOT.BIN`, loaded at `$1000` by the BIOS's `C80CR`:
 
@@ -511,7 +513,7 @@ units table gives each unit's sectors and read-only flag, so nothing is handed o
   first, so a unit left from an earlier boot doesn't become a drive.
 - **The header:** the entry must be in `$C800–$FFFF` (block 62 through W3, past the I/O hole) and in a segment;
   each segment must not be empty, must start after the header (record 1 on) and lie inside the file (its record
-  and length within the file's records); a segment may run from one of blocks 60–62 into the next; the reserved
+  and length within the file's records); a segment may run from one of blocks 58–62 into the next, or from block 30 into 31; the reserved
   bytes aren't looked at, by OOLDR or by `mksys.py --check`, which refuses exactly what OOLDR does (so a later
   minor version may use them). Everything is checked before anything is loaded.
 - **The card:** every wait for it, OOLDR's and the CP/M reader's, is bounded at about a second; then the command is

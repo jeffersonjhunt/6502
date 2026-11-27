@@ -16,7 +16,7 @@ zeros to a whole record:
   +16  8 bytes a segment: its physical address (3), length (2), the record it starts at (2), 0
 
 Refused, with why: no segments or more than 8; an empty segment or one over 16 KB; one not wholly
-inside block 31 or blocks 60-62; two that overlap; an entry outside block 62's $C800-$FFFF or in no
+inside blocks 30-31 or blocks 58-62 (system.inc's SYS_LOAD_*); two that overlap; an entry outside block 62's $C800-$FFFF or in no
 segment there; a version over 255. --check reads a file by OOLDR's rules (oodos/ldr/ooldr.s), no
 more and no fewer: those, and no OOSY, a major version it doesn't know, and a segment that starts in
 the header (record 0) or runs past the file's end. The reserved bytes (+9-+15, and each segment's
@@ -35,7 +35,6 @@ SEGMENT = 8
 MAX_SEGMENTS = 8
 MAX_LENGTH = 16 * 1024
 BLOCK = 16 * 1024
-ALLOWED = ((31 * BLOCK, 32 * BLOCK), (60 * BLOCK, 63 * BLOCK))  # block 31; blocks 60-62
 RES_BLOCK = 62
 ENTRY_LOW, ENTRY_HIGH = 0xC800, 0xFFFF  # block 62 in W3, past the I/O hole
 SYSTEM_INC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "include", "system.inc")
@@ -60,6 +59,26 @@ def system_version(path=SYSTEM_INC):
 VERSION = system_version()  # system.inc's SYS_MAJOR, SYS_MINOR
 
 
+def system_ranges(path=SYSTEM_INC):
+    """The blocks a segment may go in, from system.inc's SYS_LOAD_*: ((low, high), (low, high)), physical, high
+    the byte after; SystemExit if they aren't there."""
+    with open(path, encoding="ascii") as f:
+        text = f.read()
+    found = {}
+    for name in ("LO_FIRST", "LO_LAST", "HI_FIRST", "HI_LAST"):
+        m = re.search(r"^SYS_LOAD_%s\s*=\s*(\d+)\b" % name, text, re.M)
+        if not m:
+            raise SystemExit("mksys.py: no SYS_LOAD_%s in %s" % (name, path))
+        found[name] = int(m.group(1))
+    return ((found["LO_FIRST"] * BLOCK, (found["LO_LAST"] + 1) * BLOCK),
+            (found["HI_FIRST"] * BLOCK, (found["HI_LAST"] + 1) * BLOCK))
+
+
+ALLOWED = system_ranges()  # blocks 30-31; blocks 58-62
+WHERE = "blocks %d-%d or blocks %d-%d" % (ALLOWED[0][0] // BLOCK, ALLOWED[0][1] // BLOCK - 1,
+                                          ALLOWED[1][0] // BLOCK, ALLOWED[1][1] // BLOCK - 1)
+
+
 class Refused(Exception):
     pass
 
@@ -79,7 +98,7 @@ def check_segments(segments, entry):
         if length > MAX_LENGTH:
             raise Refused("%s is over 16 KB" % what)
         if not any(lo <= phys and phys + length <= hi for lo, hi in ALLOWED):
-            raise Refused("%s is not inside block 31 or blocks 60-62" % what)
+            raise Refused("%s is not inside %s" % (what, WHERE))
     order = sorted(range(len(segments)), key=lambda i: segments[i][0])
     for a, b in zip(order, order[1:]):
         if segments[a][0] + segments[a][1] > segments[b][0]:

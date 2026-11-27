@@ -23,6 +23,13 @@ SYS_BLOCK       = 31                   ; the system's zero page, stack, data, SC
 BDOS_BLOCK      = 60
 BIOS_BLOCK      = 61
 RES_BLOCK       = 62                   ; W3: resident code and common memory
+; Where OODOS.SYS's segments may go (OOLDR, mksys.py, the rig): blocks 30-31
+; and 58-62. Every other block is a program's, by allocation or by a DMA
+; segment, or the ROM's copy (63). mksys.py reads these four from here.
+SYS_LOAD_LO_FIRST = 30                 ; the system's data blocks: the Disk II's
+SYS_LOAD_LO_LAST  = 31                 ;   block (30) and the system block
+SYS_LOAD_HI_FIRST = 58                 ; the driver blocks (58, the media block; 59,
+SYS_LOAD_HI_LAST  = 62                 ;   the CCP's), then 60-62
 MDISK_BASE      = $C0000               ; M:, banks C-D
 MDISK_SIZE      = $20000
 

@@ -133,10 +133,10 @@ namespace oodos_rig
                 const size_t len = size_t{e[3]} | size_t{e[4]} << 8, rec = size_t{e[5]} | size_t{e[6]} << 8;
                 if (len == 0 || len > 16 * 1024 || rec == 0 || rec * RECORD + len > f.size())
                     return s.fail("segment " + std::to_string(i + 1));
-                const bool in31 = phys >= 31 * BLOCK && phys + len <= 32 * BLOCK;
-                const bool in60 = phys >= 60 * BLOCK && phys + len <= 63 * BLOCK;
-                if (!in31 && !in60)
-                    return s.fail("segment " + std::to_string(i + 1) + " outside blocks 31 and 60-62");
+                const bool low = phys >= 30 * BLOCK && phys + len <= 32 * BLOCK;  // system.inc's SYS_LOAD_LO_*
+                const bool high = phys >= 58 * BLOCK && phys + len <= 63 * BLOCK; // ...and SYS_LOAD_HI_*
+                if (!low && !high)
+                    return s.fail("segment " + std::to_string(i + 1) + " outside blocks 30-31 and 58-62");
                 s.segments.emplace_back(phys, std::vector<uint8_t>(f.begin() + static_cast<long>(rec * RECORD),
                                                                    f.begin() + static_cast<long>(rec * RECORD + len)));
             }
