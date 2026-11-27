@@ -23,6 +23,8 @@ SYS_BLOCK       = 31                   ; the system's zero page, stack, data, SC
 BDOS_BLOCK      = 60
 BIOS_BLOCK      = 61
 RES_BLOCK       = 62                   ; W3: resident code and common memory
+MEDIA_BLOCK     = 58                   ; the media block: sound.s's and video.s's drivers (W2's $8000
+                                       ;   while CALL61, or functions 82 and 83, have it mapped)
 DISK_BLOCK      = 30                   ; the Disk II's driver block: its code at $0000-$1FFF (W2's
                                        ;   $8000 while CALLDSK has it mapped), O:'s and P:'s directory
                                        ;   buffers at $2000 and $3000

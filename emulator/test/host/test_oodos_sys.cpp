@@ -77,7 +77,7 @@ TEST(oodos_sys_is_built_to_its_format)
     CHECK_EQ(s.minor, 19); // 0.19: the subsystems step (the drivers, the CCP and cold boot in blocks of their own)
     CHECK_EQ(s.entry, sym("COLD"));
     CHECK(s.entry >= 0xC800);
-    REQUIRE(s.segments.size() == 5u);
+    REQUIRE(s.segments.size() == 6u);
     CHECK_EQ(s.segments[0].first, 60u * BLOCK);  // the BDOS
     CHECK_EQ(s.segments[1].first, 61u * BLOCK);  // the BIOS
     CHECK_EQ(s.segments[2].first, 62u * BLOCK + 0x800); // block 62 from $C800
@@ -85,15 +85,16 @@ TEST(oodos_sys_is_built_to_its_format)
     CHECK_EQ(s.segments[3].second.size(), 0x800u);
     CHECK_EQ(s.segments[4].first, 30u * BLOCK); // the Disk II's driver block, its code from $0000 (subsystems S2)
     CHECK(s.segments[4].second.size() <= 0x2000u); // below O:'s and P:'s directory buffers at $2000
+    CHECK_EQ(s.segments[5].first, 58u * BLOCK); // the media block, sound.s's and video.s's (subsystems S3)
     // The jump table: 30 JMPs, then the vectors: NMI, the warm boot, IRQ.
     const std::vector<uint8_t> &c = s.segments[3].second;
     for (unsigned i = 0; i < 30; ++i)
         CHECK_EQ(c[i * 3], 0x4C);
     CHECK_EQ(c[0x7FA] | c[0x7FB] << 8, sym("NMI"));
     CHECK_EQ(c[0x7FE] | c[0x7FF] << 8, sym("IRQ"));
-    std::printf("  segments: BDOS %zu, BIOS %zu, block 62 %zu + common %zu, the Disk II %zu bytes\n",
+    std::printf("  segments: BDOS %zu, BIOS %zu, block 62 %zu + common %zu, the Disk II %zu, media %zu bytes\n",
                 s.segments[0].second.size(), s.segments[1].second.size(), s.segments[2].second.size(),
-                s.segments[3].second.size(), s.segments[4].second.size());
+                s.segments[3].second.size(), s.segments[4].second.size(), s.segments[5].second.size());
 }
 
 /// The ROM BIOS's version, as its greeting in bios.rom has it ("0.13"): what the boot status shows.
@@ -3080,7 +3081,7 @@ TEST(function_51_s_dma_segment_moves_records_to_and_from_physical_memory)
         {"DRX", "00 00"}, {"DRXCHK", "Y"}, {"DRC", "00 00"},
         {"DRS", "00 00"}, {"D17", "01 00"}, {"D17CHK", "Y"}, {"D18", "FF 00"}, {"DRST", "FF FF"},
         {"DRSTCHK", "Y"}, {"DRB6", "FF FF"}, {"DRM", "FF FF"},
-        {"DRBD", "FF FF"}, {"DRPAST", "FF FF"}, {"DRWRAP", "FF FF"}, {"DRM16", "01 04"}, {"DRM17", "FF FF"},
+        {"DRBD", "FF FF"}, {"DRMED", "FF FF"}, {"DRCCP", "FF FF"}, {"DR57", "00 00"}, {"DRPAST", "FF FF"}, {"DRWRAP", "FF FF"}, {"DRM16", "01 04"}, {"DRM17", "FF FF"},
         {"DR255", "01 04"}, {"DR255X", "FF FF"},
         {"DWMCR0", "04"}, {"DWM", "FF FF"}, {"DWMCR", "04"}, {"D17M", "FF FF"}, {"DFREE", "00 00"},
         {"DFREECPU", "Y"}, {"GET13", "80023412"},

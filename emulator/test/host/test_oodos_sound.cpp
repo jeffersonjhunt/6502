@@ -67,11 +67,11 @@ namespace
     SoundFw &fw(Rig &r) { return dev(r).firmware(); }
     uint8_t reg(Rig &r, uint8_t offset) { return dev(r).peek(offset); }
     uint8_t sys(Rig &r, const char *name) { return r.phys(SYS_BLOCK_PHYS + sym(name)); }
-    /// sound.s's variable, in SYSBSS or in block 61 (its BIOS segment, RAM).
+    /// sound.s's variable, in SYSBSS or in the media block (its MEDIA segment, RAM).
     uint8_t sv(Rig &r, const char *name)
     {
         const uint16_t a = sym(name);
-        return a >= 0x8000 ? r.phys(BIOS_BLOCK_PHYS + a - 0x8000u) : sys(r, name);
+        return a >= 0x8000 ? r.phys(MEDIA_PHYS + a - 0x8000u) : sys(r, name);
     }
 
     /// Deterministic bytes.
@@ -259,7 +259,7 @@ namespace
         r.watch = [&](uint16_t pc) {
             if (before)
                 before(pc);
-            if (pc == piece && r.nb(2) == 61)
+            if (pc == piece && r.nb(2) == 58)
                 ++out.pieces;
             if (pc == irq)
             {
@@ -526,7 +526,7 @@ TEST(a_program_s_record_and_the_handler_s_never_mix)
         r.watch = [&](uint16_t pc) {
             if (pc == irq)
                 last_irq = r.cpu->cycles();
-            if (pc == sframe && r.nb(2) == 61)
+            if (pc == sframe && r.nb(2) == 58)
                 frames.push_back(last_irq);
         };
     };
@@ -538,7 +538,7 @@ TEST(a_program_s_record_and_the_handler_s_never_mix)
     r.poke(KBLK, identify());
     uint64_t first = 0;
     r.watch = [&](uint16_t pc) {
-        if (pc == cmdb && r.nb(2) == 61 && !first)
+        if (pc == cmdb && r.nb(2) == 58 && !first)
             first = r.cpu->cycles();
     };
     const uint64_t poked = r.cpu->cycles();
@@ -586,11 +586,11 @@ TEST(a_program_s_record_and_the_handler_s_never_mix)
         bytes.was = r.machine->bus().irq();
         r.cpu->set_observer(&bytes);
         r.watch = [&](uint16_t pc) {
-            if (pc == cmdb && r.nb(2) == 61 && !rec)
+            if (pc == cmdb && r.nb(2) == 58 && !rec)
                 rec = r.cpu->cycles();
             if (pc == irq)
                 last_irq = r.cpu->cycles();
-            if (pc == sframe && r.nb(2) == 61 && !frame)
+            if (pc == sframe && r.nb(2) == 58 && !frame)
                 frame = last_irq; // the frame's interrupt's entry
         };
         while (r.cpu->cycles() < at)
@@ -995,7 +995,7 @@ TEST(the_card_s_urgent_need_and_its_ms_buffered_reach_the_area_and_sn_status)
     const uint32_t at[2] = {0x10000, 0x20000};
     r.poke(at[0], noise(0x10000, 31));
     r.poke(at[1], noise(0x10000, 32));
-    const uint32_t nms = BIOS_BLOCK_PHYS + sym("NMS") - 0x8000u;
+    const uint32_t nms = MEDIA_PHYS + sym("NMS") - 0x8000u;
     auto kept = [&] {
         unsigned v = sv(r, "NURG");
         for (unsigned i = 0; i < 8; ++i)
@@ -1198,7 +1198,7 @@ TEST(chained_terminal_counts_in_a_program_are_not_strays)
     r.watch = [&](uint16_t pc) {
         if (pc == deafen && r.nb(3) == 62)
             ++deaf;
-        if (pc == cnext && r.nb(2) == 61)
+        if (pc == cnext && r.nb(2) == 58)
             ++chained;
     };
     for (int k = 0; k < 6; ++k) // 64 KB buffers given as each goes, the program spinning between
@@ -1443,9 +1443,9 @@ TEST(sn_play_after_a_tune_ended_shows_it_starting_until_the_card_says_more)
         frames = 0;
         in = false;
         r.watch = [&](uint16_t pc) {
-            if (pc == f_sound && r.nb(2) == 61)
+            if (pc == f_sound && r.nb(2) == 58)
                 in = true;
-            else if (in && pc == sframe && r.nb(2) == 61)
+            else if (in && pc == sframe && r.nb(2) == 58)
                 ++frames;
             else if (in && pc >= 0x0300 && pc < 0x4000) // back in the program
             {
@@ -1497,7 +1497,7 @@ namespace
         at_return.clear();
         bool in = false;
         r.watch = [&](uint16_t pc) {
-            if (pc == f_sound && r.nb(2) == 61)
+            if (pc == f_sound && r.nb(2) == 58)
                 in = true;
             else if (in && pc >= 0x0300 && pc < 0x4000) // back in the program
             {
@@ -1848,7 +1848,7 @@ namespace
                 in = true;
                 piece = deafen = false;
             }
-            else if (in && pc == piece_at && r.nb(2) == 61)
+            else if (in && pc == piece_at && r.nb(2) == 58)
                 piece = true;
             else if (in && pc == deafen_at && r.nb(3) == 62)
                 deafen = true;
@@ -1918,7 +1918,7 @@ TEST(the_select_rule_holds_over_a_stream_from_b_and_a_stray_in_a_load)
             rule.step(r, pc);
             if (stray && pc == deafen && r.nb(3) == 62)
                 ++deafened;
-            if (r.nb(2) != 61 || pc < from || pc >= to)
+            if (r.nb(2) != 58 || pc < from || pc >= to)
                 return;
             if (!stray && ++in > 200)
             {
@@ -2010,7 +2010,7 @@ TEST(a_bel_while_the_frame_sends_its_records_reaches_the_card_whole)
         r.watch = [&](uint16_t pc) {
             if (pc == irq)
                 last_irq = r.cpu->cycles();
-            if (pc == sframe && r.nb(2) == 61)
+            if (pc == sframe && r.nb(2) == 58)
                 frames.push_back(last_irq);
         };
     };
@@ -2020,7 +2020,7 @@ TEST(a_bel_while_the_frame_sends_its_records_reaches_the_card_whole)
     const uint64_t period = frames[2] - frames[1];
     uint64_t first = 0;
     r.watch = [&](uint16_t pc) {
-        if (pc == sbell && r.nb(2) == 61 && !first)
+        if (pc == sbell && r.nb(2) == 58 && !first)
             first = r.cpu->cycles();
     };
     const uint64_t poked = r.cpu->cycles();
@@ -2042,11 +2042,11 @@ TEST(a_bel_while_the_frame_sends_its_records_reaches_the_card_whole)
             r.run(2000);
         uint64_t bell = 0, frame = 0;
         r.watch = [&](uint16_t pc) {
-            if (pc == sbell && r.nb(2) == 61 && !bell)
+            if (pc == sbell && r.nb(2) == 58 && !bell)
                 bell = r.cpu->cycles();
             if (pc == irq)
                 last_irq = r.cpu->cycles();
-            if (pc == sframe && r.nb(2) == 61 && !frame)
+            if (pc == sframe && r.nb(2) == 58 && !frame)
                 frame = last_irq;
         };
         while (r.cpu->cycles() < at)
@@ -2409,16 +2409,16 @@ TEST(sn_status_s_block_is_its_own_reply_s_with_the_frame_s_between)
     r.run(ms(300)); // playing
     const uint16_t fields = sym("FIELDS"), statusx = sym("SN_STATUSX"), pput = sym("PPUTN"), irq = sym("IRQ"),
                    sframe = sym("SFRAME");
-    const uint32_t rr = BIOS_BLOCK_PHYS + sym("RR") - 0x8000u;
+    const uint32_t rr = MEDIA_PHYS + sym("RR") - 0x8000u;
     // The frame's period, and when its reply's FIELDS comes after the frame's interrupt.
     std::vector<uint64_t> frames, replies;
     uint64_t last_irq = 0;
     r.watch = [&](uint16_t pc) {
         if (pc == irq)
             last_irq = r.cpu->cycles();
-        if (pc == sframe && r.nb(2) == 61)
+        if (pc == sframe && r.nb(2) == 58)
             frames.push_back(last_irq);
-        if (pc == fields && r.nb(2) == 61)
+        if (pc == fields && r.nb(2) == 58)
             replies.push_back(r.cpu->cycles());
     };
     r.run(ms(60));
@@ -2432,7 +2432,7 @@ TEST(sn_status_s_block_is_its_own_reply_s_with_the_frame_s_between)
     uint64_t first = 0;
     bool in = false;
     r.watch = [&](uint16_t pc) {
-        if (pc == statusx && r.nb(2) == 61)
+        if (pc == statusx && r.nb(2) == 58)
             in = true;
         if (in && pc == pput && !first)
             first = r.cpu->cycles();
@@ -2448,7 +2448,7 @@ TEST(sn_status_s_block_is_its_own_reply_s_with_the_frame_s_between)
         r.watch = [&](uint16_t pc) {
             if (pc == irq)
                 last_irq = r.cpu->cycles();
-            if (pc == sframe && r.nb(2) == 61)
+            if (pc == sframe && r.nb(2) == 58)
                 frames.push_back(last_irq);
         };
         while (frames.empty())
@@ -2460,11 +2460,11 @@ TEST(sn_status_s_block_is_its_own_reply_s_with_the_frame_s_between)
         unsigned puts = 0, between = 0;
         in = false;
         r.watch = [&](uint16_t pc) {
-            if (pc == statusx && r.nb(2) == 61)
+            if (pc == statusx && r.nb(2) == 58)
                 in = true, puts = 0;
             if (in && pc == pput && puts < 14)
                 ++puts;
-            if (in && pc == fields && r.nb(2) == 61 && puts >= 1 && puts < 14)
+            if (in && pc == fields && r.nb(2) == 58 && puts >= 1 && puts < 14)
                 between = puts;
         };
         while (r.cpu->cycles() < at)
@@ -2492,12 +2492,12 @@ TEST(sn_status_s_block_is_its_own_reply_s_with_the_frame_s_between)
 
 TEST(the_interface_is_18)
 {
-    // OOLIB's interface pin: function 80's FT_INFO (L3TEST's F) answers interface 18 and its areas, $2F: frame and
+    // OOLIB's interface pin: function 80's FT_INFO (L3TEST's F) answers interface 19 and its areas, $2F: frame and
     // timing, input, sound, DMA and the serial line.
     CcpRig r;
     REQUIRE(r.ok);
     open(r, "2");
-    CHECK_EQ(command(r, 'F', "F"), std::string("12 2F"));
+    CHECK_EQ(command(r, 'F', "F"), std::string("13 2F"));
 }
 
 int main() { return run_all(); }

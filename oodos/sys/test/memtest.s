@@ -20,7 +20,9 @@
 ;       the test's cycles of each; 17 to $1800:0 (D17 0n 00, D17CHK Y: the
 ;       entry there), 18 (D18 FF 00); refused, FF FF, nothing moved: DRST
 ;       ($5FF0:$00F0, from block 23 into 24; DRSTCHK Y), DRB6 ($6000), DRM
-;       ($C000, M:), DRBD ($F000, the BDOS), DRPAST ($FFF0:$0100, past
+;       ($C000, M:), DRBD ($F000, the BDOS), DRMED ($E800, the media block)
+;       and DRCCP ($EC00, the CCP's; both since interface 19), DR57
+;       ($E7F8:0, block 57's last record: 00 00), DRPAST ($FFF0:$0100, past
 ;       $FFFFF), DRWRAP ($1000:$FFC0, past $FFFF); 44 16 from $5F80:0, to
 ;       $5FFFF: DRM16 01 04 (4 records, then the end); 44 17: DRM17 FF FF;
 ;       49's count of 255, three blocks: DR255 01 04 ($2BF8:0, blocks
@@ -538,6 +540,12 @@ cased:  lda     #DRV_M
         TRY     "DRM ", F_READRAND, fcb
         SEG     $F000, 0
         TRY     "DRBD ", F_READRAND, fcb
+        SEG     $E800, 0                ; the media block (58: interface 19)
+        TRY     "DRMED ", F_READRAND, fcb
+        SEG     $EC00, 0                ; the CCP's (59)
+        TRY     "DRCCP ", F_READRAND, fcb
+        SEG     $E7F8, 0                ; block 57's last record: the program's
+        TRY     "DR57 ", F_READRAND, fcb
         SEG     $FFF0, $0100
         TRY     "DRPAST ", F_READRAND, fcb
         SEG     $1000, $FFC0

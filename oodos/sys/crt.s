@@ -3,7 +3,8 @@
 ; in bios.s), with a VT52 subset (hw/oodos.md, "BIOS"):
 ;
 ;   CR, LF, BS        column 0; down a line, scrolling at the bottom; back one
-;   BEL               the sound card's bell (sound.s's SBELL: BELL, not waited for)
+;   BEL               the sound card's bell (sound.s's SBELL, in the media block
+;                     through CALL61: BELL, not waited for)
 ;   ESC A, B, C, D    the cursor up, down, right, left, stopping at the edges
 ;   ESC H             home
 ;   ESC J, ESC K      erase to the end of the screen, of the line
@@ -37,7 +38,7 @@
 .importzp SRCP, DSTP, DCOUNT
 .export CRTINIT, CRTOUT, CRTREGS, CVA
 .import CLOCKS                         ; irq.s's
-.import SBELL                          ; sound.s's: BEL
+.import CALL61                         ; irq.s's: BEL, sound.s's SBELL (R61_BELL)
 .exportzp CESC                         ; WARM resets it
 
 COLS            = 80
@@ -112,7 +113,8 @@ CRTCH:          LDX     CESC
                 LDA     #1
                 STA     CESC
 NONE:           RTS
-BELL:           JMP     SBELL
+BELL:           LDX     #R61_BELL
+                JMP     CALL61
 
 CR:             STZ     CCOL
                 RTS

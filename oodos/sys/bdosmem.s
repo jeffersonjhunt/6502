@@ -281,10 +281,11 @@ BLKOF:          LDA     1,X
                 RTS
 
 ; Carry set if block A is OODOS's (hw/oodos.md, "Banking"): banks 6-7 (24-
-; 31: the hash, the buffers, the system block), C-D (48-55: M:) and 60-63
-; (the BDOS, the BIOS, block 62, the ROM BIOS's copy). Ours: any other RAM
-; is the program's to name.
-BLKOK:          CMP     #60
+; 31: the hash, the buffers, the Disk II's block, the system block), C-D
+; (48-55: M:) and 58-63 (the media block, the CCP's, the BDOS, the BIOS,
+; block 62, the ROM BIOS's copy; 58-59 since OOLIB interface 19). Ours: any
+; other RAM is the program's to name.
+BLKOK:          CMP     #MEDIA_BLOCK
                 BCS     @no
                 CMP     #24
                 BCC     @yes

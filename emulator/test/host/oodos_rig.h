@@ -288,6 +288,9 @@ namespace oodos_rig
     }
     /// Block 61's byte at its CPU address `addr` ($8000-$BFFF: OODOS's BIOS block, sound.s's variables).
     constexpr uint32_t BIOS_BLOCK_PHYS = 61 * BLOCK;
+    /// The media block's byte at its CPU address `addr` ($8000-$BFFF: sound.s's and video.s's code and variables,
+    /// subsystems S3).
+    constexpr uint32_t MEDIA_PHYS = 58 * BLOCK;
 
     /// backplane.machine with the ROM BIOS at its monitor, a card in the slot, and OODOS.SYS to boot.
     struct Rig

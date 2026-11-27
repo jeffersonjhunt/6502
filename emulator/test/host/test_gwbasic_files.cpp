@@ -57,6 +57,7 @@
 #include <fstream>
 #include <map>
 #include <sstream>
+#include <regex>
 #include <string>
 #include <vector>
 
@@ -167,6 +168,14 @@ namespace
         return out;
     }
 
+    /// Output with each FILES "n Bytes free" line's figure masked: free space is not checked (the owner,
+    /// 2026-11-27): it moves whenever the card's files grow, and is no part of what FILES's cases mean.
+    std::string unfree(const std::string &s)
+    {
+        static const std::regex line("(^|\n) ?[0-9]+ Bytes free\r");
+        return std::regex_replace(s, line, "$1 n Bytes free\r");
+    }
+
     /// Each program typed (after NEW) and RUN, against the oracle, in one GW-BASIC (so on one card: a program's
     /// files are its own, made anew).
     void programs(const std::vector<const char *> &names)
@@ -178,7 +187,7 @@ namespace
         {
             CHECK_EQ(command(r, "NEW"), std::string());
             enter(r, bas(name));
-            const std::string got = command(r, "RUN"), want = oracle(name);
+            const std::string got = unfree(command(r, "RUN")), want = unfree(oracle(name));
             if (got != want)
                 std::printf("  %s:\n    got  '%s'\n    want '%s'\n", name, vis(got).c_str(), vis(want).c_str());
             CHECK_EQ(got, want);

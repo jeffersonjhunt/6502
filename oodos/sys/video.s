@@ -71,15 +71,16 @@
 .include "sys.inc"
 .include "oodos.inc"
 .include "vmem.inc"
+.include "dmago.inc"
 .importzp PX, PP, T0, T1, T2, T3, T4, T5, SG ; the BDOS's (bdos.inc)
 .import RETFF, PGET, PPUT, SEGOK, OSWIN, AMAP
 .importzp SRCP, DSTP, DCOUNT           ; bios.s's
-.import DMAGO
+.import DSAVE, DLEFT                   ; bios.s's: DMAGO's (dmago.inc's copy here)
 .importzp EVP                          ; irq.s's
 .import EVON, EVBLK, CLOCKS
 .import MXS, MYS                       ; input.s's
-.import CRTREGS, CVA                   ; crt.s's
-.import LOADGO                         ; bdosfile.s's: DM_LOAD's file work
+.import CRTREGS, CVA                   ; crt.s's (CRTREGS through CRTR62, below)
+.import LDGO60                         ; bdos.s's: bdosfile.s's LOADGO, DM_LOAD's file work, W2 put back
 .export F_DMAOP, VBWORK, VBQUIET, VBON, DMAWARM, BANK8
 .import DMACTL                         ; irq.s's: DEAFEN's, a scratch byte here
 .export LFCB, LREC, LCNT, LDST, LDONE
@@ -114,7 +115,7 @@ LCNT:           .res    2
 LDST:           .res    3
 LDONE:          .res    2
 
-.segment "BIOS"
+.segment "MEDIA"
 
 ; Function 83: X = 0, A the operation; else A/X a block, +0 the operation.
 F_DMAOP:        LDX     PX
@@ -350,7 +351,7 @@ DM_LOADX:       BLOCK
                 STA     VLEN
                 JSR     DSTOK
                 BCS     @no
-                JMP     LOADGO
+                JMP     LDGO60
 @no:            JMP     RETFF
 
 ; +1-3 the source, +4-6 the destination, +7-8 the length (0: 65,536): by
@@ -384,7 +385,7 @@ DM_COPYX:       BLOCK
                 BPL     @sg
                 JSR     SRCOK
                 BCS     @no
-                JSR     DMAGO
+                JSR     MDMAGO
                 JMP     DM00
 @no:            JMP     RETFF
 
@@ -421,7 +422,7 @@ DM_FILLX:       BLOCK
                 LDA     #1
                 STA     DCOUNT
                 STZ     DCOUNT + 1
-                JSR     DMAGO          ; the first byte
+                JSR     MDMAGO          ; the first byte
                 LDA     VLEN           ; the rest: length - 1 bytes, from the first to the second on
                 ORA     VLEN + 1
                 BEQ     @done
@@ -439,7 +440,7 @@ DM_FILLX:       BLOCK
                 INC     DSTP + 1
                 BNE     @go
                 INC     DSTP + 2
-@go:            JSR     DMAGO
+@go:            JSR     MDMAGO
 @done:          JMP     DM00
 @no:            JMP     RETFF
 
@@ -611,7 +612,7 @@ DM_POINTERX:    BLOCK
 .assert EVON_L2 = $80, error, "DM_POINTER tests layout 2 by EVON's bit 7"
 .assert DM_PTRFULL = $40 && VIDEO_SPRX_FULL = $80, error, "DM_POINTER's ASL takes DM_PTRFULL's bit to FULL"
 
-DM_CONSOLEX:    JSR     CRTREGS
+DM_CONSOLEX:    JSR     CRTR62
                 JMP     DM00
 
 ; Bank 8 the program's RAM (interface version 12; B7, hw/design.md, "The
@@ -802,7 +803,7 @@ DM_VCOPYX:      BLOCK
                 DEX
                 BPL     @save
                 JSR     VBANKS
-                JSR     DMAGO
+                JSR     MDMAGO
                 LDX     #0
 @back:          PLA
                 STA     VIDEO_SLOT2,X
@@ -1289,7 +1290,7 @@ VBQUIET:        STZ     VBON
                 STA     VIDEO_SLOT0,X
                 DEX
                 BPL     @slot
-@crt:           JMP     CRTREGS
+@crt:           JMP     CRTR62
 QSLOT:          .word   0, VM_PROG_BANK, 2, 3 ; SLOT0-SLOT3 as the warm boot leaves them
 .assert VIDEO_SLOT3 = VIDEO_SLOT0 + 6, error, "VBQUIET sets the four slots as eight bytes"
 
@@ -1338,3 +1339,19 @@ DMAWARM:        LDA     DMA_ID
 @done:          RTS
 .assert DMA_MOD_VIDEO = DMA_MOD_SD + 2 && DMA_MOD_SOUND = DMA_MOD_SD + 3, error, "DMAWARM's CARDs: 7, 9, A"
 .assert DMA_SEL = $0E, error, "DMAWARM's SELECT is 2 x the channel, bits 1-3"
+
+; DMAGO and DMA3W again, as bios.s's (dmago.inc, one source): this block's
+; copies call them without leaving it. The DMA campaign merges the two.
+.segment "MEDIA"
+                DMAGO_CODE MDMAGO, MDMA3W
+
+; crt.s's CRTREGS (block 61) for DM_CONSOLE and DM_BANK8: from block 62's
+; code window (RES2: W3 is block 62 in every BDOS call), W2 on block 61 for
+; it, then back on this block. Uses A.
+.segment "RES2"
+CRTR62:         LDA     #BIOS_BLOCK
+                STA     NB_WIN2
+                JSR     CRTREGS
+                LDA     #MEDIA_BLOCK
+                STA     NB_WIN2
+                RTS

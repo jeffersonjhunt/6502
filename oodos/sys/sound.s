@@ -51,7 +51,7 @@
 .include "sys.inc"
 .include "oodos.inc"
 .importzp PX, PP, T0, T1, SG, TP
-.import RETFF, PGET, PPUT, PMAP, SEGOK
+.import RETFF, PGET, PPUT, PMAP, SEGOK, W2OWN
 .importzp EVP                          ; irq.s's
 .import EVON, EVBLK                    ; irq.s's
 .import QEV, EVK, EVC, EVV             ; input.s's
@@ -102,24 +102,26 @@ PNEVT:          .res    1              ;   and bit 7 from EVT (else RB)
 ; ---------------------------------------------------------------------------
 ; Block 61: the handlers, function 82, and what they share.
 
-.segment "BIOS"
+.segment "MEDIA"
 
 ; irq.s's CALL61 (W2 on this block): routine X (sys.inc's R61_*), at the
 ; block's head (DRV_HEAD, sys.cfg's MHEAD).
 .segment "MHEAD"
 R61:            JMP     (R61TAB,X)
-.assert R61 = DRV_HEAD, lderror, "R61 is block 61's head, CALL61's DRV_HEAD"
-.segment "BIOS"
+.assert R61 = DRV_HEAD, lderror, "R61 is the media block's head, CALL61's DRV_HEAD"
+.segment "MEDIA"
 R61TAB:         .word   SNDIRQ, SFRAME, SNDQUIET, SNDINIT
                 .word   VBWORK, VBQUIET ; video.s's (L4)
+                .word   SBELL          ; crt.s's BEL
+.assert R61_BELL = 12, error, "R61TAB's bell is sys.inc's R61_BELL"
 .ifdef OOLIB_DEBUG
                 .word   HKON, HOOKCOST ; irq.s's hook counters (a debug build)
-.assert R61_HKON = 12 && R61_HKCOST = 14, error, "R61TAB's debug entries are sys.inc's R61_HKON, R61_HKCOST"
+.assert R61_HKON = 14 && R61_HKCOST = 16, error, "R61TAB's debug entries are sys.inc's R61_HKON, R61_HKCOST"
 .endif
 .assert R61_IRQ = 0 && R61_FRAME = 2 && R61_QUIET = 4 && R61_INIT = 6, error, "R61TAB is in sys.inc's R61_* order"
 .assert R61_VB = 8 && R61_WARM = 10, error, "R61TAB's video entries are sys.inc's R61_VB, R61_WARM"
 
-; The variables (block 61's RAM).
+; The variables (the media block's RAM).
 SREV:           .byte   0              ; the card's revision: 0 none, 3 (cold boot's)
 SON:            .byte   0              ; 1: a revision 3 card, up: OODOS drives it
 SFEAT:          .byte   0              ; its FEATURES (SN_INFO's X)
@@ -562,8 +564,8 @@ EGET:           DEC     ELEFT
 ; X bytes (1-255) to the program's block at PP, PP moved on past them: from
 ; EVT (carry set; the caller has counted them off ELEFT) or from RB (carry
 ; clear). W2 is mapped on the program's block once (PMAP) and again where PP
-; crosses a page, not once a byte as PPUT does, then put back on block 61;
-; so this is in block 60. An address in the I/O hole ends the function, as
+; crosses a page, not once a byte as PPUT does, then put back on the block
+; that called it (W2OWN: the media block); so this is in block 60. An address in the I/O hole ends the function, as
 ; PPUT's does. Keeps nothing.
 PPUTN:          STX     PNLEFT
                 LDA     #0
@@ -582,18 +584,18 @@ PPUTN:          STX     PNLEFT
                 INC     PP
                 BNE     @next
                 INC     PP + 1
-                LDX     #BIOS_BLOCK    ; a page crossed: block 61 back first (PMAP
+                LDX     W2OWN          ; a page crossed: the media block back first (PMAP
                 STX     NB_WIN2        ;   refuses with it in W2), then mapped again
                 DEC     PNLEFT
                 BNE     @map
                 RTS
 @next:          DEC     PNLEFT
                 BNE     @byte
-                LDX     #BIOS_BLOCK
+                LDX     W2OWN
                 STX     NB_WIN2
                 RTS
 
-.segment "BIOS"
+.segment "MEDIA"
 
 ; The results into RR (Y 0) or FR (Y RRLEN, which follows it), RRLEN at
 ; most (the rest left for ESKIP). Keeps X.
@@ -1188,7 +1190,8 @@ DMALOAD:        LDA     SDMA
                 RTS
 
 ; ---------------------------------------------------------------------------
-; Function 82, sound: block 61, as function 83 (video.s) is. Each operation
+; Function 82, sound: the media block, as function 83 (video.s) is; reached
+; through bdos.s's thunk, which maps it. Each operation
 ; has 4 bytes in SNTAB: the card's command, DF_* flags with the part in
 ; bits 0-2, the parameters read from the block, the results put after them;
 ; or DF_OWN and its routine's address.
@@ -1632,10 +1635,8 @@ LEN3:           STA     RB
                 STA     RB + 6
                 JMP     LOAD
 
-; In block 60 (BDOS: W1 in every BDOS call, so SNTAB's jump reaches it as
-; it reaches block 61's): rarely called operations, never the interrupt's or
-; the stream's (the build plan's risk 1: block 61's room).
-.segment "BDOS"
+; Rarely called operations, never the interrupt's or the stream's (in block
+; 60 until the media block, for block 61's room then).
 
 ; +1 a slot, +2-4 the address, +5-7 the length, +8 the flags, +9-10 the
 ; rate, +11-13 the loop's start, +14-16 its end: SAMPLE_LOAD.
@@ -1667,7 +1668,7 @@ SN_EFFECTSX:    BLOCK
                 JMP     LEN3
 @no:            JMP     RETFF
 
-.segment "BIOS"
+.segment "MEDIA"
 
 ; +1 a slot, +2-4 a note block's address, +5-7 its length, +8 MUSIC_PLAY's
 ; flags: MUSIC_LOAD (the block checked: XFERDONE), then MUSIC_PLAY. Played
@@ -1713,10 +1714,8 @@ SN_MUSICX:      BLOCK
 @ret:           RTS
 @no:            JMP     RETFF
 
-; In block 60 (BDOS: W1 in every BDOS call, so SNTAB's jump reaches it as
-; it reaches block 61's): rarely called operations, never the interrupt's or
-; the stream's (the build plan's risk 1: block 61's room).
-.segment "BDOS"
+; Rarely called operations, never the interrupt's or the stream's (in block
+; 60 until the media block, for block 61's room then).
 
 ; +1-3 the address, +4-6 the length, +7 0 a piece, 1 begin (+8-11 the
 ; image's length; the piece after it if its length isn't 0), 2 commit
@@ -1783,7 +1782,7 @@ SN_FIRMX:       BLOCK
                 JMP     SN00
 @ret:           RTS
 
-.segment "BIOS"
+.segment "MEDIA"
 
 ; --- the stream ------------------------------------------------------------------
 
@@ -2120,10 +2119,8 @@ SN_BEEPX:       BLOCK
                 PLA
                 RTS
 
-; In block 60 (BDOS: W1 in every BDOS call, so SNTAB's jump reaches it as
-; it reaches block 61's): rarely called operations, never the interrupt's or
-; the stream's (the build plan's risk 1: block 61's room).
-.segment "BDOS"
+; Rarely called operations, never the interrupt's or the stream's (in block
+; 60 until the media block, for block 61's room then).
 
 ; +1 a band (0-10) and +2 its gain: EQ; +1 $FF and +2-12: EQ_ALL; +1 $FE
 ; and +2 off (0) or on: EQ_ON.

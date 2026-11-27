@@ -67,7 +67,7 @@
 .import VBON                           ; video.s's
 .export IRQ, DEAFEN, CLKOFF, CLKINIT, F_FRAME, F_RANDOM, CALL61, CALLDSK, CALLHOOK, HOOKADDR, SETHOOK
 .export HK, DHON, DMACTL, WBDMA
-.import DMAWARM                        ; video.s's (block 61)
+.import DMAWARM                        ; video.s's (the media block)
 .import RXDEAF, RXFLUSH                ; serial.s's (block 62)
 .import RNGOK, RNGNEW, RNGBYTE         ; bios.s's: 78's driver
 .export CLOCKS, EVDIRTY, EVON, FHON, THON, FHBUSY, FHSKIP
@@ -473,7 +473,7 @@ EVALL:          LDA     NB_WIN1
                 RTS
 .assert EV_FRAMES = EV_MS + 4, error, "EVALL writes the counters as one run"
 
-; CALL61, sound.s's R61 routine X in block 61 (the BIOS), W2 borrowed for it
+; CALL61, sound.s's R61 routine X in the media block (58), W2 borrowed for it
 ; and put back byte for byte, as CALL62 borrows W3, the routine's A
 ; returned (X not kept), Y and the carry as it left them (L3's handlers: W1 is
 ; the event area's, never code). Here, after the tick's path, so the tick's
@@ -482,7 +482,7 @@ EVALL:          LDA     NB_WIN1
 ; tail from CALLIN.
 CALL61:         LDA     NB_WIN2
                 PHA
-                LDA     #BIOS_BLOCK
+                LDA     #MEDIA_BLOCK
 CALLIN:         STA     NB_WIN2
                 JSR     DRV_HEAD
                 TAX                    ; the routine's A kept (SNDIRQ's answer): X is free
@@ -503,13 +503,13 @@ CALLDSK:        LDA     NB_WIN2
                 BRA     CALLIN
 
 .ifdef OOLIB_DEBUG
-; The debug build's counters, in block 61 (BIOS), reached by CALL61 (L3's
+; The debug build's counters, in the media block (58), reached by CALL61 (L3's
 ; step (b): out of common memory, which L3 needs; out of block 62 since the
 ; serial line's receive buffer, which needs its room there). Each keeps Y.
 ; Going through CALL61 adds about 48 cycles to each hook's measured cost
 ; (the switch back after HKON, and to HOOKCOST before its count): the tick
 ; hook of test_oodos_clock_debug measures 479, against 431 with neither.
-.segment "BIOS"
+.segment "MEDIA"
 
 ; Hook Y's call: the bridge's MS0 and TBSUB from one latch (MS0 first), for
 ; HOOKCOST. Timer 1 is the program's: never touched. Interrupts are off.
@@ -837,7 +837,7 @@ FT_OPENX:       LDX     PX
                 STZ     USB_IEN
                 STZ     EVON
                 PHA
-                JSR     SIENSET        ; the sound card's interrupt as OODOS has it (sound.s)
+                JSR     SIEN60         ; the sound card's interrupt as OODOS has it (sound.s)
                 PLA
                 PLP
                 STA     EVBLK
@@ -898,18 +898,29 @@ FT_OPENX:       LDX     PX
                 STA     EVON
                 BRA     @ok
 @l2:            JSR     L2OPEN         ; layout 2's input, and EVON (input.s)
-@ok:            JSR     SIENSET        ; the sound card's interrupt as OODOS has it
+@ok:            JSR     SIEN60         ; the sound card's interrupt as OODOS has it
                 LDA     #0
                 TAX
                 RTS
 @no:            JMP     RETFF
 .assert EV_QUEUE = $80 && EV_LEN2 > EV_QUEUE, error, "FT_OPEN's slots: (size - 128) / 8"
 
+; SIENSET (sound.s, the media block) from here: W2 on the media block for it,
+; and back as it was. Uses A, X.
+SIEN60:         LDA     NB_WIN2
+                PHA
+                LDA     #MEDIA_BLOCK
+                STA     NB_WIN2
+                JSR     SIENSET
+                PLA
+                STA     NB_WIN2
+                RTS
+
 FT_CLOSEX:      PHP                    ; a layout-2 area's input off, then the area,
                 SEI                    ; with no interrupt between the two
                 STZ     USB_IEN
                 STZ     EVON
-                JSR     SIENSET        ; and the sound card's as OODOS has it (sound.s)
+                JSR     SIEN60         ; and the sound card's as OODOS has it (sound.s)
                 PLP
                 LDA     #0
                 TAX
@@ -1181,7 +1192,7 @@ FT_COSTSX:      LDX     PX
 
 ; The warm boot's in place of DEAFEN (input.s's WBQUIET; B5): the DMA
 ; controller's channels 4-7 stopped and every CARD put back (video.s's
-; DMAWARM, in block 61, through W2 as CALL61 maps it, without a CALL61 entry
+; DMAWARM, in the media block, through W2 as CALL61 maps it, without a CALL61 entry
 ; so that nothing in block 61 moves), then DEAFEN, then the serial line's
 ; ring emptied (serial.s's RXFLUSH: what a sender still streaming sent the
 ; program isn't the CCP's). In RES2, so that nothing in RES moves:
@@ -1189,7 +1200,7 @@ FT_COSTSX:      LDX     PX
 .segment "RES2"
 WBDMA:          LDA     NB_WIN2
                 PHA
-                LDA     #BIOS_BLOCK
+                LDA     #MEDIA_BLOCK
                 STA     NB_WIN2
                 JSR     DMAWARM
                 PLA

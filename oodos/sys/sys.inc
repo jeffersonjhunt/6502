@@ -154,7 +154,7 @@ TICK_CYCLES     = 7159                 ; the CPU's whole cycles a millisecond (t
 CLK_FRAME       = VIDEO_IRQ_VBLANK     ; CLOCKS: the frame counter runs (VIDEO_IEN's bit, for crt.s)
 CLK_MS          = $02                  ; CLOCKS: the millisecond counter runs
 CLK_T1          = $04                  ; CLOCKS: the VIA's timer 1 is the program's (a VIA is there)
-OOLIB_IFACE     = 18                   ; OOLIB's interface version: function 80's FT_INFO (L2: 2, L3: 3, L4: 4, L4b: 5, L5a: 6, EV_SFLAGS: 7, video card revision 2: 8, 72's ROM BIOS version: 9, 75's diagnostics: 10, 75's Apple II mode by image: 11, 83's DM_BANK8 and WIN1H in the W1 contract: 12, 83's DM_VFILLW and the 640x480 colour layers: 13, 83's full-resolution pointer and SPRCTL cleared at the warm boot: 14, 15 adds nothing a program uses, 85's serial receive buffer and EV_RXCNT: 16, 78's random source, FC_T1 and FT_CLOCK: 17, 82 renumbered for the sound card as a device, OODOS 0.17: 18)
+OOLIB_IFACE     = 19                   ; OOLIB's interface version: function 80's FT_INFO (L2: 2, L3: 3, L4: 4, L4b: 5, L5a: 6, EV_SFLAGS: 7, video card revision 2: 8, 72's ROM BIOS version: 9, 75's diagnostics: 10, 75's Apple II mode by image: 11, 83's DM_BANK8 and WIN1H in the W1 contract: 12, 83's DM_VFILLW and the 640x480 colour layers: 13, 83's full-resolution pointer and SPRCTL cleared at the warm boot: 14, 15 adds nothing a program uses, 85's serial receive buffer and EV_RXCNT: 16, 78's random source, FC_T1 and FT_CLOCK: 17, 82 renumbered for the sound card as a device, OODOS 0.17: 18, functions 51, 82 and 83 no longer reach blocks 58-63, the media and CCP blocks, OODOS 0.19: 19)
 OOLIB_AREAS     = $2F                  ; the service areas there are (FT_INFO's): frame and timing (80),
                                        ; input (81), sound (82), DMA and loading (83), the serial line (85)
 EVON_L2         = $80                  ; EVON: a layout-2 area open (1: layout 1)
@@ -172,14 +172,15 @@ D2_TRACK        = 6                    ;   D2TRACK: track D2TGT to page Y
 D2_WSEC         = 8                    ;   D2WSEC: D2FS of track D2TGT from page Y
 D2_MEDIA        = 10                   ;   D2MEDIA, drive D2DRV
 D2_SPIN         = 12                   ;   SPIN
-R61_IRQ         = 0                    ; irq.s's CALL61: sound.s's R61TAB, SNDIRQ (block 61)
+R61_IRQ         = 0                    ; irq.s's CALL61: sound.s's R61TAB, SNDIRQ (the media block, 58)
 R61_FRAME       = 2                    ;   SFRAME: the sound part's status asked for, once a frame
 R61_QUIET       = 4                    ;   SNDQUIET: the warm boot's
 R61_INIT        = 6                    ;   SNDINIT: cold boot's
 R61_VB          = 8                    ;   VBWORK: the vertical-blank copies and the pointer (video.s, L4)
 R61_WARM        = 10                   ;   VBQUIET: the warm boot's video part
-R61_HKON        = 12                   ;   a debug build's HKON and HOOKCOST: a hook's cycles
-R61_HKCOST      = 14                   ;   counted (irq.s)
+R61_BELL        = 12                   ;   SBELL: the console's bell (crt.s's BEL)
+R61_HKON        = 14                   ;   a debug build's HKON and HOOKCOST: a hook's cycles
+R61_HKCOST      = 16                   ;   counted (irq.s)
 
 ; The serial line (serial.s): the 6551's status bits, RXFLG's
 ACIA_OVRN       = $04                  ; STATUS: a byte lost (cleared by reading data)

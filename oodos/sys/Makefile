@@ -31,15 +31,15 @@ AFLAGS   = -g -I . -I ../include -I ../../backplane/bios $(if $(DEBUG),-D OOLIB_
 PFLAGS   = -g -I test -I ../include -I ../../backplane/bios
 
 # Where each part goes: block 60, 61, then block 62 from $C800 and $F800; then
-# the Disk II's block, 30.
+# the Disk II's block, 30, and the media block, 58.
 PARTS = 0xF0000:$(BUILD)/oodos.bdos 0xF4000:$(BUILD)/oodos.bios \
         0xF8800:$(BUILD)/oodos.res 0xFB800:$(BUILD)/oodos.common \
-        0x78000:$(BUILD)/oodos.disk2
+        0x78000:$(BUILD)/oodos.disk2 0xE8000:$(BUILD)/oodos.media
 
 LD65 = @echo ld65 $(1); ld65 $(1) 2>$(2).ld; s=$$?; w=$$(cat $(2).ld); rm -f $(2).ld; \
 	[ -z "$$w" ] || echo "$$w" >&2; [ $$s = 0 ] && [ -z "$$w" ]
 
-INCS = sys.inc bdos.inc disk2.inc ../include/cmd.inc ../include/oodos.inc ../include/system.inc ../../backplane/bios/backplane.inc
+INCS = sys.inc bdos.inc disk2.inc dmago.inc ../include/cmd.inc ../include/oodos.inc ../include/system.inc ../../backplane/bios/backplane.inc
 
 all: $(BUILD)/OODOS.SYS $(PROGRAMS:%=$(BUILD)/%.com) $(RSXS:%=$(BUILD)/%.rsx) $(OVLS:%=$(BUILD)/%.prl) \
      $(GENCOMS:%=$(BUILD)/%.com) $(IMAGES:%=$(BUILD)/%.img)

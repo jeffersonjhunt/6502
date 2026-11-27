@@ -59,8 +59,8 @@ def built(build):
     version, entry, parts = mksys.read(data)
     ok(version == mksys.VERSION, "OODOS.SYS: version %d.%d" % version)
     ok(entry == mksys.label(os.path.join(build, "oodos.lbl"), "COLD"), "OODOS.SYS: the entry is COLD, $%04X" % entry)
-    want = [(0xF0000, "bdos"), (0xF4000, "bios"), (0xF8800, "res"), (0xFB800, "common"), (0x78000, "disk2")]
-    ok([p for p, _ in parts] == [p for p, _ in want], "OODOS.SYS: five segments, blocks 60, 61, 62, 62's top and 30")
+    want = [(0xF0000, "bdos"), (0xF4000, "bios"), (0xF8800, "res"), (0xFB800, "common"), (0x78000, "disk2"), (0xE8000, "media")]
+    ok([p for p, _ in parts] == [p for p, _ in want], "OODOS.SYS: six segments, blocks 60, 61, 62, 62's top, 30 and 58")
     for (phys, name), (got_phys, got) in zip(want, parts):
         ok(got == open(os.path.join(build, "oodos." + name), "rb").read(), "OODOS.SYS: $%05X is ld65's %s" % (phys, name))
     ok(len(data) % mksys.RECORD == 0, "OODOS.SYS: whole records, %d" % (len(data) // mksys.RECORD))

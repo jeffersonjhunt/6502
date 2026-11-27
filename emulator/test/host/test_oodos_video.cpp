@@ -15,6 +15,7 @@
 #include "harness.h"
 #include "oodos_rig.h"
 #include "video_card.h"
+#include "atecc608.h"
 
 #include <cstdio>
 #include <functional>
@@ -201,7 +202,7 @@ TEST(dm_info_ft_info_and_the_w1_map)
     CcpRig r;
     REQUIRE(r.ok);
     open(r, "X");
-    CHECK_EQ(command(r, 'F', "F"), std::string("12 2F")); // interface 18, areas frame, input, sound, DMA, serial
+    CHECK_EQ(command(r, 'F', "F"), std::string("13 2F")); // interface 19, areas frame, input, sound, DMA, serial
     CHECK_EQ(f83op(r, DM_INFO), std::string("20 04"));       // 2 MB of card memory, 4 slots
     // +1 32, +2 4 slots, +3 4 pages, +4 no pointer, +5-12 the map: block 1, block 33 (aperture slot 1's window,
     // the program's card bank) and 36-47 (banks 9-B), not 32, 34 or 35 (slots 0, 2 and 3's: OODOS's card banks,
@@ -355,6 +356,16 @@ TEST(dm_copy_and_dm_fill_move_60_kb_byte_for_byte_and_lose_no_tick)
     CHECK_EQ(f83(r, cat({{DM_COPY}, a3(0x10000), a3(0x80000), w2(16)})), std::string("FF FF"));
     CHECK_EQ(f83(r, cat({{DM_COPY}, a3(0x10000), a3(0x833FF), w2(1)})), std::string("FF FF"));
     CHECK_EQ(f83(r, cat({{DM_COPY}, a3(0x10000), a3(0x7FFF0), w2(32)})), std::string("FF FF")); // OODOS's, and into unit 0
+    // Bank E's top half is OODOS's since OOLIB interface 19 (the subsystems step, S3): the media block (58) and the
+    // CCP's (59) refused, block 57's last bytes still the program's, and the media block's code as it was.
+    const std::vector<uint8_t> media = mem(r, 0xE8000, 64), ccpb = mem(r, 0xEC000, 64);
+    CHECK_EQ(f83(r, cat({{DM_COPY}, a3(0x10000), a3(0xE8000), w2(16)})), std::string("FF FF"));
+    CHECK_EQ(f83(r, cat({{DM_COPY}, a3(0x10000), a3(0xEC000), w2(16)})), std::string("FF FF"));
+    CHECK_EQ(f83(r, cat({{DM_COPY}, a3(0x10000), a3(0xE7FF8), w2(16)})), std::string("FF FF")); // 57 into 58
+    CHECK_EQ(f83(r, cat({{DM_COPY}, a3(0x10000), a3(0xE7FF0), w2(16)})), std::string("00 00")); // 57's last 16
+    CHECK(mem(r, 0xE7FF0, 16) == mem(r, 0x10000, 16));
+    CHECK(mem(r, 0xE8000, 64) == media);
+    CHECK(mem(r, 0xEC000, 64) == ccpb);
     CHECK_EQ(f83(r, cat({{DM_FILL, 0}, a3(0x82000), w2(1)})), std::string("FF FF"));
     CHECK(mem(r, 0x80000, 0x1400) == unit0);
     CHECK(mem(r, 0x832C0, 0x140) == std::vector<uint8_t>(0x140, 0)); // unit 12 past the text, never written
@@ -1061,7 +1072,7 @@ TEST(the_warm_boot_puts_the_console_back_by_wboot_ctrl_c_and_break)
         CHECK_EQ(vreg(r, V_L0), 0x80);
         CHECK_EQ(vreg2(r, V_L0 + 1), 0x20u);
         CHECK_EQ(vreg2(r, V_SLOT0 + 2), 40u); // the program's slot left as it is: it goes on
-        CHECK_EQ(command(r, 'F', "F"), std::string("12 2F"));
+        CHECK_EQ(command(r, 'F', "F"), std::string("13 2F"));
     }
 }
 
@@ -1214,6 +1225,32 @@ TEST(dm_bank8_needs_a_block_and_is_the_last_operation)
     CHECK_EQ(f83(r, {DM_NONE, 0xEE, 0xEE}), std::string("FF FF"));
     CHECK_EQ(r.bridge().map(), 1);
     CHECK_EQ(r.machine->bus().peek(NB_MAPREG), 1);
+}
+
+TEST(an_abandoned_function_82_leaves_the_next_call_s_w2_on_the_bios)
+{
+    // The subsystems step (S3): functions 82 and 83 run in the media block (58), and PGET and PPUT put W2 back on
+    // the block W2OWN names, the media block's for them. Function 82 with its block in the I/O hole is abandoned
+    // in PMAP (A = X = $FF), W2OWN still the media block's; the next call, 78 with a block, reads it by PGET and
+    // then calls the BIOS's RNGOK and RNGBYTE in W2 directly. BDOSENT puts W2OWN back on the BIOS's block at
+    // every call, so the bytes come right: the north bridge's fixed stream's first 8 (CcpRig's chip,
+    // Atecc608::splitmix(1); nothing else in OODOS draws from it). Without that, 78 would jump into the media block.
+    CcpRig r;
+    REQUIRE(r.ok);
+    open(r, "X");
+    CHECK_EQ(command(r, 'G', "G", {82, 0x10, 0xC0}), std::string("FF FF")); // its block at $C010
+    constexpr uint32_t BLK = 0x2140;
+    r.poke(BLK, std::vector<uint8_t>{1, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0xA5}); // RN_FILL, 8 bytes
+    CHECK_EQ(command(r, 'G', "G", {78, BLK & 0xFF, BLK >> 8}), std::string("00 00"));
+    Atecc608::Source src = Atecc608::splitmix(1);
+    std::vector<uint8_t> want;
+    for (int i = 0; i < 8; ++i)
+        want.push_back(src());
+    CHECK(mem(r, BLK + 2, 8) == want);
+    CHECK_EQ(r.phys(BLK + 10), 0xA5); // nothing past them
+    // And 82 abandoned again, then 83: the media block mapped afresh by its thunk.
+    CHECK_EQ(command(r, 'G', "G", {82, 0x10, 0xC0}), std::string("FF FF"));
+    CHECK_EQ(f83op(r, DM_CONSOLE), std::string("00 00"));
 }
 
 int main() { return run_all(); }
