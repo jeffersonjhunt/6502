@@ -134,7 +134,8 @@ APPLE_TRACKS    = 35
 HASH_BLOCK      = 24                   ; 24-27: the directory hash, 8 KB a drive's slot
 BCB_BLOCK       = 28                   ; 32 sector buffers of 512 bytes
 TRKBUF_PHYS     = 29 * $4000           ; block 29: the BIOS's apple-do track buffers, 4 KB each: an SD unit's, O:'s, P:'s
-DIRBUF_PHYS     = 30 * $4000           ; block 30: O:'s and P:'s directory-track buffers, 4 KB each (6c)
+DIRBUF_PHYS     = DISK_BLOCK * $4000 + $2000 ; block 30's top half: O:'s and P:'s directory-track buffers,
+                                       ;   4 KB each (6c); the Disk II's code is below them
 DIR_TRACK       = 3                    ; apple-do's directory track: its first after the 3 boot tracks
 RHASH_BLOCK     = 29                   ; and from $3000 O:'s and P:'s directory hashes, 256 bytes each (6c)
 RHASH_BASE      = $3000
@@ -163,6 +164,14 @@ R62_ID6         = 0                    ; irq.s's CALL62: input.s's R62TAB, SERID
                                        ;   line's byte, or DEAFEN
 R62_OTHER       = 2                    ;   IRQOTH: a card's interrupt not the VIA's or the video card's
 R62_TICK        = 4                    ;   L2TICK: the sticks and the paddles
+DRV_HEAD        = $8000                ; a driver block's head in W2: JMP (its table,X) (CALL61, CALLDSK)
+D2_INIT         = 0                    ; irq.s's CALLDSK: disk2.s's D2TAB, D2INIT (block 30)
+D2_START        = 2                    ;   D2START, drive D2DRV
+D2_STOP         = 4                    ;   D2STOP
+D2_TRACK        = 6                    ;   D2TRACK: track D2TGT to page Y
+D2_WSEC         = 8                    ;   D2WSEC: D2FS of track D2TGT from page Y
+D2_MEDIA        = 10                   ;   D2MEDIA, drive D2DRV
+D2_SPIN         = 12                   ;   SPIN
 R61_IRQ         = 0                    ; irq.s's CALL61: sound.s's R61TAB, SNDIRQ (block 61)
 R61_FRAME       = 2                    ;   SFRAME: the sound part's status asked for, once a frame
 R61_QUIET       = 4                    ;   SNDQUIET: the warm boot's

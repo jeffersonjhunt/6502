@@ -1097,16 +1097,20 @@ TEST(with_map_0_the_console_and_dm_vcopy_use_the_aperture_at_e00000_and_leave_ba
     for (uint32_t i = 0; i < ram.size(); ++i)
         now[i] = r.machine->bus().peek_bus(0x80000 + i);
     CHECK(now == ram);
-    // The card's text: every row one of L4TEST's K lines ("\r\nK 00 00", the last on the bottom row), the junk
-    // scrolled off or erased.
+    // The card's text, once the last line's line feed is done (its "\n" on the serial line: the console has it
+    // first, its scroll and its erase each a DMAGO waited for): rows 0-28 L4TEST's K lines, the last on row 28,
+    // and the bottom row erased, the junk scrolled off or erased. (A test-method change the owner approved,
+    // 2026-11-27: the case read the rows as soon as the "\r" came, which could be in the middle of that erase.)
+    REQUIRE(r.until("\n", ms(500), r.out.size() - 1));
     auto row = [&](unsigned n) {
         std::string s;
         for (unsigned c = 0; c < 80; ++c)
             s += static_cast<char>(vid(r).card_peek(0x002000 + n * 160 + c * 2));
         return s.substr(0, s.find_last_not_of(' ') + 1);
     };
-    for (unsigned n = 0; n < 30; ++n)
+    for (unsigned n = 0; n < 29; ++n)
         CHECK_EQ(row(n), std::string("K 00 00"));
+    CHECK_EQ(row(29), std::string());
 }
 
 // --- B7: function 83's DM_BANK8 (b7-plan.md §2.3, §4 D1-D5; proposed) ------------------------------------------

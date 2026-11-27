@@ -23,6 +23,9 @@ SYS_BLOCK       = 31                   ; the system's zero page, stack, data, SC
 BDOS_BLOCK      = 60
 BIOS_BLOCK      = 61
 RES_BLOCK       = 62                   ; W3: resident code and common memory
+DISK_BLOCK      = 30                   ; the Disk II's driver block: its code at $0000-$1FFF (W2's
+                                       ;   $8000 while CALLDSK has it mapped), O:'s and P:'s directory
+                                       ;   buffers at $2000 and $3000
 ; Where OODOS.SYS's segments may go (OOLDR, mksys.py, the rig): blocks 30-31
 ; and 58-62. Every other block is a program's, by allocation or by a DMA
 ; segment, or the ROM's copy (63). mksys.py reads these four from here.
@@ -92,7 +95,7 @@ SS_RECORD       = 5                    ;   the record of the file it starts at
 SS_LEN          = 8
 SYS_MAX_SEGMENTS = 8
 SYS_MAJOR       = 0                    ; 0.15: the serial receive buffer, function 85 (interface 16); the version's one source
-SYS_MINOR       = 18                   ; (mksys.py reads both from here)
+SYS_MINOR       = 19                   ; (mksys.py reads both from here)
 ; The banners (OOLDR's, the cold boot's, PIP's) print the version as SYS_VERSION_TEXT writes it: the major as one
 ; digit, the minor as one or two ("0.9", "0.10")
 .assert SYS_MAJOR <= 9 && SYS_MINOR <= 99, error, "SYS_MAJOR is printed as one digit, SYS_MINOR as one or two"

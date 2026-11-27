@@ -88,7 +88,7 @@
 ; O: and P: (6c) are the Disk II's drives 1 and 2 (disk2.s), when cold boot
 ; found the card: apple-do too, the same layer, each with two track buffers
 ; of its own, one for the directory's track (3) and one for any other (block
-; 29 $1000 and $2000, block 30 $0000 and $1000), read a whole track at a
+; 29 $1000 and $2000, block 30 $2000 and $3000), read a whole track at a
 ; time and written through a sector at a time. A disk that had stopped
 ; turning (or the card had the other drive) when an access starts may have
 ; been changed: its buffers are emptied, unless the BDOS checked the disk in
@@ -114,7 +114,8 @@
 .export HOLEON, BINIT, MFORMAT, DAYS2DATE, DMAGO, RDRUN, DRVRO, DRVCHG, SDMNT, UNITSAV, MEDIA, FORGET, FORGETD, VOUCH
 .export RAWF, DRVAPL, MNTGEN           ; the BDOS's function 76 (6d)
 .exportzp TMP, SPTR                    ; disk2.s's too
-.import D2INIT, D2START, D2STOP, D2TRACK, D2WSEC, D2MEDIA, D2FS, D2GOTF, D2BLK, D2LAST, SPIN
+.import D2DRV, D2TGT, D2FS, D2GOTF, D2BLK, D2LAST ; disk2.s's (block 30, through CALLDSK)
+.import CALLDSK                        ; irq.s's, in common memory
 .exportzp TYEAR, TMONTH, TDATE, SRCP, DSTP, DCOUNT
 .exportzp DMABANK, CURBANK, XPEND      ; WARM resets them
 .export TESC                           ; and TTYOUT's escape state
@@ -1118,8 +1119,9 @@ APPLEIO:        STZ     BUFIX          ; an SD unit's: straight to the layer
                 ROR     ARECENT        ; before the motor's on (the stall check looks at
                 LDA     BUFIX          ; the card's drive as it was): bit 7 not recent
                 DEC     A
-                TAX
-                JSR     D2START        ; motor on; carry set: it wasn't turning
+                STA     D2DRV
+                LDX     #D2_START
+                JSR     CALLDSK        ; motor on; carry set: it wasn't turning
                 BCC     @turning
                 LDX     CURDRV         ; checked by the BDOS in this call: kept
                 INX
@@ -1141,7 +1143,8 @@ APPLEIO:        STZ     BUFIX          ; an SD unit's: straight to the layer
                 STA     BUFIX
 @data:          JSR     APPLE1
                 PHA
-                JSR     D2STOP         ; off: the card keeps it turning a second
+                LDX     #D2_STOP
+                JSR     CALLDSK        ; off: the card keeps it turning a second
                 PLA
                 CMP     #0
                 RTS
@@ -1175,7 +1178,9 @@ MEDIA:          TXA
                 TAX
                 JSR     RECENT         ; its own last access within the second (the
                 BCC     @same          ; run-on): taken as the same disk, the card not asked
-                JMP     D2MEDIA        ; else the card, the buffers kept: the BDOS checks, then forgets
+                STX     D2DRV          ; else the card, the buffers kept: the BDOS checks, then forgets
+                LDX     #D2_MEDIA
+                JMP     CALLDSK
 @same:          RTS
 
 ; The run-on, timed by the drive's own last access (6c's review, the owner's
@@ -1193,7 +1198,8 @@ RECENT:         JSR     NOW
                 BCS     @trust         ; the second from the stamp, which is taken before the
                 JSR     SAMEST         ; I/O: the emulator's is 0.998 s after the motor-off,
                 BCS     @trust         ; the I/O's time on top; a run-on a little short (a
-                JSR     SPIN           ; real card's 556) can give a false stall in the
+                LDX     #D2_SPIN       ; real card's 556) can give a false stall in the
+                JSR     CALLDSK
                 BCC     @trust         ; last ms of a second, which costs a directory read
                 JSR     UNTICK         ; stalled: nothing trusted until it goes forward again
                 PLX
@@ -1400,7 +1406,9 @@ APPLE1:         LDA     #2             ; CP/M's 512-byte sector: two halves; fun
 @disk2:         STA     D2FS           ; the Disk II's sector of the track
                 JSR     D2PAGE
                 LDA     TRACK
-                JSR     D2WSEC
+                STA     D2TGT
+                LDX     #D2_WSEC
+                JSR     CALLDSK
                 BNE     @failed
                 LDX     AK             ; that sector good in the buffer now
                 JSR     MASKBIT
@@ -1508,7 +1516,9 @@ TRKLOAD:        LDA     BUFIX
                 BEQ     @sd
                 JSR     D2PAGE         ; O: or P:: the whole track off the disk
                 LDA     TRACK
-                JSR     D2TRACK
+                STA     D2TGT
+                LDX     #D2_TRACK
+                JSR     CALLDSK
                 BNE     @done
                 LDA     BUFIX
                 ASL     A
@@ -2339,7 +2349,8 @@ BINIT:          LDX     #2 * NTB - 1   ; every track buffer empty (6d's fourth r
                 LDA     DISK2_ID       ; the Disk II: O: and P:
                 CMP     #DISK2_ID_V1
                 BNE     @done
-                JSR     D2INIT
+                LDX     #D2_INIT
+                JSR     CALLDSK
                 LDX     #15            ; no access yet; RECENT trusts nothing until the
 @stamp:         STZ     D2STAMP,X      ; RTC is seen to tick (6c's second review: a
                 DEX                    ; clock that's stopped or no RTC at all)

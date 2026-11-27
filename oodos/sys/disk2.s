@@ -1,7 +1,14 @@
 ; OODOS's Disk II driver (hw/oodos.md, "The plan, phase 6", 6c): the card
-; in native mode (disk2.inc), drives 1 and 2, O: and P:. Block 61, with
-; the BIOS (bios.s), whose apple-do layer calls it: a whole track read into
-; a 4 KB buffer of block 29, and one 256-byte sector written from it.
+; in native mode (disk2.inc), drives 1 and 2, O: and P:. Where the code
+; lives: block 30 (DISK_BLOCK), a driver block of its own (the subsystems
+; step, 2026-11-27), $0000-$1FFF, O:'s and P:'s directory buffers above it.
+; The BIOS's apple-do layer (bios.s, block 61) calls it through CALLDSK in
+; common memory (irq.s), which maps the block into W2 for the call: routine
+; X of D2TAB, at the block's head ($8000), its arguments in SYSBSS (D2DRV,
+; D2TGT, D2FS) and Y. It is loaded whether or not a card is fitted; only
+; BINIT's D2INIT, for a card, ever maps it. It calls nothing outside the
+; block. A whole track is read into a 4 KB buffer of block 29 or 30, and
+; one 256-byte sector written from it.
 ;
 ; The disk is DOS 3.3's 16-sector format, as a .dsk is written out (the
 ; emulator's DiskImage::from_sectors): each sector an address field (D5 AA
@@ -96,10 +103,10 @@
         .endif
 .endmacro
 .importzp TMP, SPTR
-.export D2INIT, D2START, D2STOP, D2TRACK, D2WSEC, D2MEDIA, D2CODE62, D2FS, D2GOTF
+.export D2DRV, D2TGT, D2FS, D2GOTF     ; the BIOS's: CALLDSK's arguments, and an answer
 .export D2WRIT, D2DMAS                 ; common.s's NMI: a write cut short
 .export D2BLK                          ; the BIOS's: the buffer's block, for W1
-.export D2LAST, SPIN                   ; the BIOS's MEDIA: a stalled clock
+.export D2LAST                         ; the BIOS's MEDIA: a stalled clock
 .import EVDIRTY                        ; irq.s's: the event area's counter written whole
 
 STEP_MS         = 3
@@ -133,10 +140,19 @@ D2DMAS:         .res    1              ; DMA_CONTROL as it was, for WLOOP's end,
 D2CP:           .res    1              ; the caller's P: whether D2UNM turns interrupts back on
 D2MSK:          .res    1              ; 1 while the driver has them off for a field
 
-.segment "BIOS"
+.segment "DISK2"
 
 ; ---------------------------------------------------------------------------
 ; Entries
+
+; The head, at the block's first byte: CALLDSK's routine X (sys.inc's D2_*).
+; D2START, D2MEDIA, D2TRACK and D2WSEC are each entered just before their
+; first byte, where their argument is loaded from SYSBSS (CALLDSK has X).
+D2ENT:          JMP     (D2TAB,X)
+.assert D2ENT = DRV_HEAD, lderror, "the Disk II's head is its block's first byte, CALLDSK's DRV_HEAD"
+D2TAB:          .word   D2INIT, D2STRT, D2STOP, D2TRKA, D2WSCA, D2MEDA, SPIN
+.assert D2_INIT = 0 && D2_START = 2 && D2_STOP = 4 && D2_TRACK = 6, error, "D2TAB is in sys.inc's D2_* order"
+.assert D2_WSEC = 8 && D2_MEDIA = 10 && D2_SPIN = 12, error, "D2TAB is in sys.inc's D2_* order"
 
 ; Cold boot: the heads not known, the decode table made.
 D2INIT:         LDA     #$FF
@@ -156,7 +172,8 @@ D2INIT:         LDA     #$FF
                 RTS
 
 ; Drive X (0 or 1) selected and its motor on, read mode. Carry set if its
-; disk wasn't turning: it may have been changed.
+; disk wasn't turning: it may have been changed. CALLDSK's: the drive D2DRV.
+D2STRT:         LDX     D2DRV
 D2START:        JSR     D2MEDIA
                 LDA     DISK2_MOTORON
                 RTS
@@ -167,7 +184,8 @@ D2STOP:         LDA     DISK2_MOTOROFF
                 RTS
 
 ; Drive X selected (its motor as it was): carry set if its disk isn't
-; turning, so may have been changed since it last turned.
+; turning, so may have been changed since it last turned. CALLDSK's: D2DRV.
+D2MEDA:         LDX     D2DRV
 D2MEDIA:        STX     D2DRV
                 CPX     D2LAST
                 PHP                    ; Z: the card had this drive
@@ -189,7 +207,8 @@ D2MEDIA:        STX     D2DRV
 ; view (W1 put on block 29 here), the file's 16 sectors in order. A = 0 and
 ; D2GOTF the file's sectors read (all 16, unless a field stayed bad for
 ; three tries: the others are good); A = 1 none read (no disk, no card
-; answering, the head nowhere it should be).
+; answering, the head nowhere it should be). CALLDSK's: the track D2TGT.
+D2TRKA:         LDA     D2TGT
 D2TRACK:        STA     D2TGT
                 STY     D2BUFH
                 PHP
@@ -251,7 +270,9 @@ D2TRACK:        STA     D2TGT
                 RTS
 
 ; File sector D2FS of track A of drive D2DRV written from the buffer at
-; page Y (W1's view). A = 0, 1 an error, 2 write-protected.
+; page Y (W1's view). A = 0, 1 an error, 2 write-protected. CALLDSK's: the
+; track D2TGT.
+D2WSCA:         LDA     D2TGT
 D2WSEC:         STA     D2TGT          ; interrupts off from the field's D5 to the end of
                 PHP                    ; the write (ADDR's D2MASK), the caller's flag back
                 PLA                    ; on every way out (D2UNM)

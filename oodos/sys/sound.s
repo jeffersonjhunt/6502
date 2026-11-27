@@ -104,8 +104,12 @@ PNEVT:          .res    1              ;   and bit 7 from EVT (else RB)
 
 .segment "BIOS"
 
-; irq.s's CALL61 (W2 on this block): routine X (sys.inc's R61_*).
+; irq.s's CALL61 (W2 on this block): routine X (sys.inc's R61_*), at the
+; block's head (DRV_HEAD, sys.cfg's MHEAD).
+.segment "MHEAD"
 R61:            JMP     (R61TAB,X)
+.assert R61 = DRV_HEAD, lderror, "R61 is block 61's head, CALL61's DRV_HEAD"
+.segment "BIOS"
 R61TAB:         .word   SNDIRQ, SFRAME, SNDQUIET, SNDINIT
                 .word   VBWORK, VBQUIET ; video.s's (L4)
 .ifdef OOLIB_DEBUG

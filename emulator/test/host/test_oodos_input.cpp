@@ -338,24 +338,27 @@ TEST(an_interrupt_as_in_next_unmasks_changes_nothing_it_returns)
 TEST(the_paddles_are_read_in_a_frame_whose_ms_counter_jumps_past_their_time)
 {
     // The ms counter can move on more than one at a tick (the Disk II's catch-up): a read due at an
-    // exact count would be missed for the frame. Made here by moving MS on 10 just after a PTRIG.
+    // exact count would be missed for the frame. Made here by moving MS on 10 just after a PTRIG, while its
+    // read is still to come (PADARM 1): the test waits for that state, not for a moment in the frame (a
+    // test-method change the owner approved, 2026-11-27: the run could stop past the read, PADDUE moved on).
     CcpRig r;
     REQUIRE(r.ok);
     UsbCard &usb = *r.machine->usb_card();
     usb.set_paddle(0, 100);
     open(r, "2");
     r.run(ms(40));
-    const uint32_t padfrm = SYS_BLOCK_PHYS + sym("PADFRM"), frames = SYS_BLOCK_PHYS + sym("FRAMES");
+    const uint32_t padfrm = SYS_BLOCK_PHYS + sym("PADFRM"), frames = SYS_BLOCK_PHYS + sym("FRAMES"),
+                   padarm = SYS_BLOCK_PHYS + sym("PADARM");
     bool done = false;
     for (int tries = 0; tries < 20 && !done; ++tries)
     {
         const uint8_t f0 = r.phys(frames);
-        for (int i = 0; i < 1000 && r.phys(frames) == f0; ++i)
-            r.run(100); // a frame begins
+        for (int i = 0; i < 2000 && r.phys(frames) == f0; ++i)
+            r.run(100); // a frame begins (two frames' cycles at most)
         for (int i = 0; i < 100 && r.phys(padfrm) != r.phys(frames); ++i)
             r.run(100); // and its first tick sends PTRIG
-        if (r.phys(padfrm) != r.phys(frames) || (r.bridge().ms() & 0xFF) >= 240)
-            continue; // (no carry to make)
+        if (r.phys(padfrm) != r.phys(frames) || r.phys(padarm) != 1 || (r.bridge().ms() & 0xFF) >= 240)
+            continue; // (its read still to come; no carry to make)
         usb.set_paddle(0, static_cast<uint8_t>(110 + tries));
         r.bridge().set_ms(r.bridge().ms() + 10); // the counter jumps (N10: the bridge's, set_ms())
         const uint8_t f = r.phys(frames);

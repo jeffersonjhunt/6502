@@ -63,9 +63,9 @@
 .importzp PA, PX, PP, T0, T1, T2, T3, T4, T5 ; the BDOS's (bdos.inc), for 80
 .import RETFF, PGET, PPUT, B_TIME          ; bdos.s's (B_TIME: FT_CLOCK)
 .import R62, QSLOTS, L2OPEN, CMAPDEF ; input.s's
-.import R61, SIENSET, SIEN, C2ON, SCLAIM ; sound.s's
+.import SIENSET, SIEN, C2ON, SCLAIM    ; sound.s's
 .import VBON                           ; video.s's
-.export IRQ, DEAFEN, CLKOFF, CLKINIT, F_FRAME, F_RANDOM, CALL61, CALLHOOK, HOOKADDR, SETHOOK
+.export IRQ, DEAFEN, CLKOFF, CLKINIT, F_FRAME, F_RANDOM, CALL61, CALLDSK, CALLHOOK, HOOKADDR, SETHOOK
 .export HK, DHON, DMACTL, WBDMA
 .import DMAWARM                        ; video.s's (block 61)
 .import RXDEAF, RXFLUSH                ; serial.s's (block 62)
@@ -475,20 +475,32 @@ EVALL:          LDA     NB_WIN1
 
 ; CALL61, sound.s's R61 routine X in block 61 (the BIOS), W2 borrowed for it
 ; and put back byte for byte, as CALL62 borrows W3, the routine's A
-; returned (X not kept) (L3's handlers: W1 is
+; returned (X not kept), Y and the carry as it left them (L3's handlers: W1 is
 ; the event area's, never code). Here, after the tick's path, so the tick's
-; branches stay where they were (test_oodos_input times the tick).
+; branches stay where they were (test_oodos_input times the tick). The block's
+; head is at DRV_HEAD ($8000, sound.s's R61); CALLDSK, after it, shares the
+; tail from CALLIN.
 CALL61:         LDA     NB_WIN2
                 PHA
                 LDA     #BIOS_BLOCK
-                STA     NB_WIN2
-                JSR     R61
+CALLIN:         STA     NB_WIN2
+                JSR     DRV_HEAD
                 TAX                    ; the routine's A kept (SNDIRQ's answer): X is free
                 PLA
                 STA     NB_WIN2
                 TXA
                 RTS
 
+
+; CALLDSK, the Disk II's routine X (sys.inc's D2_*) in its block (30), from
+; the BIOS (bios.s): W2 borrowed for it as CALL61 borrows it, and back. Its
+; arguments are in SYSBSS (D2DRV, D2TGT, D2FS) and Y (a buffer's page), which
+; this keeps; its answer in A, Z and N by A, and the carry. Interrupts as the
+; caller had them. No zero page. Last in COMMON, so nothing before it moves.
+CALLDSK:        LDA     NB_WIN2
+                PHA
+                LDA     #DISK_BLOCK
+                BRA     CALLIN
 
 .ifdef OOLIB_DEBUG
 ; The debug build's counters, in block 61 (BIOS), reached by CALL61 (L3's
