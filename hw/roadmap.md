@@ -19,14 +19,19 @@ A1-A4.*
   - the driver-block mechanism, Disk II first;
   - then sound and video;
   - then the CCP, DIAG and the loader in a block of their own.
-- **Open:** the seven questions on A1-A4:
-  1. the transfer framework, with the caller lending its buffer;
-  2. WIDE on the SD, sound and OO-AP cards;
-  3. revision 4's stages 1-3 before 1.0, and where the event-area mirror lives;
-  4. 8.18 MHz before 1.0;
-  5. the OO-AP as a normal card, ID 5;
-  6. the OO-AP's emulator in parallel, its software after 1.0;
-  7. pushing `docs/nb-rev4` and `docs/ooap-gwbasic-formats`, and unifying them on one branch.
+- **Decided (the owner, 2026-11-27, "recommendations as listed"), the seven questions on A1-A4:**
+  1. **The transfer framework** is built: an endpoint table, the caller lending the buffer, and each device's call
+     keeping its meaning (`SN_TUNE` still "a tune in slot n", taking a file or RAM).
+  2. **WIDE** goes on the SD, sound and OO-AP cards; USB and serial stay bytes; and RAM-to-RAM copies use it at once.
+  3. **North bridge revision 4's stages 1-3 come before 1.0**; stage 4 (vectored IRQs) comes with the 65816. The
+     event-area mirror is the north bridge's.
+  4. **8.18 MHz is the design,** and the emulator switches to it before 1.0 (phase 2, step 6), with the cycle
+     budgets re-pinned once, as records.
+  5. **The OO-AP is a normal card on the new bus:** ID 5, DMA by module ID. A slot or the expansion bus is the
+     board design's choice.
+  6. **The OO-AP's emulator** runs in parallel after phase 1; its software comes after 1.0.
+  7. **`docs/nb-rev4` and `docs/ooap-gwbasic-formats` are pushed to Gitea,** and phase 1's unification is done on
+     one branch, `docs/plan-unify`.
 
 ## The standing rules this roadmap keeps
 
@@ -101,8 +106,8 @@ The order matters. Freed memory comes first, then the DMA work that spends it, t
      tunes, samples, effects and firmware can then load straight from a file, as `DM_LOAD` does for memory.
    - This is a program interface change, so it belongs before 1.0, when it is free.
 5. **H1 + O9: the TL16C552A model and AUX:'s back end on it** (M-L). Then the 6551 stand-in and its tests go.
-6. **The clock** (from phase 1): if 8.18 MHz is taken for 1.0, switch the emulator's one constant and `oohw.inc`'s
-   `HZ` here, and re-pin the cycle budgets once, as records.
+6. **The clock, 8.18 MHz (decided):** switch the emulator's one constant and `oohw.inc`'s `HZ`, and re-pin the
+   cycle budgets once, as records.
 7. **O2: the interface audit** (M), last, over what the steps above produced.
 
 ## Phase 3: GW-BASIC 7g
