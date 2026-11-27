@@ -77,7 +77,7 @@ TEST(oodos_sys_is_built_to_its_format)
     CHECK_EQ(s.minor, 19); // 0.19: the subsystems step (the drivers, the CCP and cold boot in blocks of their own)
     CHECK_EQ(s.entry, sym("COLD"));
     CHECK(s.entry >= 0xC800);
-    REQUIRE(s.segments.size() == 6u);
+    REQUIRE(s.segments.size() == 7u);
     CHECK_EQ(s.segments[0].first, 60u * BLOCK);  // the BDOS
     CHECK_EQ(s.segments[1].first, 61u * BLOCK);  // the BIOS
     CHECK_EQ(s.segments[2].first, 62u * BLOCK + 0x800); // block 62 from $C800
@@ -86,6 +86,7 @@ TEST(oodos_sys_is_built_to_its_format)
     CHECK_EQ(s.segments[4].first, 30u * BLOCK); // the Disk II's driver block, its code from $0000 (subsystems S2)
     CHECK(s.segments[4].second.size() <= 0x2000u); // below O:'s and P:'s directory buffers at $2000
     CHECK_EQ(s.segments[5].first, 58u * BLOCK); // the media block, sound.s's and video.s's (subsystems S3)
+    CHECK_EQ(s.segments[6].first, 59u * BLOCK + 0x800); // the CCP's block from $C800 (S4)
     // The jump table: 30 JMPs, then the vectors: NMI, the warm boot, IRQ.
     const std::vector<uint8_t> &c = s.segments[3].second;
     for (unsigned i = 0; i < 30; ++i)
@@ -259,9 +260,23 @@ TEST(go_runs_hello_and_the_warm_boot_comes_back_to_the_prompt)
     CHECK(t1 - t0 < 200 && t3 - t2 < 200);
     // Back at the prompt, the windows as the warm boot left them for the CCP (it waits in the BDOS).
     CHECK_EQ(r.nb(3), 62);
+    // The CCP runs with W3 on its own block (59, the subsystems step S4), and a program starts with W3 on 62, as
+    // the Programmer's Guide (chapter 5) says: W3 at the CCP's first instruction and at the program's.
+    int w3_ccp = -1, w3_prog = -1;
+    const uint16_t ccp = sym("CCP");
+    r.watch = [&](uint16_t pc) {
+        if (pc == ccp && w3_ccp < 0)
+            w3_ccp = r.nb(3);
+        if (pc == 0x0300 && r.nb(0) == 0 && w3_prog < 0)
+            w3_prog = r.nb(3);
+    };
     // Again, so the warm boot leaves things as cold boot did.
     const std::string again = r.go("hello.com");
+    r.watch = nullptr;
     CHECK(again.find(HELLO_SAYS + " (none)\r\n\r\nA>") != std::string::npos);
+    std::printf("  W3 at the CCP's start %d, at the program's %d\n", w3_ccp, w3_prog);
+    CHECK_EQ(w3_ccp, 59);
+    CHECK_EQ(w3_prog, 62);
 }
 
 TEST(biostest_reaches_every_bios_entry_through_function_50)
@@ -1767,7 +1782,7 @@ TEST(a_ctrl_c_at_the_prompt_with_nothing_wrong_gives_a_fresh_prompt)
     CHECK(r.until("\r\nA>", ms(3000), from));
     CHECK_EQ(resets, 1u);
     CHECK_EQ(r.out.substr(from), std::string("\r\nA>"));
-    const uint32_t ccpdrv = RES_PHYS + sym("CCPDRV") - 0xC000;
+    const uint32_t ccpdrv = CCP_PHYS + sym("CCPDRV") - 0xC000;
     r.poke(ccpdrv, std::vector<uint8_t>{1}); // the CCP's drive B: (3b2: the CCP keeps its own)
     from = r.out.size();
     r.type("\x03");

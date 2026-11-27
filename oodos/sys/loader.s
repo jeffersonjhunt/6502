@@ -1,7 +1,8 @@
-; OODOS's loader (hw/oodos.md, "The RSXs, phase 5"), in block 62's code
+; OODOS's loader (hw/oodos.md, "The RSXs, phase 5"), in the CCP's block (59)
+; since the subsystems step (S4), in its code
 ; window with the CCP: function 59 for programs, and the CCP's own loads,
 ; through the same door. It runs in its caller's context (the program's
-; windows and stack, W3 on block 62: the stub's door puts it there) and
+; windows and stack, W3 on block 59: the stub's door puts it there) and
 ; calls the BDOS at $BFFD, the chain's end, so no RSX sees its reads. It
 ; uses no zero page: its pointers are in its own instructions.
 ;
@@ -45,7 +46,7 @@ FCB_R0          = 33                   ; the FCB's random record, R0-R2
 RSX_MAX         = 15                   ; as many as one GENCOM header holds (ours)
 RECORD          = 128
 
-.segment "RESBSS"
+.segment "CCPBSS"
 TBASE:          .res    RSX_MAX        ; each RSX's first page, 0 the highest (oldest)
 TZP:            .res    RSX_MAX        ; its zero page slice, from $F0
 TZN:            .res    RSX_MAX
@@ -80,12 +81,13 @@ TLO:            .res    1              ; LINK's target
 THI:            .res    1
 TMP:            .res    2
 
-.segment "RES"
+.segment "CCP"
 
 ; In the file, so 0 from the cold boot.
 NRSX:           .byte   0              ; RSXs in the table
 KEEP:           .byte   0              ; 1 an RSX-only .COM's RSXs kept (TKEEP), 2 their program running
 WBF:            .byte   0              ; 1 while the warm boot's function 0 goes down the chain
+                                       ;   (bdos.s's F_TERM maps this block into W3 to set it)
 CCPST:          .byte   0              ; bit 7 the CCP runs, bits 0-6 its command count
 SCBPB:          .byte   0, 0, 0, 0     ; 49's block
 

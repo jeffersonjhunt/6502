@@ -33,7 +33,8 @@
 .setcpu "65C02"
 .include "sys.inc"
 .include "disk2.inc"
-.import COLD, CCP, BDOSENT, LOADER
+.import COLD, CCP, BDOSENT, LOADER, UNKEEP
+.export TPAGO, UNKEEPC
 .import D2WRIT, D2DMAS                 ; disk2.s's, for NMI
 .import CONST, CONIN, CONOUT, LIST, AUXOUT, AUXIN, HOME, SELDSK, SETTRK, SETSEC
 .import SETDMA, READ, WRITE, LISTST, SECTRN, CONOST, AUXIST, AUXOST, DEVTBL, DEVINI
@@ -134,12 +135,12 @@ W2BACK:         STA     JTA            ; the caller's W2 back
                 RTS
 
 ; Function 59's door (hw/oodos.md, "The RSXs, phase 5"): the loader, in
-; block 62's code window, in the caller's context, W3 on block 62 for it and
+; the CCP's block (59), in the caller's context, W3 on that block for it and
 ; the caller's block back after. Its BDOS calls come back in at STUB.
 LDOOR:          CLD                    ; the loader's arithmetic is binary
                 LDY     NB_WIN3
                 PHY
-                LDY     #RES_BLOCK
+                LDY     #CCP_BLOCK
                 STY     NB_WIN3        ; the hole: this goes on, from the next instruction
                 JSR     LOADER
                 PLY
@@ -280,7 +281,7 @@ WARM:           SEI
                 LDX     #$FF
                 TXS
                 CLI
-                JMP     CCP
+                JMP     CCPGO          ; (COMMON2): W3 on the CCP's block, then the CCP
 
 .assert BANK_SYS = 0, error, "WARM's STZs set bank 0"
 
@@ -528,6 +529,27 @@ ENTAT           = * + 1
                 JMP     $C800          ; the entry, its low byte written in
 ENTEND:
 .assert ENTEND - ENTSRC <= 16, error, "the tramp is TRAMP's 16 bytes at most (sys.inc)"
+
+; The CCP's block (59) in W3 and back (the subsystems step, S4). After
+; COMMON's last, so nothing there moves. Each changes W3 from the hole.
+.segment "COMMON2"
+; WARM's end: the CCP, W3 on its block (after WBQUIET, which needs 62).
+CCPGO:          LDA     #CCP_BLOCK
+                STA     NB_WIN3
+                JMP     CCP
+; The CCP's GO: W3 back on block 62, as a program starts (the Programmer's
+; Guide, chapter 5), then the program at $0300, A, X and Y 0 (Z set).
+TPAGO:          LDA     #RES_BLOCK
+                STA     NB_WIN3
+                TYA
+                JMP     $0300          ; BP_TPA (oodos.inc): the program
+; Cold boot's UNKEEP (the loader's table, in the CCP's block), from block 62.
+UNKEEPC:        LDA     #CCP_BLOCK
+                STA     NB_WIN3
+                JSR     UNKEEP
+                LDA     #RES_BLOCK
+                STA     NB_WIN3
+                RTS
 
 .segment "VECTORS"
                 .word   NMI

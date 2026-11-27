@@ -11,7 +11,7 @@
 
 .setcpu "65C02"
 .include "sys.inc"
-.import WARM, HOLEON, BINIT, MFORMAT, DAYS2DATE, UNKEEP, CLKINIT
+.import WARM, HOLEON, BINIT, MFORMAT, DAYS2DATE, UNKEEPC, CLKINIT
 .importzp TYEAR, TMONTH, TDATE
 .export COLD
 .exportzp ROMVER
@@ -106,7 +106,7 @@ COLD:           SEI
                 JSR     HEX2
 @end:           JSR     NEWLINE
                 JSR     STATUS
-                JSR     UNKEEP         ; the loader's table: no RSX kept (its marks
+                JSR     UNKEEPC        ; the loader's table: no RSX kept (its marks
                 JSR     CLKINIT        ; are BSS, which nothing has cleared)
                 JMP     WARM
 

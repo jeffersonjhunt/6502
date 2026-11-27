@@ -49,7 +49,6 @@ namespace
     using Ccp = oodos_rig::ccp::CcpRig;
     using namespace oodos_rig::ccp;
 
-    constexpr uint32_t RES_PHYS = 62u * 0x4000u; ///< block 62, the CCP's and the loader's
 
     std::vector<uint8_t> built(const std::string &name)
     {
@@ -62,10 +61,10 @@ namespace
     /// A file of the build on M:, in user 0.
     MFile on_m(const std::string &name83, const std::string &file) { return {0, name83, built(file)}; }
 
-    /// The loader's state, in block 62.
+    /// The loader's state, in the CCP's block (59).
     uint8_t res(const Ccp &r, const std::string &label, unsigned i = 0)
     {
-        return r.phys(RES_PHYS + sym(label) - 0xC000u + i);
+        return r.phys(CCP_PHYS + sym(label) - 0xC000u + i);
     }
     unsigned nrsx(const Ccp &r) { return res(r, "NRSX"); }
     unsigned word(const Ccp &r, uint16_t a) { return r.phys(a) | r.phys(a + 1u) << 8; }
@@ -711,7 +710,7 @@ namespace
         const uint16_t loader = sym("LOADER");
         uint64_t s0 = 0, took = 0;
         r.watch = [&](uint16_t pc) {
-            if (!s0 && pc == loader && r.nb(3) == 62)
+            if (!s0 && pc == loader && r.nb(3) == 59)
                 s0 = r.cpu->cycles();
             else if (s0 && !took && pc == 0x0300 && r.nb(0) == 0)
                 took = r.cpu->cycles() - s0;

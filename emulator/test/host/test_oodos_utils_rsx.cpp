@@ -25,7 +25,7 @@ using namespace oodos_rig::ccp;
 
 namespace
 {
-    constexpr uint32_t BLOCK62 = 62u * 0x4000u;
+    constexpr uint32_t CCP_BLOCK_PHYS = 59u * 0x4000u; // the CCP's block, the loader's state (S4)
     /// oodos/utils's build: the build tree's, or OODOS_UTILS_DIR's (a fault put in on purpose).
     const std::string UTILS = std::getenv("OODOS_UTILS_DIR") ? std::getenv("OODOS_UTILS_DIR") : EMU_OODOS_UTILS_DIR;
 
@@ -37,7 +37,7 @@ namespace
             std::printf("  %s/%s: not built\n", dir.c_str(), name.c_str());
         return b;
     }
-    unsigned nrsx(const CcpRig &r) { return r.phys(BLOCK62 + sym("NRSX") - 0xC000u); }
+    unsigned nrsx(const CcpRig &r) { return r.phys(CCP_BLOCK_PHYS + sym("NRSX") - 0xC000u); }
 
     void has(const std::string &got, const std::string &want)
     {

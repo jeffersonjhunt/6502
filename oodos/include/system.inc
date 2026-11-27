@@ -23,6 +23,8 @@ SYS_BLOCK       = 31                   ; the system's zero page, stack, data, SC
 BDOS_BLOCK      = 60
 BIOS_BLOCK      = 61
 RES_BLOCK       = 62                   ; W3: resident code and common memory
+CCP_BLOCK       = 59                   ; the CCP's block: the CCP, its DIAG and the loader, W3's
+                                       ;   $C800-$F7FF at the prompt and in function 59
 MEDIA_BLOCK     = 58                   ; the media block: sound.s's and video.s's drivers (W2's $8000
                                        ;   while CALL61, or functions 82 and 83, have it mapped)
 DISK_BLOCK      = 30                   ; the Disk II's driver block: its code at $0000-$1FFF (W2's

@@ -1,9 +1,10 @@
-; OODOS's CCP (hw/oodos.md, "The CCP, phase 4"), in block 62's code window,
+; OODOS's CCP (hw/oodos.md, "The CCP, phase 4"), in its own block's code
+; window (block 59, CCP_BLOCK, W3 at the prompt: the subsystems step, S4),
 ; written from the CP/M 3 User's Guide (1.2, 2.3-2.6, 4, and section 5's
 ; DIR, ERASE, RENAME, SETDEF, TYPE and USER). Where the Guide is silent the
 ; choice is ours, and hw/oodos.md says so.
 ;
-; It runs as a program does: the program's windows (blocks 0-2, W3 on 62),
+; It runs as a program does: the program's windows (blocks 0-2, W3 on 59),
 ; its stack, the BDOS through $0203; no zero page. The warm boot (common.s's
 ; WARM) comes here with a fresh stack.
 ;
@@ -61,12 +62,12 @@
 .setcpu "65C02"
 .include "sys.inc"
 .include "oodos.inc"
-.import WARM, STUB
+.import WARM, STUB, TPAGO
 .import LINK, REMOVE, CHECKRSX, KEEPNEW, UNKEEP, TOPADDR, APPLYSCB, CCPSET, NRSX, KEEP, WBF, CCPST, LHDR
 .export CCP, RUNHDR
 
-.define CMD_DATA "RES"
-.define CMD_BSS "RESBSS"
+.define CMD_DATA "CCP"
+.define CMD_BSS "CCPBSS"
 CMD_BREAK       = BIBREAK
 
 LINE_MAX        = 255                  ; function 10's most
@@ -84,7 +85,7 @@ BP_PW1          = $0251                ; the first specification's password: add
 TAILSTR         = BP_DMA + 1           ; the tail's characters, as 152 reads them
 DISPLAY_FLAG    = $80                  ; SCB $18: SETDEF's [DISPLAY] (ours)
 
-.segment "RESBSS"
+.segment "CCPBSS"
 LINE:           .res    2 + LINE_MAX   ; function 10's: its size, the count, the line
 LPOS:           .res    1              ; where the next command starts in it
 CMD:            .res    LINE_MAX + 1   ; the command, in capitals, and a 0
@@ -128,7 +129,7 @@ SAVEB:          .res    1
 DIAGX:          .res    1              ; DIAG's options: bit 0 FULL, bit 1 ASK
 DSAVE:          .res    1              ; DMATCH's place in the tail
 
-.segment "RES"
+.segment "CCP"
 
 CCP:            LDX     #2             ; the base page's JMPs, and $BFFD's
 @jmps:          LDA     BASEJMPS,X
@@ -698,9 +699,8 @@ SEARCH:         LDA     #<SFCB
 ; will happen and asks first: any answer but Y is the prompt again, nothing
 ; changed. With no diagnostics in the flash (75's X = $FC) it says so, the
 ; return code $FF00, and OODOS goes on. A file specification, or any other
-; option, is the command and '?'. In segment RES2, after the rest of RES
-; (sys.cfg), with its text, so that nothing before it moves.
-.segment "RES2"
+; option, is the command and '?'. (In RES2 until the CCP's block.)
+.segment "CCP"
 B_DIAG:         JSR     BIENTER
                 LDA     PERR
                 BNE     @bad
@@ -879,7 +879,7 @@ A2BLANK:        CPY     TAILLEN
 @done:          RTS
 
 NOIIEN:         .byte   "No IIe ROM in flash image $"
-.segment "RES"
+.segment "CCP"
 
 ; CLEAR and CLS (ours, 2026-11-03): the screen cleared by ESC E, which the
 ; BIOS sends on the serial line as ANSI's clear. CLEAR's tail is ignored; CLS
@@ -2097,7 +2097,7 @@ RUNTAIL:        JSR     CM_FLUSH       ; a program starts on a line of its own
                 LDA     #0
                 TAX
                 TAY
-                JMP     BP_TPA
+                JMP     TPAGO          ; W3 back on block 62 (common.s), then $0300
 
 UPPER:          CMP     #'a'
                 BCC     @done

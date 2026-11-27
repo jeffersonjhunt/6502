@@ -284,7 +284,9 @@ LDGO60:         LDX     #BIOS_BLOCK
 
 ; 0: the warm boot. The RSXs saw this call on its way here, so the CCP's
 ; warm boot doesn't send them another (WBF, loader.s; ours).
-F_TERM:         LDA     #1
+F_TERM:         LDA     #CCP_BLOCK     ; WBF is the loader's, in the CCP's block: W3 there for
+                STA     NB_WIN3        ;   the store (this runs in W1); WARM puts it back on 62
+                LDA     #1
                 STA     WBF
                 JMP     WARM
 
