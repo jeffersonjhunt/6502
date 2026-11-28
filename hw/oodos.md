@@ -6301,7 +6301,7 @@ the 6551 that stood in for it is gone from the backplane (it stays for Eater's b
 The owner's answers (2026-11-28, "as recommended"): 19,200 by default; RTS/CTS on COM1 by default; the backplane's
 /RESET reaches the chip; LST: on the LPT now; COM2 as a device, TTY2; the 6551's paced line removed.
 
-**The ROM** (BIOS 0.25): one set-up (`backplane.inc`'s `SERSET`: LCR `$83`, DLL 6, DLM 0, LCR `$03`, FCR `$07`,
+**The ROM** (BIOS 0.25): one set-up (`backplane.inc`'s `SERSET`: LCR `$83`, DLL 6, DLM 0, LCR `$03`, FCR `$01`,
 MCR `$0B`, IER 0) at boot, at the monitor's entry and in the diagnostics; keys by LSR's DR and RBR; output on THRE
 (ECHO's fixed 3,840-cycle wait gone); Break turns both UARTs' interrupts off. The diagnostics' SR1 reads ID `$61`,
 and SR4 sends 0-255 through COM2 in loopback at 115,200 and puts COM2 back.
@@ -6328,7 +6328,9 @@ and SR4 sends 0-255 through COM2 in loopback at 115,200 and puts COM2 back.
   CHRTBL has them, so a program's change, or 85's, ends with the program.
 - **DEAFEN** puts back IER (the data interrupt alone), MCR and FCR (from a copy: FCR can't be read); **CLKOFF**
   zeroes both IERs; `RXFLUSH` is an FCR receive reset and the ring emptied (the 6551's "IRQ flag left set" hazard
-  is gone with the chip).
+  is gone with the chip). Nothing tests CLKOFF's zeroing: its way out to Apple II mode pulls /RESET, which clears
+  both IERs anyway, so a guard on it can't fail (accepted by the owner, 2026-11-28). The code stays, for the ways
+  out with no reset.
 - **LST:** `LPTOUT` waits while the printer is BUSY, then latches the byte and pulses STROBE; with no printer
   (SLCT low) the byte is dropped, so a program never hangs on LST:.
 
@@ -6349,8 +6351,20 @@ block 62's code 5,162 → 6,393; SYSBSS about 55 bytes more (COM2's state, CHRTB
 **For the bench** (`tl16c552a.h`): OUT2 gating each UART's interrupt; the timeout's exact count; THRE's interrupt
 when first enabled; no automatic flow control; the LPT's ACK interrupt latch.
 
+**Departures from the plan, accepted as built** (the owner, 2026-11-28, "as recommended"):
+
+- **COM1 counts as listening unless it's in loopback**, not by its DTR (`tl16c552a.h`'s `listening()`): a
+  terminal sends whether or not DTR is up, and /RESET leaves MCR at 0, so keys typed at START, before the ROM has
+  set MCR, were dropped by the host's sender.
+- **`SERSET` writes FCR `$01`, not `$07`:** the FIFOs on, not emptied. /RESET leaves them empty already, and a key
+  typed ahead while the monitor comes back in must not be dropped by setting the FIFO up (the 6551 kept its byte
+  through the same path).
+- **The WebUI's trace check allows module 6 one cycle more** (`wasm-port.test.ts`): the serial card answers with
+  one wait state (`machines/backplane.machine`: `wait=1`), so a row on the card is 2 cycles after the one before.
+
 **Also in this step:** the sound driver ignores a NEED event while no stream is open (a race at the warm boot,
-uncovered by this step's timing; the owner's decision, 2026-11-28).
+uncovered by this step's timing; the owner's decision, 2026-11-28), guarded by the card model's test-only
+`inject_need` hook, which delivers a NEED after the warm boot with no stream open.
 
 **Not yet:** the card's DMA in OODOS; COM2's host connection in the WebUI and the CLI; a WebUI printer view
 (after 1.0); GW-BASIC's use of it all (phase 3, G1).

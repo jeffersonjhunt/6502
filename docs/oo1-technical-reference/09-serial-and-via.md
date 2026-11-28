@@ -269,7 +269,7 @@ R/W, by offset: `COM1 + UART_LSR` is its line status. The eight registers below.
 
 #### Reset
 
-IER, LCR, MCR and FCR `$00`, IIR `$01`, LSR `$60`, both FIFOs empty; DLL, DLM and SCR keep their values. Under the monitor: 19,200 baud 8-N-1 (DLL 6), FCR `$07`, MCR `$0B` (DTR, RTS, OUT2), IER 0.
+IER, LCR, MCR and FCR `$00`, IIR `$01`, LSR `$60`, both FIFOs empty; DLL, DLM and SCR keep their values. Under the monitor: 19,200 baud 8-N-1 (DLL 6), FCR `$01` (the FIFOs on, not emptied: a key typed ahead is kept), MCR `$0B` (DTR, RTS, OUT2), IER 0.
 
 #### Status
 
