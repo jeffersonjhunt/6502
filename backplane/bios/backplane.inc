@@ -162,8 +162,10 @@ LPT_CT_STROBE   = $01                  ; control: STROBE
 LPT_CT_INIT     = $04                  ; control: INIT high (0 resets the printer)
 
 ; The serial line's set-up, as the BIOS leaves it (SERINIT, the Woz Monitor
-; and the diagnostics' own): COM1 at 19,200 8-N-1, its FIFOs on and emptied,
-; DTR, RTS and OUT2, its interrupts off. No RAM, no stack. A.
+; and the diagnostics' own): COM1 at 19,200 8-N-1, its FIFOs on, DTR, RTS and
+; OUT2, its interrupts off. No RAM, no stack. A. The FIFOs aren't emptied:
+; /RESET leaves them empty, and a key typed while the monitor comes back in
+; (START, then the WebUI's C806R; Break) is kept, as the 6551's held byte was.
 .macro SERSET
                 lda     #UART_LCR_DLAB
                 sta     COM1 + UART_LCR
@@ -172,7 +174,7 @@ LPT_CT_INIT     = $04                  ; control: INIT high (0 resets the printe
                 stz     COM1 + UART_DLM
                 lda     #UART_LCR_8N1
                 sta     COM1 + UART_LCR
-                lda     #UART_FCR_ON | UART_FCR_RXRST | UART_FCR_TXRST
+                lda     #UART_FCR_ON
                 sta     COM1 + UART_FCR
                 lda     #UART_MCR_DTR | UART_MCR_RTS | UART_MCR_OUT2
                 sta     COM1 + UART_MCR
