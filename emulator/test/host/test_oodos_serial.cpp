@@ -765,6 +765,70 @@ TEST(with_no_printer_lst_drops_its_bytes_and_doesnt_hang)
     CHECK(r.until("\r\nA>", ms(3000), from));
 }
 
+namespace
+{
+    /// backplane.machine with `opts` on the serial card's line (com1=nocable, lpt=paperout, ...).
+    std::string serial_with(const std::string &opts)
+    {
+        std::string text = read_text(EMU_MACHINE_DIR "/backplane.machine");
+        const std::string line = "serial    300-37F  space=io  name=serial  irq  drq  wait=1";
+        const size_t at = text.find(line);
+        if (at != std::string::npos)
+            text.insert(at + line.size(), "  " + opts);
+        return text;
+    }
+
+    /// PIP LST:=M:X.TXT on `r`: the emulated ms until the prompt is back (0: not within `budget_ms`).
+    unsigned pip_to_lst(CcpRig &r, unsigned budget_ms)
+    {
+        r.put_m({{0, "X       TXT", text_file()}});
+        r.put_util("pip");
+        const size_t from = r.out.size();
+        r.type("m:pip lst:=m:x.txt\r");
+        const uint64_t c0 = r.cpu->cycles();
+        if (!r.until("\r\nA>", ms(budget_ms), from))
+            return 0;
+        return static_cast<unsigned>((r.cpu->cycles() - c0) / ms(1));
+    }
+}
+
+TEST(lst_drops_its_bytes_at_once_with_a_bare_cable_or_no_paper)
+{
+    // Review round 1's F2: a cable with nothing at its end (its status inputs pulled up: BUSY, PE, SLCT and not-ERROR
+    // high) and a printer out of paper (BUSY, PE, SLCT, ERROR asserted) each read as no printer that can take a byte:
+    // PIP to LST: is back at the prompt without waiting out LPTOUT's 768-1,024 ms limit even once. Must fail with
+    // LPTOUT looking at SLCT alone (each waits out the limit, then drops the rest: back after a second or more), and
+    // with no limit (a hang).
+    for (const char *opt : {"lpt=nocable", "lpt=paperout"})
+    {
+        CcpRig r({}, serial_with(opt));
+        REQUIRE(r.ok);
+        r.machine->serial_card()->lpt().attach([](uint8_t) {});
+        const unsigned took = pip_to_lst(r, 5000);
+        std::printf("  %s: PIP LST: back in %u ms\n", opt, took);
+        CHECK(took != 0);
+        CHECK(took < 700);
+    }
+}
+
+TEST(a_printer_that_stays_busy_is_given_up_on_and_lst_comes_back)
+{
+    // Review round 1's F2: a printer on line that takes the first byte and then stays BUSY (for 60 s here): LPTOUT
+    // waits out its limit (768-1,024 ms) on the next byte, drops it, and drops the rest at once while it stays BUSY
+    // (LPTOFF), so PIP to LST: is back at the prompt within about a second, one byte printed; LST:'s status says
+    // ready once given up. Must fail with no limit on the wait (PIP never comes back).
+    CcpRig r;
+    REQUIRE(r.ok);
+    std::string printed;
+    r.machine->serial_card()->lpt().attach([&](uint8_t b) { printed += static_cast<char>(b); }, ms(60000), 40);
+    const unsigned took = pip_to_lst(r, 5000);
+    std::printf("  a printer BUSY for ever: PIP LST: back in %u ms, %zu byte(s) printed\n", took, printed.size());
+    CHECK(took != 0);
+    CHECK(took >= 700 && took < 2500);
+    CHECK_EQ(printed, std::string("P"));
+    CHECK(r.phys(SYS_BLOCK_PHYS + sym("LPTOFF")) != 0);
+}
+
 // ---- review round 1 ------------------------------------------------------------------------------------
 
 TEST(a_byte_arriving_at_the_flush_s_fifo_reset_is_dropped_and_leaves_no_interrupt_for_deafen)

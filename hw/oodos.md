@@ -6332,7 +6332,11 @@ and SR4 sends 0-255 through COM2 in loopback at 115,200 and puts COM2 back.
   both IERs anyway, so a guard on it can't fail (accepted by the owner, 2026-11-28). The code stays, for the ways
   out with no reset.
 - **LST:** `LPTOUT` waits while the printer is BUSY, then latches the byte and pulses STROBE; with no printer
-  (SLCT low) the byte is dropped, so a program never hangs on LST:. The control register is `$0C` (INIT high,
+  (SLCT low), out of paper (PE) or in error (ERROR asserted), the byte is dropped, so a program never hangs on
+  LST:. A cable with nothing at its end reads the same way (its status inputs pulled up: BUSY, PE, SLCT,
+  not-ERROR high). BUSY is waited out at most 768-1,024 ms (four steps of the bridge's MS1); then the byte is
+  dropped, and the bytes after it at once while the printer stays BUSY, until one finds it ready (review round
+  1's F2, the owner's "as recommended", 2026-11-28). The control register is `$0C` (INIT high,
   SELECT IN asserted), `$0D` for the strobe, as a PC's driver writes it (review round 1's F4): a printer that
   honours SELECT IN is selected.
 

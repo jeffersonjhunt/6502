@@ -176,6 +176,8 @@ TBMASK:         .res    2 * NTB        ; each buffer's file sectors that are goo
 VOUCH:          .res    1              ; O: or P: + 1 whose disk the BDOS checked in this call: its buffers stay
 RNGW:           .res    2              ; RNGBYTE's wait: MS0-MS1 at its start
 RNGD:           .res    1              ; 1 once this call has written DRAW (RNGBYTE's one retry)
+LPTW:           .res    1              ; LPTOUT's wait: MS1 at its start
+LPTOFF:         .res    1              ; not 0: LPTOUT's last wait ran out, and the printer has stayed BUSY since
 RAWF:           .res    1              ; not 0: function 76's READ or WRITE, a DOS 3.3 sector (6d)
 MNTGEN:         .res    SD_DRIVES      ; each unit's mount changes, counted (UNITS), never cleared
 D2STAMP:        .res    16             ; O:'s and P:'s last access (8 each): the RTC's second, minute, hour, date, month
@@ -330,43 +332,6 @@ READY:          LDA     #$FF
 NOIN:           LDA     #0
                 RTS
 LPTIN:          LDA     #$1A           ; no input: end of file
-                RTS
-
-; LST:, the serial card's LPT (OODOS 0.23): while BUSY, wait; then the byte
-; latched and STROBE pulsed (high a little over 1 us). With no printer (SLCT
-; low) or no card, the byte is dropped, so a missing printer never hangs a
-; program. Keeps X and Y.
-LPTOUT:         BIT     VIAL
-                BPL     @none          ; no serial card
-                PHA
-@wait:          LDA     LPT + LPT_STATUS
-                BIT     #LPT_ST_SLCT
-                BEQ     @drop          ; no printer on line
-                AND     #LPT_ST_NBUSY
-                BEQ     @wait          ; BUSY
-                PLA
-                STA     LPT + LPT_DATA
-                LDA     #LPT_CT_INIT | LPT_CT_SLIN | LPT_CT_STROBE
-                STA     LPT + LPT_CTRL
-                NOP
-                NOP
-                LDA     #LPT_CT_INIT | LPT_CT_SLIN
-                STA     LPT + LPT_CTRL
-                RTS
-@drop:          PLA
-@none:          RTS
-
-; LST:'s output status: ready unless a printer on line is BUSY (no printer, or
-; no card: ready, as LPTOUT drops the byte).
-LPTST:          BIT     VIAL
-                BPL     @ready
-                LDA     LPT + LPT_STATUS
-                AND     #LPT_ST_SLCT | LPT_ST_NBUSY
-                CMP     #LPT_ST_SLCT   ; on line and BUSY
-                BEQ     @busy
-@ready:         LDA     #$FF
-                RTS
-@busy:          LDA     #0
                 RTS
 
 ; The USB keyboard: KEY, cooked, the strobe in bit 7. Lowercase stays.
@@ -673,6 +638,81 @@ TTYPUT2:        PHA
                 INC     RXLOST2 + 1
 @one:           PLP
                 BRA     @ok
+
+; LST:, the serial card's LPT (OODOS 0.23): while BUSY, wait, at most
+; LPT_MS1 steps of the bridge's MS1 (256 ms each: 768-1,024 ms); then the
+; byte latched and STROBE pulsed (high a little over 1 us). The byte is
+; dropped, so no printer hangs a program: with no card; with no printer that
+; can take it (SLCT low, PE set or ERROR asserted: off line, out of paper,
+; or a cable with nothing at its end, whose inputs read pulled up); and
+; when the wait runs out, the bytes after it then dropped at once while the
+; printer stays BUSY (LPTOFF), until a byte finds it ready. Keeps X and Y.
+LPT_MS1         = 4
+LPTOUT:         BIT     VIAL
+                BPL     @none          ; no serial card
+                PHA
+                JSR     LPTOK
+                BNE     @drop          ; no printer that can take it
+                BIT     LPT + LPT_STATUS
+                BMI     @go            ; not BUSY
+                LDA     LPTOFF
+                BNE     @drop          ; the last wait ran out, and it is still BUSY
+                JSR     LPTMS
+                STA     LPTW
+@wait:          JSR     LPTOK
+                BNE     @drop
+                BIT     LPT + LPT_STATUS
+                BMI     @go
+                JSR     LPTMS          ; MS1 now - at the start, against LPT_MS1
+                SEC
+                SBC     LPTW
+                CMP     #LPT_MS1
+                BCC     @wait
+                LDA     #1
+                STA     LPTOFF         ; given up: the byte dropped
+@drop:          PLA
+@none:          RTS
+@go:            STZ     LPTOFF
+                PLA
+                STA     LPT + LPT_DATA
+                LDA     #LPT_CT_INIT | LPT_CT_SLIN | LPT_CT_STROBE
+                STA     LPT + LPT_CTRL
+                NOP
+                NOP
+                LDA     #LPT_CT_INIT | LPT_CT_SLIN
+                STA     LPT + LPT_CTRL
+                RTS
+
+; Z set: a printer that can take a byte (SLCT, no PE, ERROR not asserted).
+; Uses A.
+LPTOK:          LDA     LPT + LPT_STATUS
+                AND     #LPT_ST_SLCT | LPT_ST_PE | LPT_ST_NERROR
+                CMP     #LPT_ST_SLCT | LPT_ST_NERROR
+                RTS
+; The bridge's MS1 now in A (MS0 read first, latching it; interrupts off
+; between, as RNGBYTE's @now).
+LPTMS:          PHP
+                SEI
+                LDA     NB_MS0
+                LDA     NB_MS1
+                PLP
+                RTS
+
+; LST:'s output status: ready unless a printer that can take a byte is BUSY
+; and LPTOUT hasn't given up on it (no printer, one that can't take it, or no
+; card: ready, as LPTOUT drops the byte).
+LPTST:          BIT     VIAL
+                BPL     @ready
+                JSR     LPTOK
+                BNE     @ready
+                BIT     LPT + LPT_STATUS
+                BMI     @ready         ; not BUSY
+                LDA     LPTOFF
+                BEQ     @busy
+@ready:         LDA     #$FF
+                RTS
+@busy:          LDA     #0
+                RTS
 
 DEVINI:         CMP     #DEV_TTY2
                 BNE     @crt
