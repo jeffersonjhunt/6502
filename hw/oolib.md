@@ -250,6 +250,11 @@ Revision 2 adds three more, each a claim of its own (question 6):
   four are OODOS's. 0 the SD card; 1 the vertical-blank copies (nothing else uses it: the serial card's DMA isn't
   built); 2 the sound card's, through function 82; 3 the BIOS's DMAGO, through which function 83's copies and
   fills run synchronously in the BDOS, 2 KB a block: there is no queue, and a program never drives a channel.*
+  *Since OODOS 0.22 (interface 21) one engine, the transfer framework, runs every transfer a program asks for:
+  function 83's `DM_MOVE` from any endpoint (RAM, a file, video memory) to any other, its older operations its
+  shorthands, and function 82's loads from RAM or a file through a buffer the program lends ([oodos.md, "OODOS
+  0.22"](oodos.md#oodos-022-the-transfer-framework)). OOLIB's `sid.s` (`SID_PLAY`'s `SN_TUNE`, its block 11 bytes)
+  and `mu.s` (`SNDBLK`'s `SN_MUSIC`, its block 12) give the card an `EP_RAM` source; they take no file yet.*
 - **Copy and fill** between any physical addresses, checked as 3c's segment is (none of OODOS's own memory).
 
 ### Files and assets ###

@@ -81,12 +81,13 @@
 .import F_INPUT                        ; input.s's
 .import F_SOUND                        ; sound.s's (the media block: T_SOUND)
 .import F_DMAOP                        ; video.s's (the media block: T_DMAOP)
-.import LOADGO                         ; bdosfile.s's, for video.s's DM_LOAD (LDGO60)
 .import F_RANDOM                       ; irq.s's (78: oodos.inc's RN_ names there)
 .import VOUCH                          ; bios.s's: O: or P: + 1 checked in this call
 .importzp ROMVER                       ; cold.s's: the ROM BIOS's version, for 77
 .export BDOSENT
-.export W2OWN, LDGO60
+.export W2OWN
+.import XOPEN, ENGFAIL                 ; move.s's: a function 82 load in the call
+.import MVFAIL                         ; move.s's: a DM_MOVE's +1-3 after an error
 
 ASCII_CR        = $0D
 ASCII_LF        = $0A
@@ -275,13 +276,6 @@ T_DMAOP:        LDX     #MEDIA_BLOCK
                 STX     W2OWN
                 STX     NB_WIN2
                 JMP     F_DMAOP
-; DM_LOAD's file work (video.s's, to bdosfile.s's LOADGO): W2 and W2OWN back
-; on the BIOS's block first, as LOADGO has always run.
-LDGO60:         LDX     #BIOS_BLOCK
-                STX     W2OWN
-                STX     NB_WIN2
-                JMP     LOADGO
-
 ; 0: the warm boot. The RSXs saw this call on its way here, so the CCP's
 ; warm boot doesn't send them another (WBF, loader.s; ours).
 F_TERM:         LDA     #CCP_BLOCK     ; WBF is the loader's, in the CCP's block: W3 there for
@@ -530,8 +524,12 @@ RETAX:          LDY     PERR           ; an error held for the end: said now, th
                 LDX     T1
                 RTS
 
-; The program's memory refused (the I/O hole, flash): A = X = $FF.
-ABORT:          LDA     #$FF
+; The program's memory refused (the I/O hole, flash): A = X = $FF. A function
+; 82 load's card transfer closed first (XOPEN: move.s's ENGFAIL).
+ABORT:          LDA     XOPEN
+                BEQ     @ff
+                JSR     ENGFAIL
+@ff:            LDA     #$FF
                 TAX
                 BRA     RETAX
 
@@ -555,7 +553,10 @@ DERR:           STA     ECODE
                 STA     EDRV
                 PLA
                 STA     ECODE
-@own:           LDA     EDRV
+@own:           LDA     XOPEN          ; a function 82 load's card transfer closed first (move.s's
+                BEQ     @said          ;   ENGFAIL), whatever the error mode
+                JSR     ENGFAIL
+@said:          LDA     EDRV
                 STA     SCB_ERRDRV
                 LDA     SCB_ERRMODE
                 CMP     #$FF
@@ -570,9 +571,10 @@ DERR:           STA     ECODE
                 STA     SCB_RETCODE + 1
                 JMP     WARM
 @back:          JSR     MERR           ; a multi-sector call's records done kept
+                JSR     MVFAIL         ; a DM_MOVE's bytes moved before it, to its +1-3
                 LDA     #$FF
                 LDX     ECODE
-                BRA     RETAX
+                JMP     RETAX
 
 ; "OODOS Error On A: Disk I/O", then "BDOS Function = 15 File = NAME    .TYP",
 ; as CP/M 3 lays its messages out.

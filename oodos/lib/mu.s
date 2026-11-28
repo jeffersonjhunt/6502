@@ -40,7 +40,8 @@ mgate:  .res    2
 nblk:   .res    8 + 8 + 12              ; a block of one: the header, an instrument, the entry
 blen:   .res    2                       ; SNDBLK's length
 mslot:  .res    1
-mblk:   .res    9                       ; function 82's block (SN_MUSIC, SN_MCTL, SN_CLAIM)
+mblk:   .res    12                      ; function 82's block (SN_MUSIC's to +11: interface 21's source endpoint;
+                                        ;   SN_MCTL, SN_CLAIM)
 sblk:   .res    25                      ; SN_MSTATUS's
 mvoice: .res    1
 mmark:  .res    1
@@ -202,18 +203,20 @@ SNDBLK: jsr     PHYSOF
         sta     mblk
         lda     mslot
         sta     mblk + 1
+        lda     #EP_RAM                 ; +2-7 the source: RAM, the block's physical address
+        sta     mblk + 2
         ldx     #2
 @p:     lda     PHYS,x
-        sta     mblk + 2,x
+        sta     mblk + 3,x
         dex
         bpl     @p
-        lda     blen
-        sta     mblk + 5
-        lda     blen + 1
-        sta     mblk + 6
-        stz     mblk + 7
-        lda     #3                      ; queued, freed when done
+        lda     blen                    ; +8-10 its length
         sta     mblk + 8
+        lda     blen + 1
+        sta     mblk + 9
+        stz     mblk + 10
+        lda     #3                      ; queued, freed when done
+        sta     mblk + 11               ; (no buffer: a RAM source's isn't read)
         jsr     f82blk
         beq     :+
         jmp     refused

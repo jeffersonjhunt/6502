@@ -34,7 +34,8 @@ A1-A4.*
      one branch, `docs/plan-unify`.
 - **Decided (the owner, 2026-11-27, "recommendations as listed"):** review round r1's 19 findings on phase 1 were
   fixed as recommended, and the specs' 27 open questions answered as recommended (north-bridge-rev4.md 3,
-  clock-8mhz.md 9, dma-rev3.md 10, the OO-AP's design 5), each recorded in its file's open questions.
+  clock-8mhz.md 9, the DMA spec 10, the OO-AP's design 5), each recorded in its file's open questions (the DMA
+  spec's, built and removed, in [oodos.md](oodos.md#the-dma-campaigns-decisions)).
 
 ## The standing rules this roadmap keeps
 
@@ -55,7 +56,7 @@ A1-A4.*
 |---|---|---|
 | The 8 slots and the clock | `docs/pu-clock` | The 8-slot corrections are re-applied by hand to today's `hw/design.md`, `hw/modules.md` and the Technical Reference's overview. [clock-8mhz.md](clock-8mhz.md) is added: the clock is decided, and the aperture cache and the 3.3 V RAM card are proposed as what 8.18 MHz needs (both decided since, 2026-11-27). `docs/backplane-8-slots` itself isn't merged. |
 | North bridge revision 4 | `docs/pu-nbrev4` | north-bridge-rev4.md (its text in [design.md](design.md#the-north-bridge-revision-4) since stages 1-2 were built): the versions renumbered and the figures checked (the tick is 143 cycles now). Revision 3 is removed, not refused. Stage 3 points at the DMA spec. |
-| The DMA spec | `docs/pu-dma` | [dma-rev3.md](future/dma-rev3.md), new: revision 3's registers, WIDE per card, the framework (`DM_MOVE`), units M1-M13, tests, risks and open questions. |
+| The DMA spec | `docs/pu-dma` | hw/future's DMA spec (built and removed: [design.md](design.md#the-dma-controller-revision-3) and [oodos.md](oodos.md#the-transfer-framework) carry its text), new: revision 3's registers, WIDE per card, the framework (`DM_MOVE`), units M1-M13, tests, risks and open questions. |
 | The OO-AP | `docs/pu-ooap` | [ooap-design.md](expansion/ooap-design.md) and its emulator spec, on the new bus: ID 5, DMA by module ID, /WAIT, 8.18 MHz, 5 V. The card's own design is unchanged. |
 
 Then: one review round, the owner's triage, and the merge into main on the owner's word.
@@ -96,7 +97,11 @@ The order matters. Freed memory comes first, then the DMA work that spends it, t
      function 80's divider and mirror set-up (542 to 519, 10,303 to 10,120 free).
    - No program interface changes: the event area's layout and the hook rules stay.
 4. **The DMA campaign: A1, A2, and A3's stage 3** (L). This is one campaign, because all three change the same
-   controller and the same OODOS code.
+   controller and the same OODOS code. *Built (2026-11-27/28), but the SD card's word port: branch (a), DMA
+   revision 3 and WIDE (OODOS 0.21, BIOS 0.24: [oodos.md](oodos.md#oodos-021-dma-revision-3-and-wide)); branch
+   (b), the transfer framework (OODOS 0.22, interface 21: [oodos.md](oodos.md#oodos-022-the-transfer-framework)).
+   The SD card's word port (the spec's M6) is a short branch of its own, once the RP2350 card's port is designed;
+   channel 0 stays `$07` until then.*
    - **DMA revision 3** on the CPU card: a register block per channel, the SELECT rule retired, and the SELECT
      saves and restores in oodos/sys gone (29 instructions name DMA_CONTROL today, nine of them saves), with every
      DMA_ID_V2 check in the ROM and OODOS.
@@ -225,7 +230,7 @@ buffer.
 
 **Pros:**
 - **Simpler code.** One copy loop, one channel setup, one error path. A new device is a table row, not a new
-  routine, and the OO-AP's loads come almost free. **It does not save space:** dma-rev3.md's sizing has the
+  routine, and the OO-AP's loads come almost free. **It does not save space:** the DMA spec's sizing has the
   engine about 0.6-1 KB larger than the loops it replaces. The space comes from the subsystems step.
 - **WIDE once.** The engine decides byte or word per piece, as the controller already does each take, so no driver
   carries its own word rules.

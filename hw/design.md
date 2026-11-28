@@ -954,8 +954,8 @@ that proposed it (hw/future/north-bridge-rev4.md, removed as built); OODOS's sid
 [hw/oodos.md, "OODOS 0.20"](oodos.md#oodos-020-north-bridge-revision-4), the ROM's
 [hw/diag.md](diag.md#the-rom-bios-023-north-bridge-revision-4), the tests
 [hw/testing.md](testing.md#north-bridge-revision-4s-tests). Stage 3 (DMA revision 3's register map) is the DMA
-campaign's ([dma-rev3.md](future/dma-rev3.md); its register map built in OODOS 0.21, [the DMA controller, revision
-3](#the-dma-controller-revision-3)); stage 4, vectored IRQs, is deferred to the 65816.
+campaign's (its register map built in OODOS 0.21, [the DMA controller, revision 3](#the-dma-controller-revision-3);
+its transfer framework in OODOS 0.22, [oodos.md](oodos.md#the-transfer-framework)); stage 4, vectored IRQs, is deferred to the 65816.
 
 #### Why revision 4 ####
 
@@ -3553,7 +3553,9 @@ version (function 80's `FT_INFO`) goes up with them. Every existing call keeps i
 #### The DMA controller, revision 3 ####
 
 **Built (OODOS 0.21, ROM BIOS 0.24, 2026-11-27; branch feat/dma-rev3): revision 3's map**, from
-[future/dma-rev3.md](future/dma-rev3.md)'s option A, decided by the owner on 2026-11-27. Its ID byte is `$83`.
+the DMA campaign's spec's option A, decided by the owner on 2026-11-27 (the spec removed as built: its framework is
+[oodos.md, "The transfer framework"](oodos.md#the-transfer-framework), its decisions
+[there](oodos.md#the-dma-campaigns-decisions)). Its ID byte is `$83`.
 Revision 2's layout (decided 2026-11-14, built in B2: one channel window, which CONTROL's SELECT pointed at a
 channel, and the shared registers beside it) is retired with its SELECT rule; it replaced revision 1's
 ([DMA registers](#dma-registers-revision-1-dropped-in-b2)), and the emulator dropped revision 1 when B2 landed
@@ -3688,7 +3690,7 @@ let go.
 - **A card that takes only bytes** must not have WIDE set on its channel: each card's documentation says its data
   register's width. Given WIDE anyway, the bus does what it would: the card's register moves once a grant, on
   D0–D7; D8–D15 float `$FF` to memory, and the odd byte from memory is lost.
-- **In use since OODOS 0.21** (the DMA campaign's A2, [future/dma-rev3.md](future/dma-rev3.md)): OODOS's warm boot
+- **In use since OODOS 0.21** (the DMA campaign's A2, [oodos.md, "OODOS 0.21"](oodos.md#oodos-021-dma-revision-3-and-wide)): OODOS's warm boot
   sets channel 1's CARD `$19` (the video port), channel 2's `$1A` (the sound card's DATA) and channel 3's `$18`
   (memory to memory); channel 0 stays `$07` until the SD card has a word port. The BIOS sets WIDE nowhere.
 - **The piece rule** (decided with the campaign): a piece is sized by the cycles it holds the CPU, not its bytes. A

@@ -14,6 +14,7 @@
 #include "harness.h"
 #include "oodos_rig.h"
 #include "sound_card.h"
+#include "video_card.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -32,6 +33,7 @@ namespace
 {
     constexpr uint32_t MBOX = 0x2100, KBLK = 0x2110, FCB = 0x2140; ///< l4test.s's
     constexpr uint8_t DM_LOAD = 1, F_OPEN_FN = 15, F_DMAOFF_FN = 26, F_WRITERAND_FN = 34, O_SOUND_FN = 82;
+    constexpr uint8_t DM_MOVE = 13, EP_RAM = 0, EP_FILE = 1, EP_VIDEO = 2; ///< oodos.inc's (interface 21)
 
     std::vector<uint8_t> noise(size_t n, uint32_t seed)
     {
@@ -213,6 +215,52 @@ namespace
     {
         r.poke(w1 * 16384u + (at - 0x4000u), std::vector<uint8_t>(n, b));
     }
+    std::vector<uint8_t> a3(uint32_t a) { return {static_cast<uint8_t>(a), static_cast<uint8_t>(a >> 8), static_cast<uint8_t>(a >> 16)}; }
+    /// An endpoint (oodos.inc's EP_*): a kind and an address, or EP_FILE's FCB and record.
+    std::vector<uint8_t> ep(uint8_t kind, uint32_t a) { return {kind, static_cast<uint8_t>(a), static_cast<uint8_t>(a >> 8), static_cast<uint8_t>(a >> 16), 0, 0}; }
+    std::vector<uint8_t> ep_file(unsigned record, uint32_t fcb = FCB)
+    {
+        return {EP_FILE, static_cast<uint8_t>(fcb), static_cast<uint8_t>(fcb >> 8), static_cast<uint8_t>(record),
+                static_cast<uint8_t>(record >> 8), static_cast<uint8_t>(record >> 16)};
+    }
+    constexpr uint32_t FCB2 = 0x21C0; ///< a second FCB, free in L4TEST's memory (functions 15 and 22 by its G)
+    void cpoke(Rig &r, uint32_t at, const std::vector<uint8_t> &b)
+    {
+        for (size_t i = 0; i < b.size(); ++i)
+            r.machine->video_card()->card_poke(at + static_cast<uint32_t>(i), b[i]);
+    }
+    /// DM_MOVE of `len` bytes from `src` to `dst`: "aa xx", and the bytes it says it moved (+1-3).
+    struct Move
+    {
+        std::string ret;
+        unsigned moved{0};
+    };
+    Move dm_move(CcpRig &r, unsigned len, const std::vector<uint8_t> &src, const std::vector<uint8_t> &dst,
+                 uint32_t buf = 0, uint8_t sectors = 0)
+    {
+        std::vector<uint8_t> b = {DM_MOVE};
+        const std::vector<uint8_t> l = a3(len), lb = a3(buf);
+        b.insert(b.end(), l.begin(), l.end());
+        b.insert(b.end(), src.begin(), src.end());
+        b.insert(b.end(), dst.begin(), dst.end());
+        b.insert(b.end(), lb.begin(), lb.end()); // the lent buffer, read only by a path that needs one
+        b.push_back(sectors);
+        r.poke(KBLK, b);
+        Move m;
+        m.ret = command(r, 'K', "K");
+        m.moved = r.phys(KBLK + 1) | r.phys(KBLK + 2) << 8 | r.phys(KBLK + 3) << 16;
+        return m;
+    }
+    VideoCard &vid(Rig &r) { return *r.machine->video_card(); }
+    std::vector<uint8_t> cmem(Rig &r, uint32_t at, size_t n)
+    {
+        std::vector<uint8_t> b(n);
+        for (size_t i = 0; i < n; ++i)
+            b[i] = vid(r).card_peek(at + static_cast<uint32_t>(i));
+        return b;
+    }
+    unsigned slot(Rig &r, unsigned n) { return vid(r).peek(static_cast<uint8_t>(0x30 + 2 * n)) | vid(r).peek(static_cast<uint8_t>(0x31 + 2 * n)) << 8; }
+
     /// The FCB at FCB for `name83` on `drive`, not opened.
     void name_fcb(CcpRig &r, uint32_t at, unsigned drive, const std::string &name83)
     {
@@ -316,6 +364,266 @@ TEST(the_ends_go_through_the_buffer_and_the_file_s_end_stops_it)
     CHECK_EQ(l.ret, std::string("01 00"));
     CHECK_EQ(l.records, 0u);
     CHECK(mem(r, 0x94000, 256) == std::vector<uint8_t>(256, 0xEE));
+}
+
+TEST(dm_move_from_a_file_to_video_lands_across_banks_and_puts_slot_3_back)
+{
+    // The transfer framework (OODOS 0.22): a file straight into video memory by aperture slot 3, borrowed for each
+    // run or record. From record 1 (not a sector's first: records through the buffer until record 4, then runs),
+    // 29,696 bytes to card $041000, so the copy crosses the banks at $044000 and $048000 and ends 1 KB past the
+    // second. Every byte where its card address says; the card's bytes either side untouched; slot 3 back as the
+    // warm boot left it (3); and the call after it (DM_INFO) answers as before, W2 and W2OWN back on the media block.
+    CcpRig r;
+    REQUIRE(r.ok);
+    const std::vector<uint8_t> data = noise(40000, 31);
+    put_b(r, "PICTURE BIN", data);
+    open(r, "X");
+    open_file(r, 2, "PICTURE BIN");
+    const std::string info = command(r, 'I', "INFO");
+    REQUIRE(slot(r, 3) == 3);
+    vid(r).card_poke(0x040FFF, 0x5A);
+    vid(r).card_poke(0x048400, 0xA5);
+    const unsigned len = 0x7400;
+    const Move m = dm_move(r, len, ep_file(1), ep(EP_VIDEO, 0x041000));
+    CHECK_EQ(m.ret, std::string("00 00"));
+    CHECK_EQ(m.moved, len);
+    CHECK(same(cmem(r, 0x041000, len), slice(data, 128, len), "29,696 bytes from record 1"));
+    CHECK_EQ(vid(r).card_peek(0x040FFF), 0x5A);
+    CHECK_EQ(vid(r).card_peek(0x048400), 0xA5);
+    CHECK_EQ(slot(r, 3), 3u);
+    CHECK_EQ(command(r, 'I', "INFO"), info);
+    // The FCB as a random read of the last record read leaves it: record 1 + 232 - 1.
+    CHECK_EQ(r.phys(FCB + 33), 232);
+    // A destination outside the program's card memory is refused, nothing written.
+    const std::vector<uint8_t> oodos = cmem(r, 0x03F000, 0x1000);
+    CHECK_EQ(dm_move(r, 0x1000, ep_file(0), ep(EP_VIDEO, 0x03F000)).ret, std::string("FF FF"));
+    CHECK(cmem(r, 0x03F000, 0x1000) == oodos);
+}
+
+TEST(dm_move_from_a_file_to_ram_moves_only_its_length_and_says_how_many)
+{
+    // A length that isn't whole records: the bytes past it untouched (the last record's rest dropped). A file
+    // that ends first: A = 1, +1-3 the bytes before its end.
+    CcpRig r;
+    REQUIRE(r.ok);
+    const std::vector<uint8_t> data = noise(3000, 41);
+    put_b(r, "SHORT   BIN", data);
+    open(r, "X");
+    open_file(r, 2, "SHORT   BIN");
+    r.poke(0x30000, std::vector<uint8_t>(4096, 0xEE));
+    Move m = dm_move(r, 1000, ep_file(3), ep(EP_RAM, 0x30000));
+    CHECK_EQ(m.ret, std::string("00 00"));
+    CHECK_EQ(m.moved, 1000u);
+    CHECK(same(mem(r, 0x30000, 1000), slice(data, 3 * 128, 1000), "1,000 bytes from record 3"));
+    CHECK(mem(r, 0x30000 + 1000, 3096) == std::vector<uint8_t>(3096, 0xEE));
+    // 10,000 asked, the file's 24 records there: A = 1, 3,072 bytes moved, nothing past them.
+    r.poke(0x30000, std::vector<uint8_t>(4096, 0xEE));
+    m = dm_move(r, 10000, ep_file(0), ep(EP_RAM, 0x30000));
+    CHECK_EQ(m.ret, std::string("01 00"));
+    CHECK_EQ(m.moved, 24u * 128);
+    CHECK(same(mem(r, 0x30000, 24 * 128), slice(data, 0, 24 * 128), "the file's 24 records"));
+    CHECK(mem(r, 0x30000 + 24 * 128, 1024) == std::vector<uint8_t>(1024, 0xEE));
+}
+
+TEST(dm_move_from_ram_to_a_file_and_back_keeps_the_file_s_bytes_past_its_length)
+{
+    // A file as DM_MOVE's destination (F4, the owner's answer 1): written through the BDOS's random write, a record at
+    // a time, only the length's bytes: a last record that isn't whole keeps the file's own bytes past them; a record
+    // in a block the write takes has zeros past them. Into a file of 1,000 bytes (8 records): 300 bytes from record 2
+    // (records 2-3 and 44 bytes of record 4), then 500 bytes from record 40 (a new block); read back by DM_MOVE, byte
+    // for byte, the FCB as a random write of its last record leaves it. Must fail with the last record's write
+    // dropped.
+    CcpRig r;
+    REQUIRE(r.ok);
+    const std::vector<uint8_t> old = noise(1000, 51);
+    put_b(r, "DATA    BIN", old);
+    open(r, "X");
+    open_file(r, 2, "DATA    BIN");
+    const std::vector<uint8_t> a = noise(300, 52), b = noise(500, 53);
+    r.poke(0x30000, a);
+    r.poke(0x31000, b);
+    Move m = dm_move(r, 300, ep(EP_RAM, 0x30000), ep_file(2));
+    CHECK_EQ(m.ret, std::string("00 00"));
+    CHECK_EQ(m.moved, 300u);
+    CHECK_EQ(r.phys(FCB + 33), 4); // R0: the last record written
+    m = dm_move(r, 500, ep(EP_RAM, 0x31000), ep_file(40));
+    CHECK_EQ(m.ret, std::string("00 00"));
+    CHECK_EQ(m.moved, 500u);
+    std::vector<uint8_t> want = slice(old, 0, 8 * 128);
+    for (unsigned i = 0; i < 300; ++i)
+        want[256 + i] = a[i];
+    r.poke(0x40000, std::vector<uint8_t>(8 * 128, 0xEE));
+    m = dm_move(r, 8 * 128, ep_file(0), ep(EP_RAM, 0x40000));
+    CHECK_EQ(m.ret, std::string("00 00"));
+    CHECK(same(mem(r, 0x40000, 8 * 128), want, "records 0-7: 2-3 new, 4's first 44 bytes new, its rest the file's"));
+    std::vector<uint8_t> want40(4 * 128, 0);
+    for (unsigned i = 0; i < 500; ++i)
+        want40[i] = b[i];
+    r.poke(0x41000, std::vector<uint8_t>(4 * 128, 0xEE));
+    m = dm_move(r, 4 * 128, ep_file(40), ep(EP_RAM, 0x41000));
+    CHECK_EQ(m.ret, std::string("00 00"));
+    CHECK(same(mem(r, 0x41000, 4 * 128), want40, "records 40-43: 500 bytes, zeros past them"));
+}
+
+TEST(dm_move_into_an_m_file_opened_by_15_writes_its_length_and_no_more)
+{
+    // Review b F1: the first write after function 15's open stamps the update in the directory (WROTE), and on M: that
+    // write goes through MDISK's COPY512, which leaves DCOUNT at 512. The engine keeps the record's count itself
+    // (MRLEFT), so the source, the length and +1-3 move on by 128 a record. An M: file made (22), written, closed
+    // (16), then opened by 15: 300 bytes into it, then 1,000, each read back byte for byte. Must fail with MWFILL's
+    // advance taken from DCOUNT after WRDONE.
+    CcpRig r;
+    REQUIRE(r.ok);
+    open(r, "X");
+    name_fcb(r, FCB, 13, "STAMP   BIN");
+    CHECK_EQ(gcall(r, 22, FCB), std::string("00 00"));
+    r.poke(0x30000, noise(2048, 61));
+    CHECK_EQ(dm_move(r, 2048, ep(EP_RAM, 0x30000), ep_file(0)).ret, std::string("00 00"));
+    CHECK_EQ(gcall(r, 16, FCB), std::string("00 00"));
+    for (const unsigned len : {300u, 1000u})
+    {
+        open_file(r, 13, "STAMP   BIN");
+        const std::vector<uint8_t> src = noise(len, 62 + len);
+        r.poke(0x31000, src);
+        const Move m = dm_move(r, len, ep(EP_RAM, 0x31000), ep_file(0));
+        CHECK_EQ(m.ret, std::string("00 00"));
+        CHECK_EQ(m.moved, len);
+        CHECK_EQ(gcall(r, 16, FCB), std::string("00 00"));
+        open_file(r, 13, "STAMP   BIN");
+        r.poke(0x40000, std::vector<uint8_t>(2048, 0xEE));
+        const Move back = dm_move(r, 2048, ep_file(0), ep(EP_RAM, 0x40000));
+        CHECK_EQ(back.ret, std::string("00 00"));
+        std::vector<uint8_t> want = mem(r, 0x30000, 2048); // the file's first 2,048 bytes (1,000 cover the 300)
+        for (unsigned i = 0; i < len; ++i)
+            want[i] = src[i];
+        CHECK(same(mem(r, 0x40000, 2048), want, len == 300 ? "300 bytes, the rest the file's" : "1,000 bytes, the rest the file's"));
+    }
+}
+
+TEST(dm_move_to_a_file_leaves_the_program_s_dma_address_and_segment)
+{
+    // The write side borrows nothing of the program's: its DMA address (26) and DMA segment (51) as it set them.
+    CcpRig r;
+    REQUIRE(r.ok);
+    put_b(r, "DATA    BIN", noise(1000, 51));
+    open(r, "X");
+    open_file(r, 2, "DATA    BIN");
+    CHECK_EQ(gcall(r, F_DMAOFF_FN, 0x1234), std::string("00 00"));
+    CHECK_EQ(gcall(r, 51, 0x5678), std::string("00 00"));
+    r.poke(0x30000, noise(700, 54));
+    CHECK_EQ(dm_move(r, 700, ep(EP_RAM, 0x30000), ep_file(1)).ret, std::string("00 00"));
+    CHECK_EQ(r.phys(SYS_BLOCK_PHYS + 0x23C) | r.phys(SYS_BLOCK_PHYS + 0x23D) << 8, 0x1234); // SCB_DMA
+    CHECK_EQ(r.phys(SYS_BLOCK_PHYS + sym("DMASEG")) | r.phys(SYS_BLOCK_PHYS + sym("DMASEG") + 1) << 8, 0x5678);
+    CHECK_EQ(gcall(r, 51, 0xFFFF), std::string("00 00"));
+}
+
+TEST(dm_move_from_video_to_a_file_through_the_buffer_and_back)
+{
+    // Video to a file through the lent buffer (2 sectors: 1 KB a buffer's worth): the card's 10,000 bytes from an odd
+    // address, card to memory by the port, then the buffer to the file; read back. And a file to a file through it:
+    // the same 10,000 bytes into a file made for them. Must fail with the card address left where it was after each
+    // buffer's worth.
+    CcpRig r;
+    REQUIRE(r.ok);
+    put_b(r, "DATA    BIN", noise(128, 55));
+    open(r, "X");
+    open_file(r, 2, "DATA    BIN");
+    const std::vector<uint8_t> v = noise(10000, 56);
+    cpoke(r, 0x050001, v);
+    Move m = dm_move(r, 10000, ep(EP_VIDEO, 0x050001), ep_file(0), 0x30000, 2);
+    CHECK_EQ(m.ret, std::string("00 00"));
+    CHECK_EQ(m.moved, 10000u);
+    r.poke(0x40000, std::vector<uint8_t>(10000, 0xEE));
+    m = dm_move(r, 10000, ep_file(0), ep(EP_RAM, 0x40000));
+    CHECK_EQ(m.ret, std::string("00 00"));
+    CHECK(same(mem(r, 0x40000, 10000), v, "the card's 10,000 bytes, by way of the file"));
+    // A file to a file: B:COPY.BIN made (22), then DATA.BIN's 10,000 bytes into it through the buffer.
+    std::vector<uint8_t> fcb2(36, 0);
+    fcb2[0] = 2;
+    const std::string n = "COPY    BIN";
+    for (unsigned i = 0; i < 11; ++i)
+        fcb2[1 + i] = static_cast<uint8_t>(n[i]);
+    r.poke(FCB2, fcb2);
+    CHECK_EQ(gcall(r, 22, FCB2), std::string("00 00"));
+    m = dm_move(r, 10000, ep_file(0), ep_file(0, FCB2), 0x30000, 2);
+    CHECK_EQ(m.ret, std::string("00 00"));
+    CHECK_EQ(m.moved, 10000u);
+    r.poke(0x40000, std::vector<uint8_t>(10000, 0xEE));
+    m = dm_move(r, 10000, ep_file(0, FCB2), ep(EP_RAM, 0x40000));
+    CHECK_EQ(m.ret, std::string("00 00"));
+    CHECK(same(mem(r, 0x40000, 10000), v, "the same bytes, file to file"));
+    // A file to a file that ends first: what was there written, A = 1.
+    m = dm_move(r, 20000, ep_file(0), ep_file(100, FCB2), 0x30000, 2);
+    CHECK_EQ(m.ret, std::string("01 00"));
+    CHECK_EQ(m.moved, 79u * 128); // DATA.BIN's 79 records (10,000 bytes, the last ^Z-padded)
+}
+
+TEST(a_full_drive_ends_a_dm_move_to_a_file_with_34_s_code)
+{
+    // M: (128 KB) filled: A = 2, as 34 gives it, +1-3 the bytes written before it, those bytes on M:. Must fail with
+    // the code dropped (the write's end taken as done).
+    CcpRig r;
+    REQUIRE(r.ok);
+    open(r, "X");
+    std::vector<uint8_t> fcb(36, 0);
+    fcb[0] = 13;
+    const std::string n = "FULL    BIN";
+    for (unsigned i = 0; i < 11; ++i)
+        fcb[1 + i] = static_cast<uint8_t>(n[i]);
+    r.poke(FCB, fcb);
+    CHECK_EQ(gcall(r, 22, FCB), std::string("00 00"));
+    const std::vector<uint8_t> src = noise(3 * 65536, 57);
+    r.poke(0x10000, src);
+    const Move m = dm_move(r, 3 * 65536, ep(EP_RAM, 0x10000), ep_file(0));
+    std::printf("  M: full after %u bytes: %s\n", m.moved, m.ret.c_str());
+    CHECK_EQ(m.ret, std::string("02 00"));
+    CHECK(m.moved > 100000u && m.moved < 131072u && m.moved % 128 == 0);
+    r.poke(0x40000, std::vector<uint8_t>(m.moved, 0xEE)); // (below bank 6, OODOS's)
+    const Move back = dm_move(r, m.moved, ep_file(0), ep(EP_RAM, 0x40000));
+    CHECK_EQ(back.ret, std::string("00 00"));
+    CHECK(same(mem(r, 0x40000, m.moved), std::vector<uint8_t>(src.begin(), src.begin() + m.moved), "what M: took"));
+}
+
+TEST(for_the_record_dm_move_to_a_file_against_function_34)
+{
+    // A record (plan-b F4): 64 KB from RAM to a file on B: by one DM_MOVE, and by function 34 with a count of 128
+    // (44) and a DMA segment (51) in four calls: the cycles and bytes a second of each.
+    CcpRig r;
+    REQUIRE(r.ok);
+    put_b(r, "DATA    BIN", noise(128, 58));
+    open(r, "X");
+    open_file(r, 2, "DATA    BIN");
+    r.poke(0x30000, noise(65536, 59));
+    static const std::map<std::string, uint16_t> lbl = labels(SYS + "/l4test.lbl");
+    const uint16_t call = lbl.at("kcall"), ret = lbl.at("kret");
+    uint64_t c0 = 0, kcycles = 0;
+    r.watch = [&](uint16_t pc) {
+        if (pc == call && r.nb(0) == 0)
+            c0 = r.cpu->cycles();
+        else if (pc == ret && r.nb(0) == 0 && c0 && !kcycles)
+            kcycles = r.cpu->cycles() - c0;
+    };
+    CHECK_EQ(dm_move(r, 65536, ep(EP_RAM, 0x30000), ep_file(0)).ret, std::string("00 00"));
+    r.watch = nullptr;
+    CHECK_EQ(gcall(r, 51, 0x3000), std::string("00 00")); // the segment at $30000
+    CHECK_EQ(gcall(r, F_DMAOFF_FN, 0), std::string("00 00"));
+    CHECK_EQ(gcall(r, 44, 128), std::string("00 00"));
+    uint64_t wcycles = 0;
+    for (unsigned c = 0; c < 4; ++c)
+    {
+        const unsigned rec = 512 + c * 128;
+        r.poke(FCB + 33, std::vector<uint8_t>{static_cast<uint8_t>(rec), static_cast<uint8_t>(rec >> 8), 0});
+        CHECK_EQ(gcall(r, F_DMAOFF_FN, c * 128 * 128), std::string("00 00"));
+        const Call k = timed(r, F_WRITERAND_FN, FCB);
+        CHECK_EQ(k.ret, std::string("00 00"));
+        wcycles += k.cycles;
+    }
+    CHECK_EQ(gcall(r, 44, 1), std::string("00 00"));
+    CHECK_EQ(gcall(r, 51, 0xFFFF), std::string("00 00"));
+    std::printf("  64 KB to a file: DM_MOVE %llu cycles (%.0f KB/s), 34 x 128 four times %llu (%.0f KB/s)\n",
+                static_cast<unsigned long long>(kcycles), 64.0 * HZ / static_cast<double>(kcycles),
+                static_cast<unsigned long long>(wcycles), 64.0 * HZ / static_cast<double>(wcycles));
+    CHECK(kcycles > 0 && wcycles > 0);
 }
 
 TEST(a_load_past_a_full_extent_s_end_leaves_the_fcb_at_the_last_record)
@@ -718,6 +1026,46 @@ TEST(a_physical_error_in_a_multi_record_read_keeps_the_records_read_before_it)
     CHECK_EQ(gcall(r, 20, FCB), std::string("00 00"));
     CHECK(same(w1_mem(r, w1, 0x4000, 32 * 128), slice(data, 32 * 128, 32 * 128), "records 32-63"));
     CHECK_EQ(gcall(r, 44, 1), std::string("00 00"));
+}
+
+TEST(a_physical_error_in_a_dm_move_gives_the_bytes_moved_before_it)
+{
+    // Review b F2: in error mode $FF a physical error returns FF 01, and +1-3 get the bytes moved before it, as every
+    // other end gives them (DERR's MVFAIL), not the length the program gave. A file to RAM: the card serves one run of
+    // 8 sectors, then fails: 4,096 bytes. A file to a file through a 1-sector buffer, into M: from B:'s record 1: the
+    // first buffer's worth (512 bytes) written, then the second's read fails after 3 of its records: 512, not the 896
+    // read. Must fail with DERR's MVFAIL dropped (the length) and with MWROTE not used while a file to a file reads.
+    CcpRig r;
+    REQUIRE(r.ok);
+    auto fm = std::make_shared<CountFaultMedia>(r.media->bytes(), "card");
+    r.media = fm;
+    r.sd().insert(fm, false);
+    r.run(ms(SdCard::INIT_MS + 10));
+    REQUIRE(r.mount(1, "/OODOS/A.IMG") == 0);
+    REQUIRE(r.mount(2, "/OODOS/B.IMG") == 0);
+    const std::vector<uint8_t> data = noise(96 * 128, 23);
+    put_b(r, "ERR     BIN", data);
+    open(r, "X");
+    open_file(r, 2, "ERR     BIN");
+    CHECK_EQ(gcall(r, 45, 0xFF), std::string("00 00")); // errors returned
+    r.poke(0x30000, std::vector<uint8_t>(12288, 0xEE));
+    fm->left = 8;
+    fm->armed = true;
+    Move m = dm_move(r, 12288, ep_file(0), ep(EP_RAM, 0x30000));
+    fm->armed = false;
+    CHECK_EQ(m.ret, std::string("FF 01"));
+    CHECK_EQ(m.moved, 4096u);
+    CHECK(same(mem(r, 0x30000, 4096), slice(data, 0, 4096), "the run before the error"));
+    name_fcb(r, FCB2, 13, "COPY    BIN");
+    CHECK_EQ(gcall(r, 22, FCB2), std::string("00 00"));
+    open_file(r, 2, "ERR     BIN");
+    fm->left = 2;
+    fm->armed = true;
+    m = dm_move(r, 4096, ep_file(1), ep_file(0, FCB2), 0x40000, 1);
+    fm->armed = false;
+    CHECK_EQ(m.ret, std::string("FF 01"));
+    CHECK_EQ(m.moved, 512u);
+    CHECK_EQ(gcall(r, 45, 0), std::string("00 00"));
 }
 
 // The one guard of the run's speed (the owner's answer 7, 2026-11-26): every case above passes whether DIRECT

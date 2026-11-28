@@ -137,8 +137,8 @@ VIA_IRQ_T1      = $40                  ; IFR, IER: timer 1
 VIA_IRQ_OTHERS  = $3F                  ; IFR, IER: timer 2, CB1, CB2, the shift register, CA1, CA2
 VIA_IER_SET     = $80                  ; IER: write 1 to turn on the bits that are 1 (0: turn them off)
 
-; DMA controller (module 8), revision 3 (hw/future/dma-rev3.md, option A; hw/design.md, "The DMA
-; controller"). Each channel has its own block of registers at $C400 + $10 n: channel n's register is
+; DMA controller (module 8), revision 3 (option A; hw/design.md, "The DMA controller, revision
+; 3"). Each channel has its own block of registers at $C400 + $10 n: channel n's register is
 ; DMA_ADDR + DMA_Bn (or DMA_ADDR,X with X = DMA_Bn). No SELECT: nothing is saved around a channel's set-up,
 ; in main code or an interrupt. The shared registers sit in the blocks' spare bytes. Channel 0 serves
 ; the SD card, 1 the video card's port, 2 the sound card; channel 3 does the memory-to-memory copies;

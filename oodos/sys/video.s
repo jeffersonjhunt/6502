@@ -9,14 +9,16 @@
 ;                     (bdos.s's T_DMAOP thunk maps the block and sets W2OWN)
 ;                     and every operation's parameters, read by PGET and
 ;                     PPUT, which run in W1 and put W2 back on W2OWN's block
-;                     before they return; the copies and fills by this
-;                     block's own DMAGO (MDMAGO, dmago.inc); CRTREGS through
-;                     CRTR62 (RES2); VBWORK, from the frame handler through
-;                     CALL61; VBQUIET, from the warm boot
-;   block 60 (BDOS)   DM_LOAD's file work (bdosfile.s's LOADGO, by bdos.s's
-;                     LDGO60, which puts W2 back on block 61), which calls
-;                     the BDOS's positioning and buffers: they move W2, so
-;                     they can't be called from here
+;                     before they return; the copies and fills by block
+;                     62's DMAGO (move.s: W3 is block 62 in every BDOS call);
+;                     CRTREGS through CRTR62 (RES2); VBWORK, from the frame
+;                     handler through CALL61; VBQUIET, from the warm boot
+;   block 62 (RES2)   the transfers' engine (move.s): DM_MOVE, and the
+;                     paths the shorthands below enter (DM_LOAD, DM_VWRITE,
+;                     DM_VREAD, DM_VFILL, DM_VFILLW, DM_VCOPY); its file path
+;                     calls the BDOS's file side (bdosfile.s's LDOPEN and
+;                     LDSTEP, block 60), whose positioning and buffers move
+;                     W2, and puts W2 back on this block before it returns
 ;
 ; Video card revision 2 (hw/video-rev2.md; hw/oolib.md, "Video card
 ; revision 2"; vmem.inc): the card draws from its own memory, card addresses
@@ -40,9 +42,10 @@
 ; The card's data port (PADDR, PDATA, PSTEP, PCTL) and DMA channel 1, on
 ; which the card asks, are OODOS's: the vertical-blank copies and the
 ; pointer from the frame handler, and function 83's DM_VWRITE, DM_VREAD and
-; DM_VFILL in the BDOS's time, each piece masked (PORTGO), so the interrupt
-; never meets the port half set. DM_VCOPY borrows aperture slots 2 and 3 for
-; each piece, masked, and puts them back: card to card by channel 3.
+; DM_VFILL in the BDOS's time, each piece masked (the engine's MPORT, by
+; PORTGO here), so the interrupt never meets the port half set. DM_VCOPY
+; borrows aperture slots 2 and 3 for each piece, masked, and puts them back:
+; card to card by channel 3 (the engine's MVCOPY).
 ;
 ; The vertical-blank copies (question 3): four slots, each a source in
 ; system memory, a destination in the program's card memory and a length,
@@ -74,18 +77,18 @@
 .include "sys.inc"
 .include "oodos.inc"
 .include "vmem.inc"
-.include "dmago.inc"
-.importzp PX, PP, T0, T1, T2, T3, T4, T5, SG ; the BDOS's (bdos.inc)
+.importzp PA, PX, PP, T0, T1, T2, T3, T4, T5, SG ; the BDOS's (bdos.inc)
 .import RETFF, PGET, PPUT, SEGOK, OSWIN, AMAP
 .importzp SRCP, DSTP, DCOUNT           ; bios.s's
-.import DSAVE, DLEFT, DPIECE           ; bios.s's: DMAGO's (dmago.inc's copy here)
+.import DMAGO                          ; move.s's, block 62's
 .importzp EVP                          ; irq.s's
 .import EVON, EVBLK, CLOCKS
 .import MXS, MYS                       ; input.s's
 .import CRTREGS, CVA                   ; crt.s's (CRTREGS through CRTR62, below)
-.import LDGO60                         ; bdos.s's: bdosfile.s's LOADGO, DM_LOAD's file work, W2 put back
+.import DMMOVE, MPORT, MVCOPY, MFILE, MLEN, MDONE, MSA, MDA, MDK ; move.s's: the engine
 .export F_DMAOP, VBWORK, VBQUIET, VBON, DMAWARM, BANK8
-.export LFCB, LREC, LCNT, LDST, LDONE
+.export LFCB, LREC, LDONE
+.export PORTGO, CSRCOK, CDSTOK, VLEN, VLEFT ; the engine's video row
 
 SLOT_MAX        = DM_BUDGET            ; a slot's bytes at most, and all four's
 
@@ -95,10 +98,8 @@ BANK8:          .res    1              ; bit 7: DM_BANK8 done, bank 8 the progra
 PSTAGE:         .res    4              ; X and Y as they go to the sprite's entry
 FILLB:          .res    1              ; DM_FILL's byte, a DMA's source
 FILLH:          .res    1              ; DM_VFILLW's high byte, the second pass's source
-LFCB:           .res    2              ; DM_LOAD's: the FCB, the next record, the records left,
-LREC:           .res    3              ;   the next destination, and the records loaded
-LCNT:           .res    2
-LDST:           .res    3
+LFCB:           .res    2              ; the file path's (move.s's MFILE, bdosfile.s's LDSTEP): the FCB, the
+LREC:           .res    3              ;   next record, and the records read
 
 ; F1 (review r1): these stay in SYSBSS, the system block's $0300-$07FF: DMA sources named by their physical
 ; address there (SYS_BLOCK * $4000 + the label).
@@ -123,13 +124,10 @@ PTRFULL:        .res    1              ; VIDEO_SPRX_FULL for a full-resolution p
 PHOTX:          .res    1              ; its hotspot
 PHOTY:          .res    1
 VMAP:           .res    8              ; DM_INFO's W1 map, as it is made
-VLEN:           .res    2              ; a destination's length less 1, for its checks
+VLEN:           .res    3              ; a destination's length less 1, for its checks (24 bits: the engine's)
 VSRC:           .res    3              ; DM_VBSET's source and destination
 VDST:           .res    3
 VLEFT:          .res    2              ; the port's and DM_VCOPY's bytes left (0: 65,536)
-PMODE:          .res    1              ; PORTRUN's channel mode and the port's PCTL
-PPCTL:          .res    1
-PPIECE:         .res    1              ; PORTRUN's piece's high byte: >PORT_PIECE_W, or >PORT_PIECE_B for a fill
 
 .segment "MEDIA"
 
@@ -143,7 +141,7 @@ F_DMAOP:        LDX     PX
                 TAX
                 JMP     (DMJUMPS,X)
 DMJUMPS:        .word   DM_INFOX, DM_LOADX, DM_COPYX, DM_FILLX, DM_VBSETX, DM_POINTERX, DM_CONSOLEX
-                .word   DM_VWRITEX, DM_VREADX, DM_VFILLX, DM_VCOPYX, DM_BANK8X, DM_VFILLWX
+                .word   DM_VWRITEX, DM_VREADX, DM_VFILLX, DM_VCOPYX, DM_BANK8X, DM_VFILLWX, DM_MOVEX
 .assert (* - DMJUMPS) / 2 = DM_OPS, error, "DMJUMPS has an entry for each of oodos.inc's DM_*"
 
 DMFF:           JMP     RETFF
@@ -200,7 +198,7 @@ CSRCOK:         LDA     CLOCKS
                 LDA     SG + 1
                 ADC     VLEN + 1
                 LDA     SG + 2
-                ADC     #0
+                ADC     VLEN + 2
                 BCS     @no            ; past $FFFFFF
                 CMP     VIDEO_MEMSIZE  ; (carry set: past the fitted memory)
                 RTS
@@ -226,6 +224,7 @@ LENSET:         SEC
                 TXA
                 SBC     #0
                 STA     VLEN + 1
+                STZ     VLEN + 2
                 RTS
 
 ; A = the card's memory in 64 KB units (0 with no video card), X =
@@ -323,7 +322,8 @@ BITS:           .byte   $01, $02, $04, $08, $10, $20, $40, $80
 
 ; +1-2 the FCB, +3-5 the first record, +6-7 the count (1-512), +8-10 the
 ; destination, checked here (the count, the destination's 128 x count
-; bytes); the file's part is block 60's (LOADGO).
+; bytes): the engine's file path (move.s's MFILE), 128 x count bytes. +6-7
+; get the records loaded (LDONE); A = MFILE's, X = 0.
 DM_LOADX:       BLOCK
                 JSR     PGET
                 STA     LFCB
@@ -336,24 +336,18 @@ DM_LOADX:       BLOCK
                 CPX     #3
                 BNE     @rec
                 JSR     PGET
-                STA     LCNT
+                STA     MLEN + 1       ; MLEN: the count x 256, then / 2
                 JSR     PGET
-                STA     LCNT + 1
+                STA     MLEN + 2
                 JSR     GETSG
-                LDA     SG
-                STA     LDST
-                LDA     SG + 1
-                STA     LDST + 1
-                LDA     SG + 2
-                STA     LDST + 2
-                LDA     LCNT           ; 1-512
-                ORA     LCNT + 1
+                LDA     MLEN + 1       ; 1-512
+                ORA     MLEN + 2
                 BEQ     @no
-                LDA     LCNT
+                LDA     MLEN + 1
                 SEC
                 SBC     #1
                 TAX                    ; X/A = count - 1, 0-511
-                LDA     LCNT + 1
+                LDA     MLEN + 2
                 SBC     #0
                 CMP     #2
                 BCS     @no
@@ -367,11 +361,37 @@ DM_LOADX:       BLOCK
                 STA     VLEN
                 JSR     DSTOK
                 BCS     @no
-                JMP     LDGO60
+                STZ     MLEN           ; the count x 128 bytes
+                LSR     MLEN + 2
+                ROR     MLEN + 1
+                ROR     MLEN
+                LDX     #2
+@dst:           LDA     SG,X
+                STA     MDA,X
+                DEX
+                BPL     @dst
+                LDA     #EP_RAM
+                STA     MDK
+                JSR     MFILE          ; (back with W2 on this block)
+                PHA
+                CLC                    ; the block's +6-7: the records loaded
+                LDA     PA
+                ADC     #6
+                STA     PP
+                LDA     PX
+                ADC     #0
+                STA     PP + 1
+                LDA     LDONE
+                JSR     PPUT
+                LDA     LDONE + 1
+                JSR     PPUT
+                PLA
+                LDX     #0
+                RTS
 @no:            JMP     RETFF
 
 ; +1-3 the source, +4-6 the destination, +7-8 the length (0: 65,536): by
-; DMAGO, 2 KB a block, interrupts taken between.
+; DMAGO, in its blocks (4 KB in words, 2 KB in bytes), interrupts taken between.
 DM_COPYX:       BLOCK
                 JSR     GETSG
                 LDX     #2
@@ -401,7 +421,7 @@ DM_COPYX:       BLOCK
                 BPL     @sg
                 JSR     SRCOK
                 BCS     @no
-                JSR     MDMAGO
+                JSR     DMAGO
                 JMP     DM00
 @no:            JMP     RETFF
 
@@ -438,7 +458,7 @@ DM_FILLX:       BLOCK
                 LDA     #1
                 STA     DCOUNT
                 STZ     DCOUNT + 1
-                JSR     MDMAGO          ; the first byte
+                JSR     DMAGO          ; the first byte
                 LDA     VLEN           ; the rest: length - 1 bytes, from the first to the second on
                 ORA     VLEN + 1
                 BEQ     @done
@@ -456,7 +476,7 @@ DM_FILLX:       BLOCK
                 INC     DSTP + 1
                 BNE     @go
                 INC     DSTP + 2
-@go:            JSR     MDMAGO
+@go:            JSR     DMAGO
 @done:          JMP     DM00
 @no:            JMP     RETFF
 
@@ -670,13 +690,13 @@ DM_VWRITEX:     BLOCK
                 BCS     @no
                 LDA     #DMA_DEMAND_OUT
                 LDX     #VIDEO_PCTL_DRQ
-                JMP     PORTRUN
+                JMP     VPORT
 @no:            JMP     RETFF
 
 ; +1-3 the source (card), +4-6 the destination (physical), +7-8 the length.
 DM_VREADX:      BLOCK
                 JSR     GETSG
-                JSR     SG2DST         ; (DSTP: the card's address, as PORTRUN takes it)
+                JSR     SG2DST         ; (DSTP: the card's address, as MPORT takes it)
                 JSR     GETSG
                 JSR     SG2SRC         ; (SRCP: the physical one)
                 JSR     GETLEN
@@ -687,7 +707,7 @@ DM_VREADX:      BLOCK
                 BCS     @no
                 LDA     #DMA_DEMAND_IN
                 LDX     #VIDEO_PCTL_DRQ | VIDEO_PCTL_FROM
-                JMP     PORTRUN
+                JMP     VPORT
 @no:            JMP     RETFF
 
 ; +1 the byte, +2-4 the destination (card), +5-6 the length: from FILLB,
@@ -708,7 +728,7 @@ DM_VFILLX:      BLOCK
                 STA     SRCP + 2
                 LDA     #DMA_DEMAND_OUT | DMA_HOLD
                 LDX     #VIDEO_PCTL_DRQ
-                JMP     PORTRUN
+                JMP     VPORT
 @no:            JMP     RETFF
 
 ; +1-2 the word (low byte first), +3-5 the destination (card), +6-7 the
@@ -785,7 +805,8 @@ WPASS:          STA     SRCP
                 STA     SRCP + 2
                 LDA     #DMA_DEMAND_OUT | DMA_HOLD
                 LDX     #VIDEO_PCTL_DRQ
-                JMP     PORTLOOP
+                LDY     #2
+                JMP     MPORT
 .assert ^FILLB_PHYS = ^FILLH_PHYS, error, "WPASS's sources share a bank"
 
 ; +1-3 the source (card, the fitted memory), +4-6 the destination (card,
@@ -810,28 +831,17 @@ DM_VCOPYX:      BLOCK
                 BPL     @sg
                 JSR     CSRCOK
                 BCS     @no
-@piece:         JSR     VPIECE         ; DCOUNT: this piece, SRCP and DSTP its windows' addresses
-                PHP
-                SEI
-                LDX     #3
-@save:          LDA     VIDEO_SLOT2,X
-                PHA
+                LDX     #2
+@v:             LDA     VSRC,X
+                STA     MSA,X
+                LDA     VDST,X
+                STA     MDA,X
                 DEX
-                BPL     @save
-                JSR     VBANKS
-                JSR     MDMAGO
-                LDX     #0
-@back:          PLA
-                STA     VIDEO_SLOT2,X
-                INX
-                CPX     #4
-                BNE     @back
-                PLP
-                JSR     VNEXT          ; on by the piece: carry set when done
-                BCC     @piece
+                BPL     @v
+                JSR     V2MLEN
+                JSR     MVCOPY
                 JMP     DM00
 @no:            JMP     RETFF
-.assert VIDEO_SLOT3 = VIDEO_SLOT2 + 2, error, "DM_VCOPY keeps slots 2 and 3 as four bytes"
 
 ; The pieces' helpers: SG to SRCP or DSTP, and back; the length to VLEN
 ; (less 1) and the bytes left (VLEFT, 0: 65,536).
@@ -879,120 +889,59 @@ GETLEN:         JSR     PGET
                 LDA     VLEFT
                 JMP     LENSET
 
-; SRCP (physical) and DSTP (card) on, VLEFT bytes (0: 65,536) through the
-; port by channel 1, A its mode and X the port's PCTL: in pieces of
-; PORT_PIECE_W at most (words: channel 1's CARD is $19, WIDE) or, for a fill
-; (HOLD moves bytes), PORT_PIECE_B, 2,048 cycles either way (the piece rule
-; for a masked piece, sys.inc), each masked, the port and the channel set for it, so
-; that the frame handler's copies may come between. PORTRUN, at the port's
-; step 1, ends the function: A = X = 0, or $FF if a piece timed out
-; (PORTGO), the pieces after it not run. PORTLOOP, at step 2 (DM_VFILLW's
-; passes: each piece's card address on by twice its bytes), returns carry
-; set if a piece timed out, clear when all ran. One loop, PORTPIECES, made
-; twice, so that DM_VWRITE, DM_VREAD and DM_VFILL pay nothing for the step
-; (GW-BASIC's PEEK and POKE of its screen page are one of each: 33 cycles
-; once, when the step was a variable and PORTRUN called PORTLOOP).
-PORT_PIECE_W    = 4096                 ; words, a cycle each (the port takes a word as two PDATA accesses)
-PORT_PIECE_B    = 2048                 ; bytes: a fill
-.assert PORT_PIECE_W / 2 <= PIECE_MASKED && PORT_PIECE_B <= PIECE_MASKED, error, "a port piece is masked"
-.macro PORTPIECES step, ends
-                STA     PMODE
-                STX     PPCTL
-                AND     #DMA_HOLD      ; the piece: words, or a fill's bytes
-                BEQ     @words
-                LDA     #>PORT_PIECE_B
-                BRA     @size
-@words:         LDA     #>PORT_PIECE_W
-@size:          STA     PPIECE
-@piece:         LDA     VLEFT + 1      ; this piece: PPIECE pages, or what is left
-                BEQ     @last          ; (0: 65,536 left, a whole piece)
-                CMP     PPIECE
-                BCC     @last
-                STZ     DCOUNT
-                LDA     PPIECE
-                STA     DCOUNT + 1
-                BRA     @go
-@last:          LDA     VLEFT
-                ORA     VLEFT + 1
-                BEQ     @full
-                LDA     VLEFT
-                STA     DCOUNT
-                LDA     VLEFT + 1
-                STA     DCOUNT + 1
-                BRA     @go
-@full:          STZ     DCOUNT
-                LDA     PPIECE
-                STA     DCOUNT + 1
-@go:            PHP
-                SEI
-                LDX     #2             ; channel 1's own block: no SELECT to save
-@regs:          LDA     SRCP,X
-                STA     DMA_ADDR + DMA_B1,X
-                LDA     DSTP,X
-                STA     VIDEO_PADDR,X
-                DEX
-                BPL     @regs
-                LDA     DCOUNT
-                STA     DMA_COUNT + DMA_B1
-                LDA     DCOUNT + 1
-                STA     DMA_COUNT + DMA_B1 + 1
-                LDA     #step
-                STA     VIDEO_PSTEP
-                STZ     VIDEO_PSTEP + 1
-                LDA     PMODE
-                LDX     PPCTL
-                JSR     PORTGO
+; DM_VWRITE's, DM_VREAD's and DM_VFILL's end: VLEFT bytes (0: 65,536)
+; from SRCP (physical) and DSTP (card) on by the engine's port path (move.s's
+; MPORT, at the port's step 1, VLEFT its count), A the channel's mode and X
+; the port's PCTL.
+; A = X = 0, or $FF if a piece didn't end (PORTGO), the pieces after it not
+; run (review F4).
+VPORT:          LDY     #1
+                JSR     MPORT
                 BCS     @late
-                PLP
-.repeat step                           ; on by the piece, times the step: the card's address
-                CLC
-                LDA     DSTP
-                ADC     DCOUNT
-                STA     DSTP
-                LDA     DSTP + 1
-                ADC     DCOUNT + 1
-                STA     DSTP + 1
-                BCC     :+
-                INC     DSTP + 2
-:
-.endrepeat
-                LDA     PMODE          ; and the physical one, unless held (a fill)
-                AND     #DMA_HOLD
-                BNE     @left
-                CLC
-                LDA     SRCP
-                ADC     DCOUNT
-                STA     SRCP
-                LDA     SRCP + 1
-                ADC     DCOUNT + 1
-                STA     SRCP + 1
-                BCC     @left
-                INC     SRCP + 2
-@left:          SEC
-                LDA     VLEFT
-                SBC     DCOUNT
-                STA     VLEFT
+                JMP     DM00
+@late:          JMP     RETFF
+
+; The engine's MLEN = VLEFT (0: 65,536). Uses A.
+V2MLEN:         LDA     VLEFT
+                STA     MLEN
                 LDA     VLEFT + 1
-                SBC     DCOUNT + 1
-                STA     VLEFT + 1
+                STA     MLEN + 1
+                STZ     MLEN + 2
                 ORA     VLEFT
-                BEQ     @end
-                JMP     @piece
-.if ends
-@end:           JMP     DM00
-@late:          PLP                    ; a piece that didn't end: refused (review F4)
-                JMP     RETFF
-.else
-@end:           CLC
-                RTS
-@late:          PLP                    ; a piece that didn't end: carry set
-                SEC
-                RTS
-.endif
-.endmacro
-PORTRUN:        PORTPIECES 1, 1
-PORTLOOP:       PORTPIECES 2, 0
-.assert <PORT_PIECE_W = 0 && <PORT_PIECE_B = 0, error, "PORTRUN's pieces are whole pages"
+                BNE     @done
+                INC     MLEN + 2
+@done:          RTS
+
+; DM_MOVE (interface version 21): the engine (move.s's DMMOVE) reads the
+; block and runs the path; A its result, X 0, and +1-3 the bytes moved (A = X
+; = $FF if a port piece didn't end, the pieces before it moved), or, nothing
+; done, A = $FE and X = $FF busy, A = X = $FF refused. A physical error's
+; +1-3 are DERR's (move.s's MVFAIL).
+DM_MOVEX:       BLOCK
+                JSR     DMMOVE         ; (back with W2 on this block)
+                BCS     @done
+                PHA
+                CLC                    ; the block's +1-3: the bytes moved
+                LDA     PA
+                ADC     #1
+                STA     PP
+                LDA     PX
+                ADC     #0
+                STA     PP + 1
+                LDX     #0
+@put:           LDA     MDONE,X
+                JSR     PPUT
+                INX
+                CPX     #3
+                BNE     @put
+                PLA
+                LDX     #0
+                CMP     #$FF           ; a port piece that didn't end: X $FF too (review b F2)
+                BNE     @done
+                DEX
+                CLC
+@done:          RTS
+
 
 ; Channel 1 to or from the card's port, masked by the caller, the
 ; channel's address and count (its own block) and the port's PADDR and PSTEP
@@ -1022,141 +971,6 @@ PORTGO:         STA     DMA_MODE + DMA_B1 ; (STA and STX absolute: the tests wat
                 LDA     #DMA_CH1
                 STA     DMA_STATUS
                 RTS
-
-; DM_VCOPY's next piece from VSRC and VDST, VLEFT bytes left (0: 65,536):
-; DCOUNT the least of the piece (VC_PIECE_W with the two of one parity,
-; words; else VC_PIECE_B, bytes), VLEFT, and the bytes to the end of each's
-; bank; SRCP slot 2's window's address for VSRC, DSTP slot 3's for VDST
-; (the aperture's own: CVA). It runs masked (it borrows slots 2 and 3), so
-; it keeps the masked piece's bound, 2,048 cycles; within DMAGO's block, so
-; DMAGO runs it as one.
-VC_PIECE_W      = 2048
-VC_PIECE_B      = 1024
-.assert VC_PIECE_W / 2 * 2 <= PIECE_MASKED && VC_PIECE_B * 2 <= PIECE_MASKED, error, "DM_VCOPY's piece is masked"
-.assert VC_PIECE_W <= DMA_CHUNK_W && VC_PIECE_B <= DMA_CHUNK_B, error, "DMAGO runs a DM_VCOPY piece as one block"
-VPIECE:         LDA     VSRC           ; this piece's size, by the parities
-                EOR     VDST
-                LSR     A
-                LDA     #>VC_PIECE_W
-                BCC     @size
-                LDA     #>VC_PIECE_B
-@size:          STA     T0
-                LDA     VLEFT + 1
-                BEQ     @tiny
-                CMP     T0
-                BCC     @tiny
-                STZ     DCOUNT
-                LDA     T0
-                STA     DCOUNT + 1
-                BRA     @banks
-@tiny:          LDA     VLEFT
-                ORA     VLEFT + 1
-                BEQ     @full
-                LDA     VLEFT
-                STA     DCOUNT
-                LDA     VLEFT + 1
-                STA     DCOUNT + 1
-                BRA     @banks
-@full:          STZ     DCOUNT
-                LDA     T0
-                STA     DCOUNT + 1
-@banks:         LDX     #VSRC - VSRC   ; each side: at most $4000 less its offset in the bank
-                JSR     @limit
-                LDX     #VDST - VSRC
-                JSR     @limit
-                LDA     VSRC           ; the windows: slots 2 and 3's + the offsets, $E08000 and
-                STA     SRCP           ; $E0C000 (B7: CVA, crt.s's, the bank; the rest the same)
-                LDA     VSRC + 1
-                AND     #$3F
-                ORA     #>(VM_APERTURE + 2 * VM_BANK)
-                STA     SRCP + 1
-                LDA     CVA
-                STA     SRCP + 2
-                LDA     VDST
-                STA     DSTP
-                LDA     VDST + 1
-                AND     #$3F
-                ORA     #>(VM_APERTURE + 3 * VM_BANK)
-                STA     DSTP + 1
-                LDA     CVA
-                STA     DSTP + 2
-                RTS
-@limit:         SEC                    ; T0/T1 = $4000 - (the address AND $3FFF)
-                LDA     #0
-                SBC     VSRC,X
-                STA     T0
-                LDA     VSRC + 1,X
-                AND     #$3F
-                STA     T1
-                LDA     #>VM_BANK
-                SBC     T1
-                STA     T1
-                LDA     T0             ; DCOUNT the less of the two
-                CMP     DCOUNT
-                LDA     T1
-                SBC     DCOUNT + 1
-                BCS     @keep
-                LDA     T0
-                STA     DCOUNT
-                LDA     T1
-                STA     DCOUNT + 1
-@keep:          RTS
-.assert VDST = VSRC + 3, error, "VPIECE reaches VDST from VSRC"
-.assert ((VM_APERTURE + 2 * VM_BANK) & $3FFF) = 0 && ((VM_APERTURE + 3 * VM_BANK) & $3FFF) = 0, error, "the windows on banks"
-
-; Slots 2 and 3 on VSRC's and VDST's banks (the address / $4000: its top
-; two bytes shifted), masked by the caller.
-VBANKS:         LDX     #VSRC - VSRC
-                LDY     #0
-                JSR     @bank
-                LDX     #VDST - VSRC
-                LDY     #2
-@bank:          LDA     VSRC + 1,X     ; the bank: (top byte x 4) + (middle byte / 64), 10 bits
-                ASL     A
-                LDA     VSRC + 2,X
-                ROL     A
-                STA     T0
-                LDA     #0
-                ROL     A
-                STA     T1
-                LDA     VSRC + 1,X
-                ASL     A
-                ASL     A
-                LDA     T0
-                ROL     A
-                STA     VIDEO_SLOT2,Y
-                LDA     T1
-                ROL     A
-                STA     VIDEO_SLOT2 + 1,Y
-                RTS
-
-; On by DCOUNT: VSRC, VDST and VLEFT; carry set when none is left.
-VNEXT:          LDX     #VSRC - VSRC
-                JSR     @add
-                LDX     #VDST - VSRC
-                JSR     @add
-                SEC
-                LDA     VLEFT
-                SBC     DCOUNT
-                STA     VLEFT
-                LDA     VLEFT + 1
-                SBC     DCOUNT + 1
-                STA     VLEFT + 1
-                ORA     VLEFT
-                CLC
-                BNE     @more
-                SEC
-@more:          RTS
-@add:           CLC
-                LDA     VSRC,X
-                ADC     DCOUNT
-                STA     VSRC,X
-                LDA     VSRC + 1,X
-                ADC     DCOUNT + 1
-                STA     VSRC + 1,X
-                BCC     @c
-                INC     VSRC + 2,X
-@c:             RTS
 
 ; The frame handler's (irq.s's VIDSRV, through CALL61, masked, after EVALL,
 ; while VBON): each slot whose EV_VBGO bit is set written through the
@@ -1356,12 +1170,6 @@ DMAWARM:        LDA     DMA_ID
 ; Each channel's CARD as OODOS leaves it, 0-6: the SD card, the video card's port, the sound card, then none.
 WARMCARD:       .byte   DMA_MOD_SD, DMA_WIDE | DMA_MOD_VIDEO, DMA_WIDE | DMA_MOD_SOUND, DMA_WIDE | DMA_NONE
                 .byte   DMA_NONE, DMA_NONE, DMA_NONE
-
-
-; DMAGO and DMA3W again, as bios.s's (dmago.inc, one source): this block's
-; copies call them without leaving it. The DMA campaign merges the two.
-.segment "MEDIA"
-                DMAGO_CODE MDMAGO, MDMA3W
 
 ; crt.s's CRTREGS (block 61) for DM_CONSOLE and DM_BANK8: from block 62's
 ; code window (RES2: W3 is block 62 in every BDOS call), W2 on block 61 for

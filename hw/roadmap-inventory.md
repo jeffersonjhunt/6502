@@ -73,8 +73,8 @@ Settle it, or leave it out on purpose. Status: open. Size: S (the decision). Whe
 
 **O12. A sound-card load from an open file, through OODOS's buffer.** Status: taken into the DMA campaign
 (roadmap phase 2, step 4): the `SN_*` loads take a file as their source, through a buffer the caller lends
-(hw/future/dma-rev3.md, M8). Size: M. Where: hw/oodos.md:7228; hw/design.md:4755-4760 (Q14);
-hw/future/dma-rev3.md. 1.0: yes (phase 2).
+(the DMA spec's M8; built in OODOS 0.22: hw/oodos.md, "OODOS 0.22"). Size: M. Where: hw/oodos.md:7228;
+hw/design.md:4755-4760 (Q14); hw/oodos.md, "The transfer framework". 1.0: yes (phase 2).
 
 **O13. IOCTL/IOCTL$ and installed device drivers.** GW-BASIC's manual has them; they need OODOS support first.
 Status: after 1.0 (the owner, G16). Size: M. Where: hw/oodos.md:5190. 1.0: no.
@@ -147,8 +147,9 @@ hook can draw again. Status: a design question; until then the rule is "after GX
 Size: M. Where: hw/oolib.md:1536. 1.0: no.
 
 **L6. DM_LOAD straight to card memory**, with no staging buffer. Status: taken into the DMA campaign (roadmap phase
-2, step 4): `DM_MOVE`'s file to video memory path, straight into a borrowed aperture slot (hw/future/dma-rev3.md,
-open question 9, M7). Size: M. Where: hw/oolib.md:1501 (3); memory video-rev2.md; hw/future/dma-rev3.md. 1.0: yes
+2, step 4): `DM_MOVE`'s file to video memory path, straight into a borrowed aperture slot (the DMA spec's
+open question 9, M7; built in OODOS 0.22). Size: M. Where: hw/oolib.md:1501 (3); memory video-rev2.md; hw/oodos.md,
+"The transfer framework". 1.0: yes
 (phase 2).
 
 **L7. A worst-case sweep of the frame's phase.** The latest copy end (line 505) is sampled, not a worst case.
@@ -243,7 +244,7 @@ header says) and fuller RSID support (VIC-II raster interrupt, CIA 2, NMI sample
 baseline. Status: none scheduled. Size: L. Where: hw/design.md:4755-4760; EMULATOR_PLAN.md:919-922. 1.0: no.
 
 **S2. WIDE on the DATA port, and a `fwslots=` machine option.** WIDE on the DATA port is taken into the DMA
-campaign (roadmap phase 2, step 4; hw/future/dma-rev3.md, M5: CARD `$1A`): built in OODOS 0.21 (2026-11-27,
+campaign (roadmap phase 2, step 4; the DMA spec's M5: CARD `$1A`): built in OODOS 0.21 (2026-11-27,
 feat/dma-rev3's D4; hw/oodos.md, "OODOS 0.21"). `fwslots=` stays after 1.0 (roadmap
 phase 6). Size: S each. Where: hw/design.md:4755-4760; hw/oodos.md:7228-7230. 1.0: yes for WIDE (phase 2); no for
 `fwslots=`.

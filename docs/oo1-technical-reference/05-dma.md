@@ -4,7 +4,8 @@ The DMA controller, revision 3 (module 8, `$C400`, ID `$83`): eight channels, ea
 own, memory to memory copies and fills, and transfers for the cards, which ask by module ID.
 
 The design record, for the reasons: [hw/design.md, "The DMA controller, revision 3"](../../hw/design.md#the-dma-controller-revision-3)
-(revision 2's SELECT window retired, [hw/future/dma-rev3.md](../../hw/future/dma-rev3.md)) and [the B2
+(revision 2's SELECT window retired by the DMA campaign, [hw/oodos.md, "OODOS
+0.21"](../../hw/oodos.md#oodos-021-dma-revision-3-and-wide)) and [the B2
 migration](../../hw/design.md#the-b2-migration-revision-1-dropped).
 
 ## The controller
@@ -190,7 +191,11 @@ A reserved XFER or DIR (`%11`) never runs. A block channel with no card behind i
 module) still runs when REQ starts it: card to memory writes `$FF`, the floating bus.
 
 OODOS's BIOS reads the SD card on channel 0 and copies M:, the RAM disk, on channel 3
-([hw/oodos.md, "BIOS"](../../hw/oodos.md#bios)). Its pieces are sized by cycles, not bytes (the piece rule, OODOS
+([hw/oodos.md, "BIOS"](../../hw/oodos.md#bios)). Since OODOS 0.22 every transfer a program asks for goes through one
+engine, the transfer framework (function 83's `DM_MOVE` and its shorthands, function 82's loads; [the Programmer's
+Guide](../oodos-programmers-guide/07-function-reference.md#bdos-83)), which chooses the channels by the two ends:
+channel 0 for a file's sectors, 1 for the video port, 2 for the sound card's DATA, 3 for memory to memory (and
+OODOS's one DMAGO, in its resident code), and reads ACTIVE first for the channels it needs. Its pieces are sized by cycles, not bytes (the piece rule, OODOS
 0.21): a piece with interrupts on holds the CPU 4,096 cycles at most, one with them masked 2,048 (one more cycle
 for a piece that starts at an odd address). Its copies on
 channel 3 (CARD `$18`, WIDE) go 4 KB at a time in words, or 2 KB in bytes when the two addresses' parities differ,
@@ -204,7 +209,9 @@ Since OOLIB's L3, channel 2 is OODOS's too: its function 82 sends the sound card
 note blocks, a firmware image) into the card's DATA on it, and feeds the card's stream from two buffers of a
 program's when the card asks, 8 KB a piece in words (CARD `$1A`, WIDE: 4,096 cycles at most with the CPU held, for
 the same reason), the stream's with its IEN bit set so that the next piece starts at each terminal count
-([chapter 7](07-sound.md#under-oodos)). The warm boot aborts the channel.
+([chapter 7](07-sound.md#under-oodos)). Since OODOS 0.22 a load's data may come from a file, through a buffer the
+program lends: channel 0 fills it, then channel 2 empties it into DATA, a buffer's worth at a time. The warm boot
+aborts the channel.
 
 ## Channel 1: the video card's data port
 

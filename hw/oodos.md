@@ -6292,11 +6292,375 @@ offsets up to `$BFFF` it names the CPU's own addresses: a PEEK of VARPTR's resul
   offset in the segment), and is refused whole if it passes `$FFFFF`, meets bank 8, or has a 16 KB block 83 won't
   copy from (a 1-byte probe of each). USR under any segment but 0 is Illegal function call.
 
+## OODOS 0.22: the transfer framework ##
+
+Built 2026-11-28 (branch feat/dma-move, units F1-F6, the DMA campaign's branch (b), the spec's M7-M11). OOLIB's
+interface 21: function 83's `DM_MOVE` and function 82's loads from a source endpoint. The ROM is unchanged (BIOS
+0.24). The framework's design is [below](#the-transfer-framework).
+
+### As built ###
+
+- **F1: one DMAGO.** DMAGO and DMA3W live once, in a new source, `move.s`, in block 62's resident code (RES2, linked
+  last, so nothing before it in block 62 moves); `dmago.inc`, its two copies (block 61's and the media block's
+  MDMAGO) and its SYSBSS variables went (DLEFT, DSAVE, DPIECE are RESBSS now). W3 is block 62 in every BDOS and BIOS
+  call; cold boot, in the CCP's block with W3 on it, reaches DMAGO's callers (BINIT's screen clear, MFORMAT, its
+  own PUT) through one door, COLD62: CALL62 with X = `R62_COLD` and Y a `C62_*`. R62TAB's cold-boot entry became the
+  door (CLKINIT its Y = 0), so R62TAB and the rest of RES keep their bytes.
+- **F2: the engine and `DM_MOVE`.** `DMMOVE` reads the block, refuses what isn't a path, checks both ends (RAM by
+  SEGOK 64 KB at a time and OSWIN for a destination; video by CSRCOK/CDSTOK, VLEN 24 bits), reads `DMA_ACTIVE` for
+  the path's channels, and runs it. The paths: MEMRUN (RAM to RAM, DMAGO), MPORT (RAM and video through the port,
+  each piece masked and armed, counting in video.s's VLEFT as PORTPIECES did; MPORTN gives it 64 KB a call), MVCOPY
+  (video to video through slots 2 and 3), MFILE (a file to RAM or video, by the file side's steps). The shorthands
+  (`DM_LOAD`, `DM_VWRITE`, `DM_VREAD`, `DM_VFILL`, `DM_VFILLW`, `DM_VCOPY`) keep their blocks and checks and enter the
+  paths directly; `DM_COPY` and `DM_FILL` call DMAGO. PORTPIECES (PORTRUN, PORTLOOP), VPIECE, VBANKS, VNEXT, LCNT,
+  LDST and bdos.s's LDGO60 went. bdosfile.s's LOADGO is calls that return: LDOPEN, LDSTEP (a run, T2 sectors from
+  LBA with the drive selected, or a record, SRCP its physical address in the BDOS's buffer), LDADV, LDEND; RUNGO's
+  select is RUNSEL.
+- **F3: the sound row.** Function 82's five loads take a 6-byte source endpoint and, after their last field, a
+  4-byte lent buffer (read only for a file). sound.s keeps the busy test, XBUSY, the record and the close; the engine
+  moves the data (MSOUND: from RAM by MSEND, DMALOAD's loop; from a file, a buffer's worth at a time). XOPEN (SYSBSS)
+  marks a load in the call, and bdos.s's DERR and ABORT call the engine's ENGFAIL then (XABORT: XFERABORT, XDONE).
+  DMALOAD, SRCOK, SRC6's address half and LDLEN went. lib/sid.s, lib/mu.s and utils/sndfw.s moved to the new blocks.
+- **F4: files as destinations.** WRITEREC in halves (WRPREP, WRDONE) and RWRITE1's positioning (RWPOS); the
+  engine's WROPEN and WRSTEP hand back the record's place in its buffer, and the engine puts the record's bytes
+  there by DMAGO, 128 or the length's last: a last record that isn't whole keeps the file's bytes past them, or
+  zeros in a block the write takes. RAM straight; video and another file through the lent buffer.
+
+### Differences from the plan ###
+
+- **The cold boot's doors** are one R62TAB entry with Y choosing (above), not three entries: three more words in
+  R62TAB would have moved all of RES after it.
+- **VBANKS went** with VPIECE: the file path sets slot 3 with W2 on the BIOS's block, where the media block's VBANKS
+  can't be called, so the engine's SLOTSET serves both paths.
+- **LDGO60 went** rather than becoming a call: the engine sets W2 and W2OWN itself and calls the file side.
+- **The port path counts in VLEFT** (16 bits), as PORTPIECES did, and DM_MOVE's MPORTN feeds it 64 KB at a time.
+  Counting in the engine's 24-bit MLEN first put GW-BASIC's PEEK and POKE of its screen page at 4,780 and 4,168
+  cycles, past their ceilings (4,696, 4,085); rewritten before any commit.
+- **The test of a stray in a load** (test_oodos_sound) waits for XBUSY and the card's STATUS XFER, not channel 2's
+  ACTIVE: a piece holds the CPU for all of its run, so no instruction runs while ACTIVE is set.
+- **The lent buffer's "overlap"** is with the FCBs the call reads or writes: no path through the buffer has a RAM
+  end.
+- **A disk error mid-load** is tested with a card that fails its reads, not one ejected: an ejection takes A: away
+  too and ends the program.
+- **F4's write side** doesn't borrow the program's DMA segment (plan-b's mechanism, through DIN and DSEG): a DERR
+  or ABORT in the write would have left it changed, and DSEG's 128-byte check would refuse a last record that isn't
+  whole near OODOS's memory. The record's place in the buffer is handed back, as the read side's is, and DMAGO
+  moves the bytes. The guard that the program's DMA address and segment are unchanged stays as a check, with no
+  mutant.
+- **The tests** are in test_oodos_video, test_oodos_load and test_oodos_sound, beside the operations they shorten,
+  rather than a new test_oodos_move.
+
+### Review r1 ###
+
+- **F1 (a fix):** the RAM-to-file path (MWFILL) advanced its source, length and count by DCOUNT after WRDONE; the
+  first write after a function 15 open stamps the update in the directory, and on M: (MDISK's COPY512) or an
+  apple-do drive (COPY) that write leaves DCOUNT its own. The record's count is kept in MRLEFT across it. The other
+  paths that keep state across a BDOS or BIOS call were read for the same fault (MFFILL's runs and records, the
+  writes' WRSTEP, LDADV, LDEND and RWPOS's positioning, the sound row, a file to a file); each takes its count
+  again, or keeps it in the engine's own state.
+- **F2 (a fix):** `DM_MOVE`'s port piece that doesn't end gives A = X = `$FF` (DM_MOVEX had given X 0); a physical
+  error in modes `$FE` and `$FF` writes the bytes moved before it to +1-3 (DERR's call of the engine's MVFAIL, for
+  function 83 with a block whose +0 is `DM_MOVE`; a file to a file keeps its written count in MWROTE while it
+  reads).
+- **F3 (the books only):** a physical error partway through a `DM_MOVE` into a file, in modes `$FE` and `$FF`,
+  returns without LDEND, so the program's FCB is as it was before the call and a close writes the file without the
+  blocks the call had taken. Function 34's multi-record
+  write keeps its records (MERR's MBACK); `DM_MOVE` doesn't, as rare as the error is. The Programmer's Guide says it
+  (#bdos-83, `DM_MOVE`'s errors): write those records again before closing.
+
+### Memory (`make -C oodos/sys sizes`) ###
+
+| Part | 0.21 | F1 | F2 | F3 | F4 (0.22) | r1 |
+|---|---|---|---|---|---|---|
+| Block 60 (BDOS) | 15,868 | 15,868 | 15,730 | 15,747 | 15,821 | 15,824 |
+| Block 61 (BIOS) | 5,030 | 4,842 | 4,842 | 4,842 | 4,842 | 4,842 |
+| Block 62's code | 2,129 | 2,336 | 3,832 | 4,418 | 5,090 | 5,162 |
+| Block 58 (media) | 6,816 | 6,628 | 6,108 | 6,066 | 6,071 | 6,077 |
+| Block 59 (CCP) | 8,813 | 8,832 | 8,832 | 8,832 | 8,832 | 8,832 |
+
+SYSBSS: 7 bytes freed (DMAGO's), COLDCH, XOPEN and LDSTEP's LMAX taken. The engine's state is RESBSS's.
+
+### The records ###
+
+Measured on the fast build, once (none of these re-set a ceiling):
+
+| Figure | 0.21 | 0.22 | Pinned by, ceiling |
+|---|---|---|---|
+| `DM_LOAD`, 64 KB from B: | 218 cycles a record; 114,761 | 226 a record; 115,902 (16.2 ms); 115,895 after r1 | test_oodos_load's < 25 ms |
+| 60 KB `DM_VWRITE` | 11.3 ms | 11.2 ms | a record |
+| 60 KB `DM_COPY` round trip | 14.9 ms | 14.9 ms | a record |
+| 40,000 bytes `DM_VCOPY` | 25.9 ms | 26.1 ms | a record |
+| `DM_VFILLW`, 65,536 bytes, the call and its line | 122,001 | 122,585 | a record |
+| A frame: no area / layout 2, no slot / a 512-byte slot each frame | 192 / 326 / 953 | 192 / 326 / 953 | test_oodos_video's ceilings |
+| The latest end of a frame's copies under 60 KB `DM_VWRITE`s | line 491 | line 487-489 | test_oodos_video, 495 |
+| The longest masked port piece | 2,048 cycles | 2,048 | test_oodos_video, 2,048 |
+| GW-BASIC's whole-window scroll, its handlers left out | 9,972 | 9,959; 9,949 after r1 | test_gwbasic_screen, 14,000 |
+| GW-BASIC's PEEK and POKE of its screen page | 4,646 / 4,035 (main) | 4,669 / 4,059 | test_gwbasic_screen, main + 50 |
+| GW-BASIC's PRINT of 80 characters | | 20,744; 20,733 after r1 | test_gwbasic_screen, 30,000 |
+| GW-BASIC's CHAIN of a text file | | 61,779; 61,739 after r1 | test_gwbasic_files, 66,851 + 400 |
+| A 64 KB `SN_SAMPLE` from a file, a 48 kHz stereo stream playing | | 31.7 ms, no underrun (31.8 after r1) | a record |
+| 64 KB from RAM to a file: `DM_MOVE` against function 34 (count 128, a DMA segment) | | 2,221,338 cycles (206 KB/s) against 2,907,741 (158 KB/s); after r1 2,228,568 (F1's reload, about 14 cycles a record) against 2,907,837 | a record |
+
+### What the tests changed ###
+
+- The versions' pins (0.22, interface 21: `15 2F`), the SYSINFO goldens and the committed cards, rebuilt at each
+  unit (make_card.sh).
+- Operation 13 is `DM_MOVE`: test_oodos_video's op_13_is_refused is op_14_is_refused, and DM_BANK8's case names 14
+  as the first that isn't one.
+- The `SN_*` layouts in test_oodos_sound (load_block, fw_block), test_oodos_pb and test_gwbasic_sound's watcher.
+- New guards, each seen failing with its mutant (the commits name them): the port's pieces armed each time under
+  the frame's copies; a file to video across banks with slot 3 put back and W2 restored; a file to RAM of no whole
+  records; the refusals; RAM to RAM at both parities; a `.sid` of no whole records from a file; a file that ends
+  first; busy with nothing read; the lent buffer's rule; a disk error mid-load in mode `$FE`; RAM to a file and
+  back with the file's bytes kept; video to a file and a file to a file; a full drive. Review r1's: an M: file
+  opened by 15 given 300 and 1,000 bytes; a port piece's FF FF; +1-3 after a physical error.
+
+### The transfer framework ###
+
+The design record of the DMA campaign's transfer framework (the roadmap's phase 2, step 4: the owner's A1), moved
+here from the spec that proposed it (in hw/future/, removed as built). The spec's controller (revision 3) and
+WIDE are [design.md, "The DMA controller, revision 3"](design.md#the-dma-controller-revision-3) and its "16-bit
+transfers"; this is the framework, as decided, with the differences in building it [above](#oodos-022-the-transfer-framework).
+The SD card's word port (the spec's M6) is still to come, a short branch of its own once the RP2350 card's port is
+designed: channel 0 stays `$07` until then.
+
+**The owner's decisions (2026-11-27)** the campaign carried out:
+1. **The transfer framework is built.** One engine. A source and a destination, each a file (an FCB and a record),
+   RAM (a physical address) or a card's memory (video memory, the sound card's store or a slot, the OO-AP's vector
+   memory). Each card is a row in an endpoint table. The caller lends the bounce buffer, so OODOS holds no RAM for
+   it. Each device's call keeps its meaning: `SN_TUNE` still means "a tune in slot n", and its data's source widens
+   to a file or RAM. Before 1.0 the duplicate copy loops it replaces are removed, named.
+2. **WIDE** goes on the SD card's DATA, the sound card's DMA port and the OO-AP's VDATA. USB and serial stay bytes.
+   The video port already takes a word as two PDATA accesses. RAM-to-RAM copies (`DM_COPY`) use WIDE at once,
+   whenever the parity allows.
+3. **DMA revision 3:** per-channel enables, and the SELECT rule retired. The controller is on the CPU card.
+4. **The order:** before OODOS 1.0, after the OODOS subsystems step (driver blocks) and north bridge revision 4's
+   stages 1-2. The framework's code goes where the subsystems step makes room.
+5. **No superseded hardware, no version gates before 1.0.** DMA revision 2's support and tests go when revision 3
+   lands. Interfaces change freely before 1.0, each change named.
+
+#### The call ####
+
+**Decided: a new operation of function 83, `DM_MOVE` (13; `DM_OPS` becomes 14)** ([open question
+2](#the-dma-campaigns-decisions)). Function 83 is already "DMA
+and loading": `DM_LOAD`, its physical and card address rules, its refusals and OOLIB's `OA_DMA` are what the
+framework needs, and no new function number has to be documented, reported in `FT_INFO` and frozen.
+
+`DM_MOVE`'s block:
+
+| Bytes | Meaning |
+|---|---|
+| +0 | `DM_MOVE` |
+| +1-3 | the length in bytes (0 refused) |
+| +4-9 | the source, an endpoint (below) |
+| +10-15 | the destination, an endpoint |
+| +16-18 | the lent buffer's physical address (read only when the path needs one) |
+| +19 | its size in 512-byte sectors, 1-8 |
+
+**An endpoint** is 6 bytes: a kind, then 5 bytes by kind. Bytes a kind doesn't use aren't read.
+
+| Kind | Name | +1-5 | As a source | As a destination |
+|---|---|---|---|---|
+| 0 | `EP_RAM` | +1-3 a physical address | yes | yes |
+| 1 | `EP_FILE` | +1-2 an open FCB, +3-5 its first record | yes | yes |
+| 2 | `EP_VIDEO` | +1-3 a card address | anywhere in the fitted memory | the program's part only |
+| 3 | `EP_SOUND` | none: only an `SN_*` load names it, never `DM_MOVE` | no | yes |
+| 4 | `EP_OOAP` | +1-3 a vector memory address | reserved: the row comes with the OO-AP's software, on channel 4 | reserved |
+
+**Results**, as `DM_LOAD`'s are now: A = 0, done; 1, the file ended first (a record past its end, or a block never
+written); 3 or 6 as function 33 gives them; a write's errors as function 34 gives them; `$FE` busy (a channel the
+path needs is running, nothing done); `$FF` refused (a bad kind, a range, a buffer missing or bad, no controller,
+or a piece that didn't end). +1-3 is rewritten with the bytes moved.
+
+#### The endpoint table ####
+
+One row a kind, about 12 bytes:
+
+| Field | Bytes | Meaning |
+|---|---|---|
+| kind | 1 | `EP_*` |
+| flags | 1 | may be a source, may be a destination; memory-like (reachable as physical memory through a window); takes words; a claim the caller must hold (the sound card's parts) |
+| channel | 1 | its DMA channel (0 SD, 1 video, 2 sound, 4 the OO-AP: [open question 6](#the-dma-campaigns-decisions), decided). Never 7, the bridge's mirror |
+| CARD | 1 | its CARD value: MODULE and WIDE |
+| block | 1 | the driver block that holds its routines (after the subsystems step) |
+| check | 2 | the range check: an address in what the program may reach; the length fits |
+| arm | 2 | the card's side set for one piece. Video: PADDR, PSTEP, PCTL. The OO-AP: VADDR. Sound: nothing, the transfer is open |
+| close | 2 | the end. Video: PCTL 0. Sound: wait for XFERDONE, or XFERABORT on a failure |
+
+RAM and the file have rows too, with no card. The row's routines are the driver's own code, in the driver's block,
+reached by the driver-block call. The engine owns the loop, the pieces, the channel's programming, the busy test and
+the error path.
+
+#### The paths ####
+
+| From → to | Path |
+|---|---|
+| RAM → RAM | memory to memory, channel 3, WIDE (today's `DMAGO`) |
+| RAM ↔ a card's port | fly-by on the card's channel, demand mode, each piece armed and masked |
+| a file → RAM | today's `LOADGO`: whole sectors straight to the destination on channel 0, other records through a BDOS buffer |
+| a file → a port card (sound, the OO-AP, video by its port) | the SD card to the lent buffer on channel 0, then the buffer to the card on its channel, a piece at a time |
+| a file → video memory | straight on channel 0 into an aperture slot the engine borrows, masked, a 16 KB bank at a time, as `DM_VCOPY` borrows slots 2 and 3 now: one cycle a byte and no buffer ([open question 9](#the-dma-campaigns-decisions), decided) |
+| video → video | memory to memory through two borrowed slots (today's `DM_VCOPY`) |
+| a card → RAM | fly-by, card to memory |
+| RAM or a card → a file | the BDOS's random write, through its buffers ([open question 5](#the-dma-campaigns-decisions), decided) |
+| a card → a card, a file → a file | through the lent buffer |
+
+#### The buffer rule ####
+
+- The caller lends it on each call that needs one ([open question 4](#the-dma-campaigns-decisions), decided), so OODOS keeps no
+  buffer and no state for it between calls.
+- It is the program's RAM, checked as a destination is: memory a DMA segment may reach (51), not an aperture window
+  that shows OODOS's card memory, and not overlapping the source or the destination.
+- Its address is even, so every piece is word-aligned on both sides of the buffer.
+- 1-8 sectors; 8 (4 KB) runs the SD card's full 8-sector reads.
+- A path that needs no buffer never reads +16-19. A path that needs one and has none is refused, nothing done.
+
+#### End of file ####
+
+- **The length is the caller's, in bytes.** CP/M files are counted in records, and a `.sid` of 3,001 bytes fills 24
+  of them. The engine reads the records the length needs and sends exactly the length on; the rest of the last
+  record is dropped. A program finds a file's length as it does now (function 35 and the last record's byte count,
+  or the file's own header).
+- **A file that ends first:**
+  - to RAM or video memory, the bytes before the end stay, +1-3 says how many, and A = 1, as `DM_LOAD`;
+  - to the sound card, the card's open transfer is closed (XFERABORT) and A = 1, so nothing half-loaded is left
+    and the next load finds no transfer open (as review C4's fix does for a piece that never ends).
+
+#### Busy channels ####
+
+- Before it starts, the engine reads ACTIVE for the channels the path needs, and the drivers' own flags: channel
+  2's stream (`C2ON`, `SDPEND`). If one is busy, A = `$FE` and nothing is done: no record read, no command sent.
+- Channel 1 is shared with the frame handler: each piece to the port is masked and armed again, as `PORTPIECES` is
+  now, so the handler's copies come between pieces and never meet the port half set.
+- Channels 0 and 3 are used only in the BDOS's time, never by an interrupt, so they are never busy at the start of
+  a call.
+
+#### The odd head and tail ####
+
+- **On a fly-by or a memory-to-memory transfer, the controller does it:** with WIDE, an odd start and an odd last
+  byte go as byte cycles. The cards take both (above).
+- **On the file side, the engine does it:** a record that doesn't start a sector goes through the BDOS's buffer, as
+  `LDBUF` does now, and the bytes past the length are dropped.
+- **Memory to memory with different parities** moves bytes; the controller decides. No software copies a byte to
+  line up the parity.
+- **Overlapping copies** (`DM_FILL`'s copy forward by 1, crt.s's `FILL` by 2) keep working under WIDE: the
+  distance 1 differs in parity, so it moves bytes; the distance 2 repeats the cell a word at a time, as long as the
+  controller writes each word before it reads the next. That is a hardware requirement, and a test.
+
+#### How SN_* and DM_* change ####
+
+**Function 82's loads** (`SN_TUNE`, `SN_SAMPLE`, `SN_EFFECTS`, `SN_MUSIC`, `SN_FIRMWARE`) keep their meaning and
+their commands, but their blocks change layout. Each one's 3-byte physical address becomes a 6-byte source
+endpoint, `EP_RAM` or `EP_FILE`, in the same place, so every field after it moves 3 bytes on; the lent buffer's 4
+bytes (+0-2 its physical address, +3 its size in sectors, read only for a file) follow the last field. Layouts are
+free to change before 1.0: M8 names each change in its commit, raises OOLIB's interface version, and updates
+`oodos.inc` and the books.
+
+| Operation | Today (`oodos.inc`) | After M8 |
+|---|---|---|
+| `SN_FIRMWARE` | +1-3 the address, +4-6 the length, +7 the step (0 a piece, 1 begin, 2 commit), +8-11 the image's length (begin) | +1-6 the source, +7-9 the length, +10 the step, +11-14 the image's length (begin), +15-18 the buffer |
+| `SN_TUNE` | +1-3 the address, +4-6 the length, +7 the slot | +1-6 the source, +7-9 the length, +10 the slot, +11-14 the buffer |
+| `SN_SAMPLE` | +1 the slot, +2-4 the address, +5-7 the length, +8 the flags, +9-10 the rate, +11-13 the loop's start, +14-16 its end | +1 the slot, +2-7 the source, +8-10 the length, +11 the flags, +12-13 the rate, +14-16 the loop's start, +17-19 its end, +20-23 the buffer |
+| `SN_EFFECTS` | +1 the first effect, +2-4 the address, +5-7 the length | +1 the first effect, +2-7 the source, +8-10 the length, +11-14 the buffer |
+| `SN_MUSIC` | +1 the slot, +2-4 the address, +5-7 the length, +8 the flags | +1 the slot, +2-7 the source, +8-10 the length, +11 the flags, +12-15 the buffer |
+
+The record is sent, the engine moves the data with `EP_SOUND` as the destination, and the row's close waits for
+XFERDONE. `DMALOAD` goes. `SN_BUFFER` (the
+stream) stays RAM only: it is paced by the card's NEED, from the interrupt. `PIECE` stays as the stream's sender and
+gains WIDE.
+
+**Function 83:**
+- **`DM_MOVE`** is added (13).
+- **`DM_LOAD`, `DM_COPY`, `DM_VWRITE`, `DM_VREAD`, `DM_VCOPY`** keep their blocks and become thin shorthands: each
+  fills two endpoints and calls the engine ([open question 3](#the-dma-campaigns-decisions), decided). About thirty sources call them today
+  (OOLIB's `gx*`, `mu.s` and `sid.s`, GW-BASIC, OOUI's loader, PLAYSID, SNDFW, the tests).
+- **Loops removed:** `PORTPIECES` (`PORTRUN`, `PORTLOOP`), `VPIECE`, sound.s's `DMALOAD` and its `SRCOK`. One set of
+  checks replaces video.s's and sound.s's.
+- **`DM_FILL`, `DM_VFILL`, `DM_VFILLW`** stay: fills aren't transfers. They run through the engine's RAM and port
+  paths with a held source.
+- **`DM_INFO`** is unchanged: OOLIB's interface version reports the framework, and `DM_INFO` doesn't ([open
+  question 8](#the-dma-campaigns-decisions), decided).
+
+**OOLIB's interface version** is raised once, for `DM_MOVE` and the widened `SN_*` blocks, named in the commit, and
+the books follow.
+
+#### Where the engine goes ####
+
+**Where the engine goes.** **Decided: block 62's resident part** ([open question 7](#the-dma-campaigns-decisions)), in the room the subsystems step's third part
+frees (the CCP, DIAG and the loader out: about 8.8 KB). After the subsystems step a driver's block is mapped into W2
+for its calls, so block 61 isn't mapped while the sound or video driver runs. Block 62, in W3, is mapped alongside
+both:
+- block 60 in W1, where the file side (`LOADGO`) must stay, since it uses the BDOS's positioning and buffers;
+- and whichever driver block is in W2, where the rows' routines are.
+
+So the engine in block 62 can call the file side and each row directly, and maps a row's block into W2 for its arm
+and close, as the driver-block mechanism does. `DMAGO` and `SDION` move to block 62 with it, since every path uses
+channel 0 or 3. crt.s's console, in block 61's core today, calls `DMAGO` for its scroll and erase and reaches it in
+block 62 the same way. The other places:
+- block 61's core: it is unmapped while a driver block holds W2;
+- a driver block of its own: every load would switch twice;
+- common memory: 61 bytes free.
+
+#### Considered and not taken ####
+
+- **A second SELECT for interrupt code:** option B above. It moves the rule rather than retiring it.
+- **Card to card in one DMA:** a fly-by transfer serves one card, and no card is a bus master. It would need two
+  cards answering in one cycle, or a card that masters the bus: neither is in the new bus's design.
+- **A buffer of OODOS's own:** resident memory is the limit (SYSBSS 26 bytes free). The caller lends it.
+- **A buffer lent once per program** (an operation to register it): it saves 4 bytes in each block, but holds state
+  between calls, and a program that reuses that RAM by mistake corrupts its next load silently.
+- **Transfers that run on after the call returns:** every load today is synchronous. An asynchronous engine needs
+  completion events and claims on the buffer. The stream already covers the paced case.
+- **A stream from a file:** the stream is paced by NEED from the interrupt, and reading a file from the interrupt
+  isn't possible (the BDOS isn't re-entrant). The program feeds `SN_BUFFER` from the file, as now.
+- **Removing `DM_LOAD`, `DM_VWRITE` and the rest at once:** about thirty sources call them. Kept as shorthands, they
+  cost a few bytes each; see open question 3.
+- **WIDE on USB and serial:** their data is a byte at a time, and the owner decided they stay bytes.
+- **Moving the engine to the card's firmware:** the cards aren't bus masters, so the host programs every DMA.
+
+<a id="the-dma-campaigns-decisions"></a>
+#### The DMA campaign's decisions ####
+
+**Decided (the owner, 2026-11-27, "recommendations as listed"):** all ten, as recommended. The text above follows
+them.
+
+1. **Revision 3's map: a block per channel (A) or a second SELECT (B)?** Decided: **A**, a 16-byte register block
+   per channel, with the shared registers in the channels' spare bytes, CONTROL at `$7E` and the ID at `$7F`.
+   SELECT is retired.
+2. **The call: an operation of function 83 (`DM_MOVE`) or a function of its own (84 is free)?** Decided:
+   **`DM_MOVE`, function 83's operation 13.** It is DMA and loading, with 83's rules, and needs no new function to
+   freeze.
+3. **Keep `DM_LOAD`, `DM_COPY`, `DM_VWRITE`, `DM_VREAD` and `DM_VCOPY` as shorthands, or remove them for `DM_MOVE`?**
+   Decided: **keep them**, as thin shorthands into the engine. Their loops go; their meaning is the device call, as
+   `SN_TUNE`'s is; and about thirty sources use them.
+4. **The buffer: lent on each call (in the block) or registered once per program?** Decided: **lent on each call**.
+   It needs no state, and a bad buffer is refused at the call that uses it.
+5. **A file as a destination: through the BDOS's random write, or a direct path for whole sectors?** Decided:
+   **the BDOS's random write** (as function 34 with a DMA segment), measured. A direct write of whole allocated
+   sectors on channel 0 comes only if a measured need arises.
+6. **The OO-AP's channel: 4, or 3 shared with the memory copies?** Decided: **channel 4.** Revision 3 has eight
+   live channels; 4-6 are free, and 7 is the bridge's mirror. [ooap-design.md](expansion/ooap-design.md) says the
+   same.
+7. **Where the engine lives: block 62's resident part, block 61's core, or a driver block of its own?** Decided:
+   **block 62's resident part**, with `DMAGO` and `SDION` moved there. (Since the subsystems step, OODOS 0.19,
+   `DMAGO` has two copies from one source, `dmago.inc`: block 61's and the media block's `MDMAGO`; the engine in
+   block 62 merges them.) It is the one block mapped with both block 60
+   (the file side) and whichever driver block is in W2.
+8. **Does `DM_INFO` report the framework?** Decided: **no.** OOLIB's interface version reports it; before 1.0
+   versions are reported, never checked.
+9. **A file to video memory: straight into a borrowed aperture slot, or through the buffer and the port?**
+   Decided: **straight**, on channel 0 into a borrowed aperture slot: one cycle a byte, no buffer, and the same slot
+   borrowing `DM_VCOPY` already does. If the borrowing meets trouble with the frame handler, M7 falls back to the
+   buffer and says so.
+10. **The piece rule: 4,096 cycles of CPU held at most, whatever the width?** Decided: **yes, for unmasked pieces;
+    masked pieces stay at 2,048 cycles** (review r1, F8), so the vertical blank's worst-case delay doesn't grow.
+    WIDE carries twice the bytes a piece.
+
 ## OODOS 0.21: DMA revision 3 and WIDE ##
 
 Built 2026-11-27 (branch feat/dma-rev3, units D1-D4 and D6, the DMA campaign's branch (a); the controller in
 [design.md, "The DMA controller, revision 3"](design.md#the-dma-controller-revision-3), from
-[future/dma-rev3.md](future/dma-rev3.md)). No interface programs use changed: OOLIB's interface stays 20 (no program
+the DMA campaign's spec, built and removed: [its framework](#the-transfer-framework)). No interface programs use changed: OOLIB's interface stays 20 (no program
 touches the DMA registers). The ROM is BIOS 0.24 ([diag.md](diag.md#the-rom-bios-024-dma-revision-3)).
 
 ### Revision 3 (D2) ###
