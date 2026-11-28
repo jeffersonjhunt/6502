@@ -151,7 +151,7 @@ BIOS_MINOR      = 2
 ; The clocks (irq.s; hw/oolib.md, "The plan", L1)
 TICK_CYCLES     = 7159                 ; the CPU's whole cycles a millisecond (the bridge's tick is 78,750 / 11:
                                        ; the debug build's whole-tick constant, and DMAGO's piece's bound)
-; The piece rule (DMA revision 3, hw/future/dma-rev3.md: pieces sized by cycles, not bytes). A DMA piece the CPU
+; The piece rule (DMA revision 3, hw/design.md's "16-bit transfers": pieces sized by cycles, not bytes). A DMA piece the CPU
 ; waits through holds it this long at most: 2,048 cycles with interrupts masked (a port piece, so the vertical
 ; blank's handler is kept waiting no longer than before WIDE), 4,096 with them on. With WIDE a piece of the same
 ; cycles carries twice the bytes. Each piece's size has its .assert against these (below, video.s, sound.s).

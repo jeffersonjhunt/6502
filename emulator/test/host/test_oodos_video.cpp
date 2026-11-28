@@ -328,7 +328,7 @@ TEST(a_function_33_into_4000_lands_in_the_block_w1_holds)
 
 TEST(a_dm_copy_from_odd_to_even_leaves_the_mirror_on_time)
 {
-    // The piece rule (OODOS 0.21; hw/future/dma-rev3.md): DMAGO's blocks are 4 KB of words only with the source and
+    // The piece rule (OODOS 0.21; hw/design.md, "16-bit transfers"): DMAGO's blocks are 4 KB of words only with the source and
     // the destination of one parity; from an odd address to an even one the controller moves bytes, so a block is
     // 2 KB: 4,096 cycles, under a millisecond, and the millisecond mirror (channel 7, the lowest priority, granted
     // between blocks) writes EV_MS every millisecond: MLATE stays clear. Must fail with DMAGO sizing its blocks by

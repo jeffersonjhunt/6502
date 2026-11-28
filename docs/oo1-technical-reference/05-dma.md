@@ -4,7 +4,8 @@ The DMA controller, revision 3 (module 8, `$C400`, ID `$83`): eight channels, ea
 own, memory to memory copies and fills, and transfers for the cards, which ask by module ID.
 
 The design record, for the reasons: [hw/design.md, "The DMA controller, revision 3"](../../hw/design.md#the-dma-controller-revision-3)
-(revision 2's SELECT window retired, [hw/future/dma-rev3.md](../../hw/future/dma-rev3.md)) and [the B2
+(revision 2's SELECT window retired by the DMA campaign, [hw/oodos.md, "OODOS
+0.21"](../../hw/oodos.md#oodos-021-dma-revision-3-and-wide)) and [the B2
 migration](../../hw/design.md#the-b2-migration-revision-1-dropped).
 
 ## The controller

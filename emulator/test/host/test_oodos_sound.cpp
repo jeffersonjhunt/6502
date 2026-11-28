@@ -1451,7 +1451,7 @@ TEST(tunes_load_play_pause_status_and_info)
 
 TEST(a_tune_from_an_odd_address_of_an_odd_length_loads_in_words)
 {
-    // WIDE in use (OODOS 0.21; hw/future/dma-rev3.md): channel 2's CARD is $1A, so a load moves words where it can,
+    // WIDE in use (OODOS 0.21; hw/design.md, "16-bit transfers"): channel 2's CARD is $1A, so a load moves words where it can,
     // an odd head and an odd last byte as bytes (the controller's rule; the card takes both). A .sid of 20,001
     // bytes from $10001: the card's XFERDONE good (A = 0), the bytes as they came (CHECKSUM), and it plays. Its
     // transfers (channel 2's reads of memory) are a record, pinned as a ceiling: the figure + 4. Must fail with
@@ -1912,7 +1912,7 @@ TEST(each_load_s_address_is_checked_as_function_51_s_segment)
 
 namespace
 {
-    /// DMA revision 3 (hw/future/dma-rev3.md): each channel's registers its own block, so an interrupt that
+    /// DMA revision 3 (hw/design.md, "The DMA controller, revision 3"): each channel's registers its own block, so an interrupt that
     /// programs channel 2 (PIECE) or IEN (DEAFEN) can't disturb a channel the code it interrupted was using. This
     /// watches the dispatcher: the DMA controller's CONTROL at each interrupt's entry (IRQ) and at its RTI (IRQEND),
     /// whether PIECE or DEAFEN ran in it, and whether it came inside the BIOS's SD path (SDIO to SDEND, or SDIDLE,
