@@ -653,8 +653,10 @@ EVENT:          LDY     #0
 @sk:            JMP     ESKIP
 @need:          CMP     #SOUND_EV_NEED
                 BNE     @track
-                LDA     SOPEN          ; no stream open (the warm boot's SNDQUIET closed them): a NEED
-                BEQ     @sk            ;   the card sent before its reset, recorded nowhere
+                LDX     EB             ; its stream not open (the warm boot's SNDQUIET, or SCLOSE,
+                LDA     BUFBIT,X       ;   closed it): a NEED the card sent before the close,
+                AND     SOPEN          ;   recorded nowhere
+                BEQ     @sk
                 LDA     EB + 6         ; the room, bytes / 256 (held at 65,535)
                 STA     NROOM
                 LDA     EB + 7
@@ -700,7 +702,9 @@ EVENT:          LDY     #0
                 BEQ     @queue
                 DEC     TONES
 @queue:         BIT     EVON           ; a layout-2 area: EK_SOUND, code the kind, value the object
-                BPL     @sk
+                BMI     @area
+                JMP     ESKIP          ; (@sk out of a branch's reach)
+@area:
                 LDA     #EK_SOUND
                 STA     EVK
                 LDA     EKIND
@@ -1447,7 +1451,10 @@ PQUIET:         LDA     T0
                 JMP     RUN0
 @done:          RTS
 
-; Both streams closed (STREAM_CLOSE: a refusal, none open, ignored).
+; Both streams closed (STREAM_CLOSE: a refusal, none open, ignored); then,
+; interrupts off, the asks, the ends waiting and both streams' last NEEDs 0
+; (NCLRQ, the room kept): a NEED read while a close's reply was awaited
+; (the stream still open then) is forgotten with its stream. Uses A and X.
 SCLOSE:         LDA     #1
 @s:             STA     RB + 3
                 PHA
@@ -1459,9 +1466,14 @@ SCLOSE:         LDA     #1
                 PLA
                 DEC     A
                 BPL     @s
+                PHP
+                SEI
                 STZ     SOPEN
                 STZ     FEED
                 STZ     SPLAY
+                LDX     #NEEDP - NROOM
+                JSR     NCLRQ
+                PLP
                 RTS
 
 ; --- the loads ------------------------------------------------------------------

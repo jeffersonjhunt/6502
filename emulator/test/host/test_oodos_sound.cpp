@@ -1104,6 +1104,54 @@ TEST(a_need_read_after_the_warm_boot_records_nothing)
 }
 #endif
 
+#ifdef EMU_FAULT_HOOKS
+TEST(a_need_read_during_a_close_is_forgotten_with_its_stream)
+{
+    // Review round 1's F5: a NEED the card sent just before SN_RELEASE's STREAM_CLOSE, read while the close's reply
+    // is awaited (the stream still open then: the card's test hook, SoundCard3::inject_need, delivers it as SCLOSE
+    // starts), is forgotten with the stream: nothing kept after the release (NURG, NEEDP, the NEED's ms). The next
+    // stream's first SN_BUFFER then sends no STREAM_DATA the card hasn't asked for. Must fail with SCLOSE not
+    // clearing the asks and the NEEDs.
+    CcpRig r;
+    REQUIRE(r.ok);
+    streaming(r);
+    r.run(ms(40));
+    const uint16_t sclose = sym("SCLOSE");
+    const uint32_t nms = MEDIA_PHYS + sym("NMS") - 0x8000u;
+    auto kept = [&] {
+        unsigned v = sv(r, "NURG") | sv(r, "NEEDP");
+        for (unsigned i = 0; i < 8; ++i)
+            v |= r.phys(nms + i);
+        return v;
+    };
+    bool injected = false;
+    r.watch = [&](uint16_t pc) {
+        if (!injected && pc == sclose && r.nb(2) == MEDIA_PHYS / BLOCK)
+        {
+            dev(r).inject_need(0);
+            injected = true;
+        }
+    };
+    CHECK_EQ(f82(r, {SN_RELEASE, SC_STREAM}), std::string("00 00"));
+    r.watch = nullptr;
+    REQUIRE(injected);
+    CHECK_EQ(fw(r).evt_len(), 0u); // read (during the close)
+    std::printf("  after the release: NURG %u, NEEDP %u\n", sv(r, "NURG"), sv(r, "NEEDP"));
+    CHECK_EQ(kept(), 0u);
+    // The next stream: a buffer given at once goes only on the card's ask.
+    r.poke(0x10000, noise(0x8000, 77));
+    CHECK_EQ(f82(r, {SN_CLAIM, SC_STREAM}), std::string("00 00"));
+    CHECK_EQ(f82(r, stream_block(0, 48000, FMT_16BIT | FMT_STEREO)), std::string("00 00"));
+    CHECK_EQ(f82(r, buffer_block(0x10000, 0x8000)).substr(3), std::string("00"));
+    for (int i = 0; i < 40; ++i)
+    {
+        CHECK(fw(r).stream_data_records(0) <= fw(r).last_need(0).count);
+        r.run(ms(1));
+    }
+    CHECK(fw(r).stream_data_records(0) >= 1u); // and it did go, once asked
+}
+#endif
+
 TEST(two_files_queued_by_sn_next_join_with_no_gap)
 {
     // The first stream's data, SN_END, then SN_NEXT: the second opened and queued behind it, fed by SN_BUFFER; the
