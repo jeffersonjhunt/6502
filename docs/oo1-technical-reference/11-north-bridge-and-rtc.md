@@ -1720,10 +1720,11 @@ R/W. MIRE takes the value written; writing 1 to MLATE clears it. Writing MIRE 0 
 
 #### Notes
 
-Channel 7 is programmed as any channel is, through SELECT ([chapter 5](05-dma.md#the-controller)): ADDR the
-destination, COUNT 4, MODE `$42` (to memory, block, AUTO), CARD `$0D`, CTRL's ENABLE. The four bytes come from the
+Channel 7 is programmed as any channel is, in its own block, `$C470` on ([chapter 5](05-dma.md#the-controller)):
+ADDR the destination, COUNT 4, MODE `$42` (to memory, block, AUTO), CARD `$0D`, CTRL's ENABLE. The four bytes come from the
 mirror's own latch, taken at the first, so they are one moment's count and MS0's latch, the CPU's, is untouched;
-the byte with TC takes the request. Under OODOS the mirror is OODOS's: it writes an open event area's `EV_MS`.
+the byte with TC takes the request. Its IEN bit stays clear, so its terminal count each millisecond interrupts
+nothing. Under OODOS the mirror is OODOS's: it writes an open event area's `EV_MS`.
 The bits' equates are `NB_MIR_MIRE` and `NB_MIR_MLATE`.
 
 <a id="reg-c6b0"></a>

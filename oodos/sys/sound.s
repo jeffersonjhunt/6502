@@ -64,7 +64,9 @@
 .import HKON, HOOKCOST                 ; irq.s's (a debug build)
 .endif
 
-CHUNK           = 4096                 ; channel 2's piece: 4,096 cycles at most with the CPU held
+CHUNK           = 8192                 ; channel 2's piece: words (CARD $1A, WIDE), so 4,096 cycles at most with
+                                       ; the CPU held, an unmasked piece (the piece rule, sys.inc)
+.assert CHUNK / 2 <= PIECE_UNMASKED, error, "channel 2's piece: a word a cycle"
 SC_ALL          = SC_TUNE | SC_STREAM | SC_MUSIC
 WAIT_MS         = 100                  ; a reply's time-out
 READY_MS        = 250                  ; the cold boot's wait for READY
@@ -178,7 +180,7 @@ NCLRN           = NEEDS + 16 - NROOM   ; NCLR's bytes
 SANS:           .byte   0              ; SNDIRQ's: the IRQH bits it answered
 STMP:           .byte   0
 LDLEN:          .res    3              ; a load's length
-DMODE:          .byte   0              ; PIECE's channel MODE
+DMODE:          .byte   0              ; PIECE's IEN: DMA_CH2, the stream's (its interrupt on); 0, a load's
 STMP2:          .byte   0              ; SFRAME's
 WF_REPLY        = $01                  ; WFLAGS: the REPLY came,
 WF_XDONE        = $02                  ;   its XFERDONE,
@@ -200,7 +202,7 @@ SNDINIT:        STZ     SREV
                 STZ     SDMA
                 STZ     SIEN
                 LDA     DMA_ID
-                CMP     #DMA_ID_V2
+                CMP     #DMA_ID_V3
                 BNE     @card
                 INC     SDMA
 @card:          LDA     SOUND_ID
@@ -260,10 +262,10 @@ SNDQUIET:       JSR     C2STOP
                 STA     SOUND_IEN
 @done:          RTS
 
-; Channel 2 stopped: aborted, its interrupt off, its terminal count
-; cleared; no buffer moving and none taken. No DMA controller: the state
-; alone. SELECT is shared: CONTROL saved, the window on channel 2 for its
-; CTRL and MODE, CONTROL put back (ABORT and STATUS need no SELECT).
+; Channel 2 stopped: aborted, its interrupt off (IEN 0: OODOS's IEN has only
+; the stream's channel 2 bit ever on), its terminal count cleared; no buffer
+; moving and none taken. No DMA controller: the state alone. Channel 2's own
+; block: no SELECT to save.
 C2STOP:         STZ     C2ON
                 STZ     BBUSY
                 JSR     SBUFS
@@ -277,16 +279,9 @@ C2STOP:         STZ     C2ON
                 BEQ     @done
                 LDA     #DMA_CH2
                 STA     DMA_ABORT
-                LDA     DMA_CONTROL
-                PHA
-                AND     #<~DMA_SEL
-                ORA     #DMA_SEL2      ; the master as found
-                STA     DMA_CONTROL
-                STZ     DMA_CTRL
-                STZ     DMA_MODE
-                PLA
-                STA     DMA_CONTROL
-                LDA     #DMA_CH2
+                STZ     DMA_IEN
+                STZ     DMA_CTRL + DMA_B2
+                STZ     DMA_MODE + DMA_B2
                 STA     DMA_STATUS
 @done:          RTS
 
@@ -1095,16 +1090,16 @@ BSTART:         STX     CUR
                 INC     CLEFT + 2      ; 0: 65,536
 @on:            LDA     #1
                 STA     C2ON
-                LDA     #DMA_MODE_IRQ | DMA_DEMAND_OUT
+                LDA     #DMA_CH2       ; its interrupt on
                 STA     DMODE
                 ; fall through
 
 ; The next piece of CADR's: CHUNK bytes, or what is left; CADR and CLEFT
 ; moved on before the channel is enabled, as it may run (and finish) at
 ; once. It runs in the interrupt (channel 2's terminal count) as well as in
-; the BDOS, so it keeps the SELECT rule: CONTROL saved, the window on channel
-; 2 (the master on), CONTROL put back before the RTS, so the code it
-; interrupted finds the window where it left it.
+; the BDOS, always masked; channel 2's own block, so the code it interrupted
+; finds every other channel as it left it. MODE demand, memory to the card;
+; IEN DMODE's (OODOS's IEN has only channel 2's bit ever on).
 PIECE:          LDA     #<CHUNK        ; STMP/Y the piece: CHUNK, or CLEFT if less
                 STA     STMP
                 LDY     #>CHUNK
@@ -1116,23 +1111,20 @@ PIECE:          LDA     #<CHUNK        ; STMP/Y the piece: CHUNK, or CLEFT if le
                 LDA     CLEFT
                 STA     STMP
                 LDY     CLEFT + 1
-@set:           LDA     DMA_CONTROL
-                PHA
-                AND     #<~DMA_SEL
-                ORA     #DMA_MASTER | DMA_SEL2
-                STA     DMA_CONTROL
-                STZ     DMA_CTRL
+@set:           STZ     DMA_CTRL + DMA_B2
                 LDA     CADR
-                STA     DMA_ADDR
+                STA     DMA_ADDR + DMA_B2
                 LDA     CADR + 1
-                STA     DMA_ADDR + 1
+                STA     DMA_ADDR + DMA_B2 + 1
                 LDA     CADR + 2
-                STA     DMA_ADDR + 2
+                STA     DMA_ADDR + DMA_B2 + 2
                 LDA     STMP
-                STA     DMA_COUNT
-                STY     DMA_COUNT + 1
+                STA     DMA_COUNT + DMA_B2
+                STY     DMA_COUNT + DMA_B2 + 1
+                LDA     #DMA_DEMAND_OUT
+                STA     DMA_MODE + DMA_B2
                 LDA     DMODE          ; the stream's: its interrupt on; a load's: off
-                STA     DMA_MODE
+                STA     DMA_IEN
                 CLC
                 LDA     CADR
                 ADC     STMP
@@ -1153,9 +1145,7 @@ PIECE:          LDA     #<CHUNK        ; STMP/Y the piece: CHUNK, or CLEFT if le
                 BCS     @go
                 DEC     CLEFT + 2
 @go:            LDA     #DMA_ENABLE
-                STA     DMA_CTRL       ; last: it may run at once
-                PLA                    ; CONTROL as PIECE found it, SELECT with it
-                STA     DMA_CONTROL
+                STA     DMA_CTRL + DMA_B2 ; last: it may run at once
                 RTS
 .assert <CHUNK = 0, error, "PIECE compares CLEFT's high byte with CHUNK's"
 
@@ -1173,8 +1163,8 @@ DMALOAD:        LDA     SDMA
                 STA     CLEFT,X
                 DEX
                 BPL     @cp
-                LDA     #DMA_DEMAND_OUT ; no interrupt: waited for here
-                STA     DMODE
+                STZ     DMODE          ; no interrupt: waited for here
+
 @piece:         LDA     #DMA_CH2
                 STA     DMA_STATUS     ; (no count left from before)
                 PHP

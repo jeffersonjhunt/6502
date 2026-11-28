@@ -62,7 +62,7 @@ APPLEN:         STZ     NB_WIN0H       ; W0 below 1 MB, whatever a program left,
                 BEQ     @card
                 JMP     NOCARD_SAY
 @card:          LDA     DMA_ID
-                CMP     #DMA_ID_V2
+                CMP     #DMA_ID_V3
                 BEQ     @dma
                 JMP     NODMA_SAY
 @dma:           LDA     IMAGE
@@ -115,39 +115,39 @@ APPLEN:         STZ     NB_WIN0H       ; W0 below 1 MB, whatever a program left,
                 LDA     #DMA_ALL       ; a program's channels stopped, so the fills
                 STA     DMA_ABORT      ; have the bus to themselves
                 STA     DMA_STATUS
-                LDA     #DMA_ON | DMA_SEL3 ; no burst limit, whatever it set, and SELECT 3:
-                STA     DMA_CONTROL    ;   the window is channel 3's (/RESET puts SELECT 0 back)
+                LDA     #DMA_ON        ; no burst limit, whatever it set; channel 3's block
+                STA     DMA_CONTROL
                 LDA     #<ZERO_PHYS
-                STA     DMA_ADDR
+                STA     DMA_ADDR + DMA_B3
                 LDA     #>ZERO_PHYS
-                STA     DMA_ADDR+1
+                STA     DMA_ADDR + DMA_B3 + 1
                 LDA     #^ZERO_PHYS
-                STA     DMA_ADDR+2
+                STA     DMA_ADDR + DMA_B3 + 2
 .repeat 4, bank
-                STZ     DMA_DEST
-                STZ     DMA_DEST+1
+                STZ     DMA_DEST + DMA_B3
+                STZ     DMA_DEST + DMA_B3 + 1
                 LDA     #bank
-                STA     DMA_DEST+2
-                STZ     DMA_COUNT      ; 0: 65,536 bytes
-                STZ     DMA_COUNT+1
+                STA     DMA_DEST + DMA_B3 + 2
+                STZ     DMA_COUNT + DMA_B3 ; 0: 65,536 bytes
+                STZ     DMA_COUNT + DMA_B3 + 1
                 LDA     #DMA_M2M | DMA_HOLD
-                STA     DMA_MODE
+                STA     DMA_MODE + DMA_B3
                 LDA     #DMA_GO
-                STA     DMA_CTRL       ; it runs before the next instruction
+                STA     DMA_CTRL + DMA_B3 ; it runs before the next instruction
 .endrepeat
 .repeat 2, bank                        ; the second $D000 bank, main then auxiliary
-                STZ     DMA_DEST
+                STZ     DMA_DEST + DMA_B3
                 LDA     #$D0
-                STA     DMA_DEST+1
+                STA     DMA_DEST + DMA_B3 + 1
                 LDA     #4 + bank
-                STA     DMA_DEST+2
-                STZ     DMA_COUNT      ; 4 KB
+                STA     DMA_DEST + DMA_B3 + 2
+                STZ     DMA_COUNT + DMA_B3 ; 4 KB
                 LDA     #$10
-                STA     DMA_COUNT+1
+                STA     DMA_COUNT + DMA_B3 + 1
                 LDA     #DMA_M2M | DMA_HOLD
-                STA     DMA_MODE
+                STA     DMA_MODE + DMA_B3
                 LDA     #DMA_GO
-                STA     DMA_CTRL
+                STA     DMA_CTRL + DMA_B3
 .endrepeat
                 LDA     #NB_MODE_APPLE
                 STA     NB_MODE        ; Apple II mode: the north bridge pulses /RESET

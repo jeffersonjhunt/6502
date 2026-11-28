@@ -342,7 +342,7 @@ F_ROM:          CMP     #4
                 CMP     #VIDEO_ID_V2
                 BNE     @nocard
                 LDA     DMA_ID
-                CMP     #DMA_ID_V2
+                CMP     #DMA_ID_V3
                 BEQ     @leave1
                 LDA     #$FF           ; no DMA controller
                 LDX     #$FE

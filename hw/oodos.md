@@ -1,6 +1,6 @@
 # OODOS: One Off DOS #
 
-Draft, 2026-10-26; OODOS 0.20 since 2026-11-27 (north bridge revision 4: the millisecond mirror, the tick hook divider and the window shadow, OOLIB interface 20, ROM BIOS 0.23, [below](#oodos-020-north-bridge-revision-4)); 0.19 since 2026-11-27 (the subsystems step: the Disk II, sound and video drivers, the CCP, the loader and cold boot moved into blocks of their own, OOLIB interface 19, [below](#oodos-019-the-subsystems-step)); 0.18 since 2026-11-26 (the cleanup pass: superseded card and bridge revisions and pre-1.0 version gates removed, ROM BIOS 0.22, sound card firmware 1.1); 0.17 since 2026-11-24 (sound card revision 3, the card as a device: function 82 numbered afresh as one table, OOLIB interface 18, ROM BIOS 0.21, [below](#oodos-017-sound-card-revision-3)); 0.16 since 2026-11-22 (north bridge revision 3, the random source and the common hole, OOLIB interface 17, ROM BIOS 0.20, [below](#oodos-016-north-bridge-revision-3)); 0.15 since 2026-11-21 (the serial line's receive buffer and function 85, OOLIB interface 16, [below](#the-serial-receive-buffer)); 0.14 since 2026-11-21 (OOLIB interface 15); 0.13 since 2026-11-20 (full-resolution sprites, function 83's `DM_POINTER` with 64 + the sprite and SPRCTL cleared at the warm boot, OOLIB interface 14, [sprites640.md](sprites640.md)); 0.12 since 2026-11-20 (the 640×480 colour layers and function 83's `DM_VFILLW`, OOLIB interface 13, [video640.md](video640.md)); 0.11 since 2026-11-18 (`APPLE2 n` and ROM A's IIe images, bank 8 as RAM, OOLIB interfaces 11 and 12, [design.md](design.md#b5-as-built)). The plan for the OO-1's disk operating system: CP/M Plus (CP/M 3) written again for the
+Draft, 2026-10-26; OODOS 0.21 since 2026-11-27 (DMA revision 3, a block of registers per channel and the SELECT rule retired, and WIDE in use; ROM BIOS 0.24, OOLIB interface 20 still, [below](#oodos-021-dma-revision-3-and-wide)); 0.20 since 2026-11-27 (north bridge revision 4: the millisecond mirror, the tick hook divider and the window shadow, OOLIB interface 20, ROM BIOS 0.23, [below](#oodos-020-north-bridge-revision-4)); 0.19 since 2026-11-27 (the subsystems step: the Disk II, sound and video drivers, the CCP, the loader and cold boot moved into blocks of their own, OOLIB interface 19, [below](#oodos-019-the-subsystems-step)); 0.18 since 2026-11-26 (the cleanup pass: superseded card and bridge revisions and pre-1.0 version gates removed, ROM BIOS 0.22, sound card firmware 1.1); 0.17 since 2026-11-24 (sound card revision 3, the card as a device: function 82 numbered afresh as one table, OOLIB interface 18, ROM BIOS 0.21, [below](#oodos-017-sound-card-revision-3)); 0.16 since 2026-11-22 (north bridge revision 3, the random source and the common hole, OOLIB interface 17, ROM BIOS 0.20, [below](#oodos-016-north-bridge-revision-3)); 0.15 since 2026-11-21 (the serial line's receive buffer and function 85, OOLIB interface 16, [below](#the-serial-receive-buffer)); 0.14 since 2026-11-21 (OOLIB interface 15); 0.13 since 2026-11-20 (full-resolution sprites, function 83's `DM_POINTER` with 64 + the sprite and SPRCTL cleared at the warm boot, OOLIB interface 14, [sprites640.md](sprites640.md)); 0.12 since 2026-11-20 (the 640×480 colour layers and function 83's `DM_VFILLW`, OOLIB interface 13, [video640.md](video640.md)); 0.11 since 2026-11-18 (`APPLE2 n` and ROM A's IIe images, bank 8 as RAM, OOLIB interfaces 11 and 12, [design.md](design.md#b5-as-built)). The plan for the OO-1's disk operating system: CP/M Plus (CP/M 3) written again for the
 W65C02S and the backplane. As in [design.md](design.md), each section separates what is **decided** from what is
 **proposed**; open questions are collected at the end.
 
@@ -6291,6 +6291,75 @@ offsets up to `$BFFF` it names the CPU's own addresses: a PEEK of VARPTR's resul
   run (`DSRUN`) is linear, from segment × 16 + offset for its length (a recorded deviation: the 8086 wraps the
   offset in the segment), and is refused whole if it passes `$FFFFF`, meets bank 8, or has a 16 KB block 83 won't
   copy from (a 1-byte probe of each). USR under any segment but 0 is Illegal function call.
+
+## OODOS 0.21: DMA revision 3 and WIDE ##
+
+Built 2026-11-27 (branch feat/dma-rev3, units D1-D4 and D6, the DMA campaign's branch (a); the controller in
+[design.md, "The DMA controller, revision 3"](design.md#the-dma-controller-revision-3), from
+[future/dma-rev3.md](future/dma-rev3.md)). No interface programs use changed: OOLIB's interface stays 20 (no program
+touches the DMA registers). The ROM is BIOS 0.24 ([diag.md](diag.md#the-rom-bios-024-dma-revision-3)).
+
+### Revision 3 (D2) ###
+
+- **Each routine writes its channel's own block** (`DMA_ADDR + DMA_Bn`): SDION, DMAGO (both copies), PORTPIECES,
+  PORTGO, VBWORK, PIECE, C2STOP, MIRON, DMAWARM. The nine SELECT saves went; nothing saves CONTROL but the Disk II's
+  write loop (D2DMAS, the master enable off and back).
+- **The master enable** is set once, at BINIT (the cold boot), BURST as found, and stays on; the ROM's LOADRUN leaves
+  it on too.
+- **DEAFEN:** IEN = channel 2's bit while a stream buffer moves (C2ON) and it was on, else 0; the bits it turns off
+  have their STATUS cleared. DMAIRQ and DMACTL went (RESBSS is empty, optional in sys.cfg).
+- **The stream's interrupt** is IEN's: PIECE writes IEN from DMODE (channel 2's bit for the stream, 0 for a load),
+  C2STOP clears it. MODE has no interrupt bit. MIRON leaves channel 7's IEN bit clear: the mirror's terminal count
+  each millisecond interrupts nothing.
+- **DMAWARM** walks the blocks (X by `$10`) from a table, WARMCARD, and leaves CONTROL alone.
+- The ID checks take `$83` (cold.s, crt.s, bdos.s, irq.s, sound.s, video.s).
+
+### WIDE and the piece rule (D4) ###
+
+- **WARMCARD:** `$07`, `$19`, `$1A`, `$18`, then `$08` on 4-6; channel 7 left armed. Channel 0 stays `$07` until
+  the SD card has a word port (the campaign's M6).
+- **The piece rule** (`sys.inc`: `PIECE_MASKED` 2,048 cycles, `PIECE_UNMASKED` 4,096), each size asserted: DMAGO 4 KB
+  at one parity (words), 2 KB otherwise (DPIECE, chosen at entry); the port's pieces 4 KB in words, 2 KB for a fill
+  (PPIECE); `DM_VCOPY`'s, masked, 2 KB at one parity, 1 KB otherwise; channel 2's 8 KB.
+- **What the bounds count** (review r1, the owner's disposition: docs only). The figures are for a piece that starts
+  at an even address. One that starts at an odd address takes one transfer more: a port piece 2,049 cycles masked,
+  a DMAGO block 4,098, a sound piece 4,097. Channel 2's pieces start with interrupts masked (from SNDIRQ, and under
+  SEI in DMALOAD), so the CPU is held for the whole piece; that is no worse than before WIDE.
+- **Cold boot's first screen clear** (CRTINIT's CLEAR, `crt.s`) runs before the warm boot's DMAWARM has put WIDE on
+  channel 3, so its 4,798-byte fill moves as bytes and its first piece is 8,192 cycles, over the 4,096 bound. Nothing
+  is waiting on the CPU then: the clocks and the mirror haven't started (review r1, docs only).
+
+### Memory (`make -C oodos/sys sizes`) ###
+
+| Part | 0.20 | After D2 | After D4 (0.21) |
+|---|---|---|---|
+| Block 61 (BIOS) | 5,026 | 5,011 | 5,030 |
+| Block 62's code | 2,186 | 2,129 | 2,129 |
+| Block 58 (media) | 6,850 | 6,749 | 6,816 |
+
+### The records ###
+
+| Figure | 0.20 | 0.21 | Pinned by, ceiling |
+|---|---|---|---|
+| A frame, layout 2, a 512-byte slot each frame | 1,209 | 953 | test_oodos_video, 957 |
+| A frame, four slots of 256, the pointer, the stream | 2,710 | 2,196 | a record |
+| The latest end of a frame's copies under 60 KB `DM_VWRITE`s | line 493 | line 491 | test_oodos_video, 495 |
+| The longest masked port piece | 2,048 cycles (2 KB of bytes) | 2,048 (4 KB of words) | test_oodos_video, 2,048 |
+| A .sid of 20,001 bytes from `$10001`, channel 2's transfers | 20,001 | 10,003 | test_oodos_sound, 10,007 |
+| 60 KB `DM_COPY` at one parity, the round trip | 23.8 ms | 14.9 ms | a record |
+| A 44.1 kHz 16-bit stereo stream | 3.1% of the CPU | 1.7% | a record |
+| GW-BASIC's whole-window scroll | 13,335 | 9,972 | test_gwbasic_screen's cap, 14,000 |
+| `DM_LOAD`, 64 KB | 218 cycles a record | 218 | unchanged |
+| The tick (layout 2) and the frame with no slot | 153; 192 / 326 | unchanged | as 0.20's |
+
+### What the tests changed ###
+
+- The pokes moved to revision 3's map in every suite that drives the controller; the cases about SELECT itself
+  became cases about CONTROL and the channels (each named in D2's commit), and test_dma's two SELECT cases went in D3.
+- New guards, each seen failing with its mutant (the commits name them): Break leaves the controller idle (IEN 0);
+  the warm boot stops a program's channel 5 and leaves channel 7 armed; DEAFEN keeps the stream's IEN bit; D1 names a
+  block answering for another (A6 stuck); a DM_COPY from odd to even leaves the mirror on time (MLATE clear); the
+  port pieces' hold on the CPU at the bound; the warm boot puts OODOS's CARDs back; an odd .sid loads in words.
 
 ## OODOS 0.20: north bridge revision 4 ##
 

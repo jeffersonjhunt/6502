@@ -186,7 +186,7 @@ The BIOS polls STATUS. To take a sector out, it waits for DATA, then reads 512 b
 for BUSY to clear, then looks at ERR. A command that fails before its sector is ready is caught by the first loop
 too, because BUSY clears.
 
-<!-- listing: ../../backplane/bios/sd.s:286-313 -->
+<!-- listing: ../../backplane/bios/sd.s:284-311 -->
 ```
 ; Wait for a sector out of DATA, into BUF. Carry set if the command ended
 ; first: with an error, said.
@@ -296,10 +296,9 @@ cycle, each grant naming module 7 on PS0–PS3 (*proposed*). DATA takes bytes, s
 getting `$FF` in each odd byte, and a write would hand the card half its bytes. Break puts CARD back. A word DATA is
 a later step of the card's own design.
 
-1. Save CONTROL and select channel 0 with the master enable on ([`$C47E`](05-dma.md#reg-c47e)), then program it
-   in the window ([`$C400`](05-dma.md#reg-c400) on): ADDR the physical address, COUNT the bytes (sectors × 512),
-   MODE demand (XFER `%01`) with DIR `%00`, card to memory, for a READ, or `%01`, memory to card, for a WRITE. Set
-   ENABLE. Put CONTROL back when the transfer ends.
+1. With the master enable on ([`$C47E`](05-dma.md#reg-c47e)), program channel 0 in its block ([`$C400`](05-dma.md#reg-c400)
+   on: revision 3, no SELECT): ADDR the physical address, COUNT the bytes (sectors × 512), MODE demand (XFER `%01`)
+   with DIR `%00`, card to memory, for a READ, or `%01`, memory to card, for a WRITE. Set ENABLE.
 2. Write UNIT, LBA and COUNT, and CTRL as `SD_CTRL_DMA` (`$01`).
 3. Write CMD, and wait for BUSY to clear. Check ERR.
 4. Write CTRL as 0, so the card's request stays off.
@@ -325,19 +324,18 @@ two counts must agree:
 A channel counts 65,536 bytes at most, 128 sectors. A longer transfer needs the channel programmed again, or its
 AUTO mode.
 
-The BIOS's boot reads `/BOOT.BIN` this way, 88 sectors at most, to physical `$01000`. Since BIOS 0.15 (*proposed*)
-LOADRUN keeps CONTROL on the stack and puts it back after the read, on the way out that fails as on the one that
-runs the file:
+The BIOS's boot reads `/BOOT.BIN` this way, 88 sectors at most, to physical `$01000`, on channel 0's own block.
+Since BIOS 0.24 (*proposed*, DMA revision 3) LOADRUN writes `DMA_ON` and leaves it, on the way out that fails as on
+the one that runs the file: what it runs (OODOS) keeps the master enable on:
 
-<!-- listing: ../../backplane/bios/sd.s:217-256 -->
+<!-- listing: ../../backplane/bios/sd.s:217-254 -->
 ```
 ; Read SECTORS of unit 1 to $1000 by DMA and call it; back to the monitor if
 ; it returns, or the read fails (said).
-LOADRUN:        LDA     DMA_CONTROL    ; CONTROL kept, put back when the load ends
-                PHA
-                LDA     #DMA_ON        ; the master on, SELECT 0: the window is channel 0's
+; The master enable is left on: what the load runs (OODOS) keeps it on.
+LOADRUN:        LDA     #DMA_ON        ; the master on, no burst limit
                 STA     DMA_CONTROL
-                STZ     DMA_ADDR       ; channel 0: to $01000, a sector a 512
+                STZ     DMA_ADDR       ; channel 0's block: to $01000, a sector a 512
                 LDA     #>LOAD
                 STA     DMA_ADDR + 1
                 STZ     DMA_ADDR + 2
@@ -366,9 +364,8 @@ LOADRUN:        LDA     DMA_CONTROL    ; CONTROL kept, put back when the load en
                 JSR     WAITDONE
                 STZ     SD_CTRL
                 STZ     SD_UNIT
-                PLA                    ; CONTROL as it was, either way (the carry kept)
-                STA     DMA_CONTROL
                 BCS     @quit
+
                 JSR     LOAD
 @quit:          JMP     WOZMON
 ```

@@ -243,7 +243,8 @@ header says) and fuller RSID support (VIC-II raster interrupt, CIA 2, NMI sample
 baseline. Status: none scheduled. Size: L. Where: hw/design.md:4755-4760; EMULATOR_PLAN.md:919-922. 1.0: no.
 
 **S2. WIDE on the DATA port, and a `fwslots=` machine option.** WIDE on the DATA port is taken into the DMA
-campaign (roadmap phase 2, step 4; hw/future/dma-rev3.md, M5: CARD `$1A`). `fwslots=` stays after 1.0 (roadmap
+campaign (roadmap phase 2, step 4; hw/future/dma-rev3.md, M5: CARD `$1A`): built in OODOS 0.21 (2026-11-27,
+feat/dma-rev3's D4; hw/oodos.md, "OODOS 0.21"). `fwslots=` stays after 1.0 (roadmap
 phase 6). Size: S each. Where: hw/design.md:4755-4760; hw/oodos.md:7228-7230. 1.0: yes for WIDE (phase 2); no for
 `fwslots=`.
 

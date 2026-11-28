@@ -167,7 +167,7 @@ and 3).
 | 0x5 | proposed for the OO-AP (the owner, 2026-11-27; once ROM B): [expansion/ooap-design.md](expansion/ooap-design.md) | a slot or the expansion bus |
 | 0x6 | serial: COM1/COM2, LPT, the VIA | a slot |
 | 0x7 | mass storage (SD) | a slot |
-| 0x8 | the DMA controller (revision 2, ID byte `$82`) | the CPU card |
+| 0x8 | the DMA controller (revision 3, ID byte `$83`: a block of registers per channel, since OODOS 0.21) | the CPU card |
 | 0x9 | video | a slot |
 | 0xA | sound (2x SID) | a slot |
 | 0xB | USB, game port and speaker | a slot |
@@ -186,7 +186,7 @@ and 3).
   [design.md](design.md#the-new-bus-memory-by-address-dma-by-module-id-one-backplane).
 - **Decided (B0, 2026-11-14):** the video card's aperture moves to `$E00000`, so all 1 MB is RAM. The DMA
   controller (revision 2, ID `$82`) grants by the module ID in each channel's CARD register, through one channel
-  window chosen by CONTROL's SELECT, and the serial card (0x6) picks its DMA stream with DMASTREAM. The north bridge
+  window chosen by CONTROL's SELECT (revision 3, `$83`, 2026-11-27: a block per channel, SELECT retired), and the serial card (0x6) picks its DMA stream with DMASTREAM. The north bridge
   (0xD) is revision 2, ID `$D2`, with the wider windows: [design.md](design.md#the-physical-map-on-the-new-bus).
 - **Decided (2026-11-14): one backplane, no expansion chassis.** The backplane has 8 slots (corrected, the
   owner, 2026-11-22: earlier text said "about 14-15"). A possible expansion bus takes the machine to 15 cards: 13

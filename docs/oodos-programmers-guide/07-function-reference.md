@@ -3557,8 +3557,8 @@ command, nothing can move its data, and OODOS closes the card's side of it again
 - `SN_CLAIM` of the stream starts its state afresh: channel 2 stopped, both buffers free. `SN_RELEASE` stops what it
   gives back: the tune (TUNE_STOP), the streams (channel 2 stopped, both closed), music (MUSIC_STOP).
 - The loads (`SN_TUNE`, `SN_SAMPLE`, `SN_EFFECTS`, `SN_MUSIC`, `SN_FIRMWARE`) send the command, then the data into
-  the card's DATA by channel 2, 4 KB a piece, each waited for, interrupts on between, then wait for the card's
-  XFERDONE. The card holds the CPU about 4,096 cycles a piece.
+  the card's DATA by channel 2, 8 KB a piece in words (since OODOS 0.21), each waited for, interrupts on between,
+  then wait for the card's XFERDONE. The card holds the CPU about 4,096 cycles a piece.
 - `SN_STREAM` stops channel 2, frees both buffers, closes both streams and opens stream 0 with OODOS's chunk (65,536
   bytes) and prebuffer (100 ms for raw PCM, 750 ms for MP3). `SN_NEXT` opens the other stream and queues it behind
   the one being fed; from then on `SN_BUFFER` feeds the new one. `SN_BUFFER` takes the buffers in turn, 0, 1, 0, 1,
@@ -3586,8 +3586,8 @@ command, nothing can move its data, and OODOS closes the card's side of it again
 
 #### Cycles
 
-`SN_BEEP` takes its length. Each load and each stream buffer holds the CPU about 4,096 cycles a 4 KB piece, and each
-piece's end is an interrupt of 583 cycles at the fewest. What sound costs between calls is
+`SN_BEEP` takes its length. Each load and each stream buffer holds the CPU about 4,096 cycles an 8 KB piece (words), and each
+piece's end is an interrupt of about 600 cycles at the fewest (627 measured in OODOS 0.21). What sound costs between calls is
 [chapter 8's](08-game-services.md#what-sound-costs). The rest: not measured.
 
 #### Since

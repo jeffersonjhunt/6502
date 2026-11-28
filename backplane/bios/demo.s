@@ -568,8 +568,8 @@ DMASPRITES:
 ; LEN bytes from (SRC), RAM block 0 as W0 shows it, into the port at PADDR
 ; by DMA channel 1 in demand mode: the card asks while PCTL's DRQ is on, and
 ; the controller moves the bytes with the CPU held. Waited for, with CONTROL
-; saved first, then the master enable on (a program may have left it off) and
-; SELECT 1 (the window channel 1's), and CONTROL put back after, as the BIOS's
+; saved first, then the master enable on (a program may have left it off),
+; channel 1's own registers set, and CONTROL put back after, as the BIOS's
 ; PORTJOB does: 65,536 polls, then it gives up and stops the channel. DRQ is
 ; off again on return, so the CPU has the port. Uses A, X, Y.
 PORTDMA:
@@ -577,27 +577,26 @@ PORTDMA:
                 STA     DMA_ABORT
                 LDA     DMA_CONTROL
                 PHA
-                AND     #<~DMA_SEL
-                ORA     #DMA_SEL1 | DMA_MASTER
+                ORA     #DMA_MASTER
                 STA     DMA_CONTROL
                 LDA     SRC
-                STA     DMA_ADDR
+                STA     DMA_ADDR + DMA_B1
                 LDA     SRC+1
-                STA     DMA_ADDR+1
-                STZ     DMA_ADDR+2     ; physical $00000-$0FFFF
+                STA     DMA_ADDR + DMA_B1 + 1
+                STZ     DMA_ADDR + DMA_B1 + 2 ; physical $00000-$0FFFF
                 LDA     LEN
-                STA     DMA_COUNT
+                STA     DMA_COUNT + DMA_B1
                 LDA     LEN+1
-                STA     DMA_COUNT+1
+                STA     DMA_COUNT + DMA_B1 + 1
                 LDA     #DMA_DEMAND_OUT ; memory to the card, no interrupt
-                STA     DMA_MODE
+                STA     DMA_MODE + DMA_B1
                 LDA     #VIDEO_PCTL_DRQ ; to the card, stepping up
                 STA     VIDEO_PCTL
                 LDA     #DMA_ENABLE
-                STA     DMA_CTRL
+                STA     DMA_CTRL + DMA_B1
                 LDX     #0
                 LDY     #0
-@wait:          LDA     DMA_CTRL
+@wait:          LDA     DMA_CTRL + DMA_B1
                 LSR     A
                 BCC     @done
                 DEX

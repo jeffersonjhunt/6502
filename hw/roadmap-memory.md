@@ -159,7 +159,7 @@ is fitted.
 | The CCP, DIAG and the loader out of resident memory | ~7.8 KB code and ~1.3 KB buffers in block 62 |
 | Cold boot's bytes reused after boot | ~1 KB in block 62 |
 | North bridge revision 4's stages 1–2 (the owner's A3) | part of the ~1.8 KB of interrupt code, in block 60, block 62 and common |
-| DMA revision 3 (A3's stage 3) | about 0.25 KB (the SELECT saves and restores); the transfer framework then costs about 0.6-1 KB ([dma-rev3.md](future/dma-rev3.md)) |
+| DMA revision 3 (A3's stage 3) | built in OODOS 0.21 (with WIDE): block 62's code 57 bytes smaller, block 58's 34, block 61's 4 larger (the cold boot's master enable and DMAGO's piece by parity against the saves gone), 2 bytes of RESBSS freed; the transfer framework then costs about 0.6-1 KB ([dma-rev3.md](future/dma-rev3.md)) |
 
 Zero page doesn't grow this way. The drivers share the system's zero page pointers, and moving code doesn't free
 any of them.

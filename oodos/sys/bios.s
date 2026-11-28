@@ -114,7 +114,7 @@
 .export RNGOK, RNGNEW, RNGBYTE
 .export HOLEON, BINIT, MFORMAT, DAYS2DATE, DMAGO, RDRUN, DRVRO, DRVCHG, SDMNT, UNITSAV, MEDIA, FORGET, FORGETD, VOUCH
 .export RAWF, DRVAPL, MNTGEN           ; the BDOS's function 76 (6d)
-.export DSAVE, DLEFT                   ; DMAGO's, for video.s's copy
+.export DSAVE, DLEFT, DPIECE           ; DMAGO's, for video.s's copy
 .exportzp TMP, SPTR                    ; disk2.s's too
 .import D2DRV, D2TGT, D2FS, D2GOTF, D2BLK, D2LAST ; disk2.s's (block 30, through CALLDSK)
 .import CALLDSK                        ; irq.s's, in common memory
@@ -192,6 +192,7 @@ TESC:           .res    1              ; TTYOUT: 0, 1 after ESC, 2 after ESC Y, 
 TROW:           .res    1              ; ESC Y's row, from 0
 DLEFT:          .res    2              ; DMAGO's bytes still to copy, less 1
 DSAVE:          .res    4              ; and SRCP's and DSTP's +1-2 as it was given them
+DPIECE:         .res    1              ; DMAGO's block's high byte: >DMA_CHUNK_W or >DMA_CHUNK_B
 SDN:            .res    1              ; SDIO's sectors: 1, or RDRUN's count (L4)
 
 .segment "BIOS"
@@ -936,14 +937,9 @@ SDION:          STA     SDN            ; A sectors (1-8: function 83's RDRUN)
                 JSR     SDRESET        ; still busy with something else: give up
                 LDA     #1
                 RTS
-@idle:          LDA     #DMA_CH0       ; channel 0, programmed stopped, its
-                STA     DMA_ABORT      ; terminal count cleared
+@idle:          LDA     #DMA_CH0       ; channel 0, programmed stopped in its own block
+                STA     DMA_ABORT      ; (DMA_B0), its terminal count cleared
                 STA     DMA_STATUS
-                LDA     DMA_CONTROL    ; SELECT is shared: CONTROL saved first,
-                PHA                    ; put back at SDEND
-                AND     #<~DMA_SEL
-                ORA     #DMA_MASTER | DMA_SEL0 ; the window on channel 0, the master on
-                STA     DMA_CONTROL
                 LDX     #2
 @addr:          LDA     SRCP,X
                 STA     DMA_ADDR,X
@@ -986,9 +982,8 @@ SDEND:          LDA     DMA_STATUS     ; channel 0's terminal count, in bit 0
                 STZ     SD_CTRL
                 LDA     #DMA_CH0
                 STA     DMA_ABORT
-                PLA                    ; CONTROL as SDIO found it, SELECT with it
-                STA     DMA_CONTROL
                 STZ     SD_UNIT
+
                 LDA     SD_STATUS
                 BMI     @error         ; still busy: given up
                 AND     #SD_ERR
@@ -1834,11 +1829,12 @@ PHYSOF:         LDA     SIDES + 1,X
 SYSWIN:         .byte   SYS_BLOCK, BDOS_BLOCK, BIOS_BLOCK, RES_BLOCK
 
 ; DCOUNT bytes (0: 65,536) from SRCP to DSTP, physical, by DMA channel 3, in
-; block transfers of DMA_CHUNK bytes at most, each waited for: programmed
-; stopped, CONTROL saved, the window on channel 3 (SELECT) with the master
-; enable on for them, and CONTROL put back after, SELECT with it (the SELECT
-; rule: an interrupt between blocks finds the window here and leaves it
-; here); each given up after about 0.1 s. The CPU waits through a block
+; block transfers of DMA_CHUNK_W bytes at most (words: SRCP and DSTP of one
+; parity) or DMA_CHUNK_B (bytes), 4,096 cycles either way (the piece rule,
+; sys.inc), each waited for: programmed
+; stopped in channel 3's own block (revision 3: no SELECT, so nothing is
+; saved, and an interrupt between blocks can't move what is set here; the
+; master enable stays on); each given up after about 0.1 s. The CPU waits through a block
 ; transfer, 2 cycles a byte, and can take no interrupt in it: blocks under
 ; a tick (7,159 cycles) let the tick due be taken between them, on time (the
 ; bridge's counter loses nothing either way; before OODOS 0.16 the VIA's
@@ -2243,9 +2239,16 @@ BINIT:          LDX     #2 * NTB - 1   ; every track buffer empty (6d's fourth r
                 STZ     XPEND
                 LDA     SD_ID          ; the card's interrupts off: polled
                 CMP     #SD_ID_V1
-                BNE     @devices
+                BNE     @dma
                 STZ     SD_IEN
+@dma:           LDA     DMA_ID         ; the DMA controller's master enable on, BURST as
+                CMP     #DMA_ID_V3     ;   found: on from here (revision 3: nothing saves
+                BNE     @devices       ;   CONTROL; only the Disk II's write loop turns it off)
+                LDA     DMA_CONTROL
+                ORA     #DMA_MASTER
+                STA     DMA_CONTROL
 @devices:       LDA     #DEV_CRT
+
                 JSR     DEVINI
                 LDA     #DEV_TTY
                 JSR     DEVINI

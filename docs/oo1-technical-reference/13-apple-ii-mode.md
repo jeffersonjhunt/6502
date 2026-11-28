@@ -61,7 +61,7 @@ APPLEN:         STZ     NB_WIN0H       ; W0 below 1 MB, whatever a program left,
                 BEQ     @card
                 JMP     NOCARD_SAY
 @card:          LDA     DMA_ID
-                CMP     #DMA_ID_V2
+                CMP     #DMA_ID_V3
                 BEQ     @dma
                 JMP     NODMA_SAY
 @dma:           LDA     IMAGE
@@ -83,7 +83,7 @@ APPLEN:         STZ     NB_WIN0H       ; W0 below 1 MB, whatever a program left,
 - **The video card** must answer, its ID `$92` (`VIDEO_ID_V2`): the character ROM goes in through its data
   port ([chapter 6](06-video.md#revision-2-card-memory)). With no card the BIOS prints `APPLE II MODE NEEDS THE
   VIDEO CARD`. *Proposed*, with the card.
-- **The DMA controller** must answer with its ID, `$82` (`DMA_ID_V2`, revision 2, *proposed*; any
+- **The DMA controller** must answer with its ID, `$83` (`DMA_ID_V3`, revision 3, *proposed*; any
   other ID counts as none). Without it the BIOS prints `APPLE II MODE NEEDS THE
   DMA CONTROLLER`.
 - **A IIe ROM** must be in ROM A (since BIOS 0.16, *proposed*): image *n* is flash block *n*, 0–3
@@ -112,8 +112,8 @@ high registers don't move. Then, in order:
 3. **Interrupts off** (SEI), and a zero byte at `$EBFFF`, the top of block 58.
 4. **The clear,** by DMA, from that zero byte held as the source: banks 0–3 (four fills of 64 KB), then
    `$D000–$DFFF` of banks 4 and 5 (two of 4 KB). Before the first, it aborts every channel (ABORT `$FF`, all
-   eight), clears their STATUS bits (`$FF`) and writes `DMA_ON` with SELECT 3 (`$77`) to CONTROL, so the fills have
-   the bus with no burst limit and the window shows channel 3. Each fill is a block transfer on channel 3, done
+   eight), clears their STATUS bits (`$FF`) and writes `DMA_ON` (`$71`) to CONTROL, so the fills have the bus with
+   no burst limit, and programs channel 3's own block (`DMA_ADDR + DMA_B3` on). Each fill is a block transfer on channel 3, done
    before the next instruction; memory to memory, it needs no poll of the cards. The first fill wipes bank 0, the
    BIOS's own stack and zero page with it, so this part runs inline and never returns. apple.s reckons the clear at
    about 75 ms.
@@ -142,8 +142,8 @@ isn't a hard reset: APPLE survives it. What it resets:
   too (*proposed*, B7; the mode doesn't use any of them), the wait states to 0,
   TICK cleared ([chapter 11](11-north-bridge-and-rtc.md)), and the IIe's switches to the state below. The
   real-time clock keeps its time.
-- **The DMA controller:** every channel cleared, its CARD back to its reset value, REQ cleared and any hold-off
-  ended, and CONTROL back to `$70`: master enable off and SELECT 0. With the master enable off it neither polls nor
+- **The DMA controller:** every channel cleared, its CARD back to its reset value, IEN and REQ cleared and any
+  hold-off ended, and CONTROL back to `$70`: master enable off. With the master enable off it neither polls nor
   takes the bus, so it stays idle, even with the sound card's standing request on /DREQ
   ([chapter 5](05-dma.md#apple-ii-mode)).
 - **Every card but the 6551 stand-in:** the SD, video, sound, USB and console cards and the VIA go back to their

@@ -379,28 +379,46 @@
  },
  {
   "equate": "DMA_STATUS",
-  "address": "$C410",
+  "address": "$C40D",
   "module": "8",
   "documented": true,
-  "anchor": "reg-c410",
+  "anchor": "reg-c40d",
   "file": "oo1-technical-reference/05-dma.md",
   "status": "proposed"
  },
  {
   "equate": "DMA_ABORT",
-  "address": "$C411",
+  "address": "$C40E",
   "module": "8",
   "documented": true,
-  "anchor": "reg-c411",
+  "anchor": "reg-c40e",
   "file": "oo1-technical-reference/05-dma.md",
   "status": "proposed"
  },
  {
   "equate": "DMA_REQ",
-  "address": "$C412",
+  "address": "$C40F",
   "module": "8",
   "documented": true,
-  "anchor": "reg-c412",
+  "anchor": "reg-c40f",
+  "file": "oo1-technical-reference/05-dma.md",
+  "status": "proposed"
+ },
+ {
+  "equate": "DMA_IEN",
+  "address": "$C41D",
+  "module": "8",
+  "documented": true,
+  "anchor": "reg-c41d",
+  "file": "oo1-technical-reference/05-dma.md",
+  "status": "proposed"
+ },
+ {
+  "equate": "DMA_ACTIVE",
+  "address": "$C41E",
+  "module": "8",
+  "documented": true,
+  "anchor": "reg-c41e",
   "file": "oo1-technical-reference/05-dma.md",
   "status": "proposed"
  },

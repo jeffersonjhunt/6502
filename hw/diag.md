@@ -222,7 +222,7 @@ the bridge's own I²C reads on real hardware is still unknown (plan 1's stage 11
 
 | Test | Plan 2 | From D2 |
 |---|---|---|
-| D1 | ID `$81`; each channel's ADDR, COUNT, MODE and DEST written with two patterns and read back; CONTROL's burst bits. *B2: ID `$82`, each channel through SELECT 0–7, CARD among them ([B2](#b2-dma-revision-2))* | D2 read the ID alone |
+| D1 | ID `$81`; each channel's ADDR, COUNT, MODE and DEST written with two patterns and read back; CONTROL's burst bits. *B2: ID `$82`, each channel through SELECT 0–7, CARD among them ([B2](#b2-dma-revision-2)). BIOS 0.24: ID `$83`, each channel's block, then the blocks apart ([the ROM BIOS 0.24](#the-rom-bios-024-dma-revision-3))* | D2 read the ID alone |
 | D2 | channel 3, memory to memory with HOLD: every RAM block filled with a pattern but W0's first 512 bytes, the CPU checks it (960 KB, about 1.9 s) | D2 filled 2 KB |
 | D3 | channel 3: a copy between two blocks, up, and down with MODE's DEC bit (bit 4; `backplane.inc` gains `DMA_DEC`). *B4: a word pass for D8–D15, a WIDE copy of one parity checked by the CPU, is a later item with a later BIOS, 0.17 or after (0.16 is B5's) ([B4](#b4-16-bit-transfers))* | as D2, and down too |
 | D4 | D2's fill of 2 KB timed by VIA timer 2: 2 cycles a byte | as D2, less the call's cost |
@@ -1198,7 +1198,7 @@ give `$FF` too, but that isn't measured.
 | 0–5 | free (memory by address since B1) | none | | | their I/O blocks `$C000–$C2FF` are unused. The RAM card, ROM A and ROM B answer by address and have no ID: the RAM is found by memory tests alone, and ROM B blank reads `$FF` (B6) |
 | 6 | serial, parallel and VIA | `$C37F` | **none defined** | | the TL16C552A card isn't built. The emulator's stand-in 6551 mirrors its four registers through the block, so `$C37F` reads the 6551's control register ([answer 6](#the-owners-answers)). The VIA at `$C340` has no ID of its own |
 | 7 | mass storage (SD) | `$C3FF` | `$71` | `SD_ID_V1` | |
-| 8 | DMA controller | `$C47F` | `$82` | `DMA_ID_V2` | revision 2 since B2; revision 1's `$81` (`DMA_ID_V1`, gone from `backplane.inc`) is taken as no controller |
+| 8 | DMA controller | `$C47F` | `$83` | `DMA_ID_V3` | revision 3 since BIOS 0.24 (revision 2's `$82`, B2, and revision 1's `$81` are taken as no controller) |
 | 9 | video | `$C4FF` | `$91`, `$92` | `VIDEO_ID_V1`, `VIDEO_ID_V2` | BIOS 0.13 and OODOS drive revision 2 alone; `backplane.machine` has `rev=2` |
 | A | sound | `$C57F` | `$A1`, `$A2` | `SOUND_ID_V1`, `SOUND_ID_V2` | the BIOS takes any `$Ax` (`SOUND_TYPE`) |
 | B | USB, game port, speaker | `$C5FF` | `$B1` | `USB_ID_V1` | |
@@ -2231,4 +2231,24 @@ Status: **built** (2026-11-27: feat/nb-rev4's R1, R3 and R8). The bridge is [des
   3-0), SHCTL's SHE reads back set and clear; SHEXIT puts SHW0 (a tested block) in W0 a moment and SHW1H in WIN1H.
   The vector fetch itself is left to the bench with the CPLD (the owner's answer 5, 2026-11-27).
 - A good run reports 34 tests passed (golden/romdiag.txt).
+
+## The ROM BIOS 0.24: DMA revision 3 ##
+
+Status: **built** (2026-11-27: feat/dma-rev3's D2, the DMA campaign's branch (a)). The controller is [design.md, "The
+DMA controller, revision 3"](design.md#the-dma-controller-revision-3): a block of registers per channel, no SELECT,
+IEN and ACTIVE.
+
+- **The revision.** `HAVEDMA`, stage 8's `CARDIS`, `diag21.s`'s SD3 and SD4 and NB13 take revision 3 (`$83`) exactly;
+  `$82` is now as unknown as any other ID. `hwname.s` knows `DMA_ID_V3`.
+- **Break** (QUIET; QUIETM): ABORT and STATUS at their new offsets, IEN cleared, each block's CARD back to its reset
+  module (X stepping by `$10`), CONTROL left as it was; MODE is no longer cleared (its interrupt bit is gone).
+  LOADRUN writes `DMA_ON` and leaves it on.
+- **The SELECT rule's saves** are gone from every test that drives a channel: each writes its channel's block
+  (`DMA_ADDR + DMA_Bn`), and `DMAWAIT` takes the block in X. NB3 tests the DMA's line with channel 3's IEN bit.
+- **D1** reads each channel's block, 7 down to 0 (`$n0–$nC`; its `$nD–$nF` left alone: the shared registers are
+  among them; MODE's bit 7 reads 0), puts each CARD back, then tests the blocks apart: every channel's ADDR written
+  with its number, all eight before any is read, so a controller whose channel decode has an address line stuck
+  fails, naming the channel (`test_bios_diag`'s `d1_names_a_channel_block_that_answers_for_another`, A6 stuck: CHANNEL
+  7, REGISTER `$C470`). Then CONTROL's BURST bits, bits 1–3 and 7 reading 0.
+- A good run reports 34 tests passed, as before (golden/romdiag.txt: `D1   ID $83`, BIOS 0.24).
 
