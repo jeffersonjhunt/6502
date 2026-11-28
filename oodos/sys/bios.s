@@ -120,7 +120,7 @@
 .exportzp TYEAR, TMONTH, TDATE, SRCP, DSTP, DCOUNT
 .exportzp DMABANK, CURBANK, XPEND      ; WARM resets them
 .export TESC                           ; and TTYOUT's escape state
-.import RXHEAD, RXTAIL, RXLOST, RXFLG, SERMCR, SERFLOW, TXFREE, SRPULL, RXFLUSH  ; serial.s's
+.import RXHEAD, RXTAIL, RXLOST, RXFLG, SERMCR, SERFLOW, TXFREE, SERBAUD, SERLINE, SRPULL, RXFLUSH  ; serial.s's
 .importzp VIAL                         ; irq.s's: the serial card is fitted
 
 DPB_LEN         = 17
@@ -192,6 +192,8 @@ TESC:           .res    1              ; TTYOUT: 0, 1 after ESC, 2 after ESC Y, 
 TROW:           .res    1              ; ESC Y's row, from 0
 SDN:            .res    1              ; SDIO's sectors: 1, or RDRUN's count (L4)
 
+.segment "SYSBSS"
+CHRTBL:         .res    25             ; the character device table (CHRTPL's copy): DEVTBL's
 .segment "BIOS"
 
 ; ---------------------------------------------------------------------------
@@ -539,13 +541,9 @@ DEVINI:         CMP     #DEV_CRT
                 JMP     CRTINIT
 @tty:           CMP     #DEV_TTY
                 BNE     @done
-                LDA     #UART_LCR_DLAB ; COM1: 19,200 (the divisor 6), 8-N-1
-                STA     COM1 + UART_LCR
-                LDA     #UART_DIV19200
-                STA     COM1 + UART_DLL
-                STZ     COM1 + UART_DLM
-                LDA     #UART_LCR_8N1
-                STA     COM1 + UART_LCR
+                LDA     CHRTBL + DEV_TTY * 8 + 7 ; COM1 at TTY's baud rate (DEVICE TTY [rate] sets it), 8-N-1
+                STA     SERBAUD
+                CALLRES SERLINE
                 LDA     #1             ; RTS/CTS on (the owner's answer 2)
                 STA     SERFLOW
                 STZ     TXFREE         ; THRE is looked at before the first byte
@@ -557,11 +555,16 @@ DEVTBL:         LDA     #<CHRTBL
                 RTS
 
 ; CP/M 3's character device table: a name of 6, the mode (bit 0 input, 1
-; output, 3 serial), the baud rate's code (15: 19,200), then a 0.
-CHRTBL:         .byte   "CRT   ", $03, 0
-                .byte   "TTY   ", $0B, 15
+; output, 2 the baud rate soft, 3 serial), the baud rate's code (15: 19,200;
+; DEVICE sets TTY's, DEVINI programs it), then a 0. Copied at the cold boot
+; into CHRTBL, in the system block, where DEVICE can write a rate (this
+; block's window is read-only to MOVE).
+CHRTPL:         .byte   "CRT   ", $03, 0
+                .byte   "TTY   ", $0F, 15
                 .byte   "LPT   ", $02, 0
                 .byte   0
+CHRSIZE         = * - CHRTPL
+.assert CHRSIZE = 25, error, "CHRTBL's room in SYSBSS"
 
 ; ---------------------------------------------------------------------------
 ; Drives
@@ -2282,7 +2285,12 @@ BINIT:          LDX     #2 * NTB - 1   ; every track buffer empty (6d's fourth r
                 LDA     DMA_CONTROL
                 ORA     #DMA_MASTER
                 STA     DMA_CONTROL
-@devices:       LDA     #DEV_CRT
+@devices:       LDX     #CHRSIZE - 1   ; the device table, into RAM
+@chr:           LDA     CHRTPL,X
+                STA     CHRTBL,X
+                DEX
+                BPL     @chr
+                LDA     #DEV_CRT
 
                 JSR     DEVINI
                 LDA     #DEV_TTY

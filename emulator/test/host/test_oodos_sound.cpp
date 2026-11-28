@@ -2596,12 +2596,12 @@ TEST(sn_status_s_block_is_its_own_reply_s_with_the_frame_s_between)
 
 TEST(the_interface_is_18)
 {
-    // OOLIB's interface pin: function 80's FT_INFO (L3TEST's F) answers interface 21 and its areas, $2F: frame and
+    // OOLIB's interface pin: function 80's FT_INFO (L3TEST's F) answers interface 22 and its areas, $2F: frame and
     // timing, input, sound, DMA and the serial line.
     CcpRig r;
     REQUIRE(r.ok);
     open(r, "2");
-    CHECK_EQ(command(r, 'F', "F"), std::string("15 2F"));
+    CHECK_EQ(command(r, 'F', "F"), std::string("16 2F"));
 }
 
 // --- F3 (OODOS 0.22, interface 21): function 82's loads from a file, the transfer framework's sound row -------------
@@ -2716,7 +2716,13 @@ TEST(a_tune_from_a_file_is_refused_busy_while_a_stream_buffer_moves_with_nothing
     CHECK(fcb_now(r) == fcb);
     CHECK_EQ(f82op(r, SN_SEEK), std::string("00 00"));
     CHECK_EQ(f82(r, tune_file(0, 3001, 0)), std::string("00 00"));
-    CHECK_EQ(card_crc(r, SoundFw::TUNE_LOAD, 0), crc32(t));
+    // The card's checksum once it has one: asked at once, the card can still be taking the load's last bytes (a
+    // test-method change, OODOS 0.23: the console's output no longer holds the CPU a character time each, so the
+    // command after the load comes sooner than it did).
+    uint32_t crc = 0;
+    for (int i = 0; i < 200 && (crc = card_crc(r, SoundFw::TUNE_LOAD, 0)) == 0; ++i)
+        r.run(ms(1));
+    CHECK_EQ(crc, crc32(t));
 }
 
 TEST(a_load_from_a_file_refuses_a_bad_lent_buffer_with_nothing_read)

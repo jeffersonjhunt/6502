@@ -21,7 +21,9 @@
 ; logical names: CONIN:, CONOUT:, AUXIN:, AUXOUT:, LST:, CON: and CONSOLE:
 ; (both console vectors), KEYBOARD (CONIN:), AUX: and AUXILIARY: (both
 ; auxiliary ones), PRINTER (LST:), the colon optional. A physical device's
-; options: a baud rate ("Baud rate cannot be set for this device"), XON
+; options: a baud rate, for a device whose rate is soft (the mode's bit 2,
+; TTY's: set in DEVTBL and programmed by DEVINI; else "Baud rate cannot be
+; set for this device"), XON
 ; ("Xon-Xoff cannot be set for this device"), NOXON (taken: it is so).
 ;
 ; Errors: "Bad Logical Device Assignment", "Invalid Physical device." (a
@@ -114,8 +116,11 @@ endchk: jsr     UT_SKIP
 @done:  rts
 
 ; DEVTBL's entries copied from the system's bank to tbl; ndev of them.
-devtbl: lda     #BIOS::DEVTBL
+devtbl: stz     bcode
+        lda     #BIOS::DEVTBL
         jsr     UT_BIOS
+        sta     dtab
+        stx     dtab + 1
         sta     UT_BPB + 4              ; MOVE's source
         stx     UT_BPB + 5
         lda     #<tbl
@@ -291,6 +296,7 @@ command: jsr    rdword
         bne     @show
         lda     dev
         jsr     popts
+        jsr     setbaud
         jmp     endchk
 @show:  jsr     endchk
         lda     dev
@@ -330,15 +336,74 @@ popts:  sta     dev
         bne     @bnext
         lda     BAUDS + 1,y
         cmp     t + 1
-        jeq     nobaud
+        beq     @rate
 @bnext: iny
         iny
         cpy     #15 * 2
         bne     @baud
         jmp     badnum
+@rate:  tya
+        lsr     a
+        inc     a
+        sta     t                       ; the code, 1-15
+        lda     dev
+        asl     a
+        asl     a
+        asl     a
+        tax
+        lda     tbl + 6,x               ; the device's mode: bit 2, its rate soft
+        and     #$04
+        jeq     nobaud
+        lda     t
+        sta     bcode                   ; set once the line is all right (setbaud)
+        lda     dev
+        sta     bdev
+        jmp     @opt
 @close: jsr     UT_OCLOSE
         jcs     badopt
         rts
+
+; A rate an option list gave (bcode, for device bdev): into DEVTBL's entry
+; (its +7, the byte copied back to bank 0 by XMOVE and MOVE), then the BIOS's
+; DEVINI for the device, which programs it.
+setbaud: lda    bdev
+        asl     a
+        asl     a
+        asl     a
+        clc
+        adc     #7
+        tax                             ; its rate's byte in the entry
+        lda     bcode
+        beq     @none
+        sta     tbl,x
+        stz     bcode
+        txa
+        tay
+        clc
+        adc     #<tbl                   ; the source: tbl's byte, in bank 1
+        sta     UT_BPB + 4
+        lda     #>tbl
+        adc     #0
+        sta     UT_BPB + 5
+        tya
+        clc
+        adc     dtab                    ; the destination: DEVTBL's, in bank 0
+        sta     UT_BPB + 6
+        lda     dtab + 1
+        adc     #0
+        sta     UT_BPB + 7
+        lda     #BIOS::XMOVE
+        ldx     #1                      ; from bank 1, the program's
+        ldy     #0                      ; to bank 0, the system's
+        jsr     UT_BIOS
+        lda     #BIOS::MOVE
+        ldx     #1
+        ldy     #0
+        jsr     UT_BIOS
+        lda     #BIOS::DEVINI
+        ldx     bdev
+        jmp     UT_BIOS
+@none:  rts
 
 ; DEVICE logical ...: lmask the vectors (bit 0 CONIN to bit 4 LST).
 logical: jsr    UT_SKIP
@@ -404,7 +469,8 @@ assign: jsr     UT_GET                  ; past the '='
         jne     baddel
         jsr     UT_GET
         jmp     @dev
-@set:   stz     vec                     ; each vector in lmask
+@set:   jsr     setbaud                 ; a rate given in the list, now nothing is wrong
+        stz     vec                     ; each vector in lmask
         lda     lmask
         sta     t
 @vec:   lsr     t
@@ -718,6 +784,9 @@ wlen:   .res    1
 t:      .res    2
 n:      .res    1
 dev:    .res    1
+bcode:  .res    1                       ; a baud rate's code an option list gave (0: none)
+bdev:   .res    1                       ; and its device
+dtab:   .res    2                       ; DEVTBL's address, in bank 0
 lmask:  .res    1
 newv:   .res    1
 ndone:  .res    1

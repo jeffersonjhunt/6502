@@ -35,7 +35,7 @@
 .importzp EVP, PX, T0, T1, T2, T3      ; the BDOS's (bdos.inc), for 85
 .importzp VIAL                         ; irq.s's: the serial card is fitted (its ID, at CLKINIT)
 .export SERID6, RXDEAF, SRPULL, RXFLUSH, F_SERIO
-.export RXHEAD, RXTAIL, RXLOST, RXFLG, SERMCR, SERFLOW, SERFCR, TXFREE
+.export RXHEAD, RXTAIL, RXLOST, RXFLG, SERMCR, SERFLOW, SERFCR, TXFREE, SERBAUD, SERLINE
 
 .segment "SYSBSS"
 RXHEAD:         .res    1              ; the next slot the interrupt writes
@@ -46,6 +46,7 @@ SERMCR:         .res    1              ; COM1's MCR as OODOS has it (SER_MCR, RT
 SERFLOW:        .res    1              ; bit 0: COM1's RTS/CTS flow control on (DEVINI sets it)
 SERFCR:         .res    1              ; COM1's FCR as OODOS wrote it (FCR can't be read)
 TXFREE:         .res    1              ; COM1's transmit FIFO's free slots as TTYPUT counts them
+SERBAUD:        .res    1              ; COM1's baud rate code (CP/M 3's 1-15, CHRTBL's), for SERLINE
 
 .segment "RES2"
 
@@ -154,6 +155,33 @@ SRPULL:         LDA     #RX_STOPPED
                 BCS     @done
                 JMP     RXHOLD
 @done:          RTS
+
+; COM1's line as CHRTBL has TTY: the divisor for SERBAUD's code (CP/M 3's,
+; 1-15: 50 to 19,200 baud; anything else 19,200), 8 data bits, no parity,
+; 1 stop bit. DEVINI's (CALLRES, SERBAUD set first) and the warm boot's
+; (WBDMA), which puts back a line a program or function 85 changed. Uses A
+; and X.
+SERLINE:        LDA     SERBAUD
+                DEC     A              ; codes 1-15: 0-14
+                CMP     #15
+                BCC     @code
+                LDA     #14            ; 19,200
+@code:          ASL     A
+                TAX
+                LDA     #UART_LCR_DLAB
+                STA     COM1 + UART_LCR
+                LDA     BAUDDIV,X
+                STA     COM1 + UART_DLL
+                LDA     BAUDDIV + 1,X
+                STA     COM1 + UART_DLM
+                LDA     #UART_LCR_8N1
+                STA     COM1 + UART_LCR
+                RTS
+
+; The divisors of 115,200 (the 1.8432 MHz crystal over 16) for CP/M 3's
+; baud rate codes 1-15: 50, 75, 110, 134.5, 150, 300, 600, 1,200, 1,800,
+; 2,400, 3,600, 4,800, 7,200, 9,600 and 19,200.
+BAUDDIV:        .word   2304, 1536, 1047, 857, 768, 384, 192, 96, 64, 48, 32, 24, 16, 12, 6
 
 ; The ring emptied, RXLOST 0, the receiver on, RTS raised, and what the chip
 ; held dropped: the warm boot's (WBDMA, after DEAFEN), DEVINI's and

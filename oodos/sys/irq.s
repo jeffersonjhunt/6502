@@ -74,7 +74,7 @@
 .export IRQ, DEAFEN, CLKOFF, CLKINIT, F_FRAME, F_RANDOM, CALL61, CALLDSK, CALL62, CALLHOOK, HOOKADDR, SETHOOK
 .export HK, DHON, WBDMA
 .import DMAWARM                        ; video.s's (the media block)
-.import RXDEAF, RXFLUSH                ; serial.s's (block 62)
+.import RXDEAF, RXFLUSH, SERLINE       ; serial.s's (block 62)
 .import RNGOK, RNGNEW, RNGBYTE         ; bios.s's: 78's driver
 .export CLOCKS, EVON, FHON, THON, FHBUSY, FHSKIP
 .export FRAMES, EVBLK, SNAP, STKA, STKB, PADFRM, PADDUE, UCARD
@@ -1177,6 +1177,7 @@ WBDMA:          STZ     NB_MIRCTL      ; no area: the mirror off, and no hook: n
                 PLA
                 STA     NB_WIN2
                 JSR     DEAFEN
+                JSR     SERLINE        ; COM1's line as CHRTBL has TTY (a program's or 85's undone)
                 JMP     RXFLUSH
 
 ; The event area's mirror (north bridge revision 4): DMA channel 7, in its own block, programmed whole to write the

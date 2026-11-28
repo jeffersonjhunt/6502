@@ -447,6 +447,25 @@ TEST(the_warm_boot_undoes_a_program_s_ier_and_mcr_and_keeps_oodos_s_data_interru
     CHECK(d.find("dir m:\r\n") == 0);
 }
 
+TEST(the_warm_boot_puts_back_the_line_a_program_changed)
+{
+    // U5: a program sets COM1 to 300 baud 7-E-1 (against the rules, as one might for its own line): the warm boot
+    // puts back CHRTBL's TTY, 19,200 8-N-1 (the divisor 6, LCR $03). Must fail with the warm boot not doing so.
+    using U = UartChannel;
+    CcpRig r;
+    REQUIRE(r.ok);
+    const size_t from = start(r, "sertest.com", " Z02");
+    r.run(ms(10));
+    r.machine->bus().write(0xC303, U::LCR_DLAB); // behind OODOS's back
+    r.machine->bus().write(0xC300, 384 & 0xFF);
+    r.machine->bus().write(0xC301, 384 >> 8);
+    r.machine->bus().write(0xC303, 0x1A);
+    CHECK_EQ(r.com().divisor(), 384);
+    ran(r, from);
+    CHECK_EQ(r.com().divisor(), 6);
+    CHECK_EQ(r.com().lcr(), 0x03);
+}
+
 // ---- S3: the event area's EV_RXCNT and function 85 ------------------------------------------------------
 
 TEST(the_event_area_s_plus_13_counts_each_byte_from_0_at_the_open)
