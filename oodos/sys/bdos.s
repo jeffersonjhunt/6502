@@ -87,6 +87,7 @@
 .export BDOSENT
 .export W2OWN
 .import XOPEN, ENGFAIL                 ; move.s's: a function 82 load in the call
+.import MVFAIL                         ; move.s's: a DM_MOVE's +1-3 after an error
 
 ASCII_CR        = $0D
 ASCII_LF        = $0A
@@ -570,6 +571,7 @@ DERR:           STA     ECODE
                 STA     SCB_RETCODE + 1
                 JMP     WARM
 @back:          JSR     MERR           ; a multi-sector call's records done kept
+                JSR     MVFAIL         ; a DM_MOVE's bytes moved before it, to its +1-3
                 LDA     #$FF
                 LDX     ECODE
                 JMP     RETAX

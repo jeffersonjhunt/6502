@@ -913,8 +913,10 @@ V2MLEN:         LDA     VLEFT
 @done:          RTS
 
 ; DM_MOVE (interface version 21): the engine (move.s's DMMOVE) reads the
-; block and runs the path; A its result, X 0, and +1-3 the bytes moved, or,
-; nothing done, A = $FE and X = $FF busy, A = X = $FF refused.
+; block and runs the path; A its result, X 0, and +1-3 the bytes moved (A = X
+; = $FF if a port piece didn't end, the pieces before it moved), or, nothing
+; done, A = $FE and X = $FF busy, A = X = $FF refused. A physical error's
+; +1-3 are DERR's (move.s's MVFAIL).
 DM_MOVEX:       BLOCK
                 JSR     DMMOVE         ; (back with W2 on this block)
                 BCS     @done
@@ -934,6 +936,10 @@ DM_MOVEX:       BLOCK
                 BNE     @put
                 PLA
                 LDX     #0
+                CMP     #$FF           ; a port piece that didn't end: X $FF too (review b F2)
+                BNE     @done
+                DEX
+                CLC
 @done:          RTS
 
 

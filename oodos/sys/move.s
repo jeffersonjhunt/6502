@@ -17,6 +17,7 @@
 .include "vmem.inc"
 .importzp SRCP, DSTP, DCOUNT           ; bios.s's
 .importzp T0, T1, T2, T3, SG          ; the BDOS's (bdos.inc)
+.importzp PA, PX, PP, FUNC             ; the BDOS's: the call (MVFAIL)
 .import BINIT, MFORMAT, CLKINIT, RDRUN ; bios.s's
 .import PGET, PPUT, SEGOK, OSWIN, W2OWN ; the BDOS's (block 60)
 .import LDOPEN, LDSTEP, LDADV, LDEND, LDIOERR ; bdosfile.s's: the file side
@@ -27,6 +28,7 @@
 .import PIECE, CADR, CLEFT, DMODE, SDMA, XABORT ; sound.s's (the media block): the sound row's
 .export DMAGO, COLD62, COLDCH
 .export DMMOVE, MPORT, MVCOPY, MFILE, MLEN, MDONE, MSA, MDA, MDK
+.export MVFAIL                         ; bdos.s's DERR's: a DM_MOVE's +1-3 after a physical error
 .export MSK, MSE, XOPEN, ENGFAIL, SNSRC, SNBUF, MSOPEN, MSOUND, RAMSG ; function 82's loads (sound.s), DERR's
 
 .segment "SYSBSS"
@@ -58,6 +60,8 @@ MCHUNK:         .res    2              ;   and this buffer's worth
 MWP:            .res    3              ; the write side's source as it goes (physical)
 MSREC:          .res    3              ; a file to a file: each file's next record between its turns
 MDREC:          .res    3
+MWROTE:         .res    3              ; a file to a file: the bytes written, while MDONE counts a read (MRDON)
+MRDON:          .res    1              ; not 0: PFFILE's read side runs, MWROTE the bytes moved (MVFAIL's)
 .assert MSK = MLEN + 3 && MSE = MSK + 1 && MDK = MSE + EP_LEN - 1 && MDE = MDK + 1, error, "DMMOVE reads +1-15 in one run"
 .assert MDA = MSA + 3, error, "the addresses' helpers reach MDA from MSA"
 DLEFT:          .res    2              ; DMAGO's bytes still to copy, less 1
@@ -209,6 +213,7 @@ DMMOVE:         LDX     #0
                 STZ     MDONE
                 STZ     MDONE + 1
                 STZ     MDONE + 2
+                STZ     MRDON
                 LDA     DMA_ID         ; every path's bytes go by DMA
                 CMP     #DMA_ID_V3
                 BNE     MREFUSE
@@ -1258,6 +1263,36 @@ MSEND:          LDA     SDMA
                 CLC
                 RTS
 
+; MVFAIL: bdos.s's DERR, in error modes $FE and $FF, before it returns to the program (review b F2): in a DM_MOVE
+; (function 83, a block, its +0 DM_MOVE: DMMOVE has cleared MDONE before any path's disk call), the block's +1-3 get
+; the bytes moved before the error, as every other end gives them: MDONE, or MWROTE while a file to a file reads.
+; Uses A, X, PP.
+MVFAIL:         LDA     FUNC
+                CMP     #O_DMA
+                BNE     @done
+                LDX     PX
+                BEQ     @done
+                LDA     PA
+                STA     PP
+                STX     PP + 1
+                JSR     PGET           ; +0 (F_DMAOP read it: it is the program's); PP then at +1
+                CMP     #DM_MOVE
+                BNE     @done
+                LDA     MRDON
+                BEQ     @moved
+                LDX     #2
+@w:             LDA     MWROTE,X
+                STA     MDONE,X
+                DEX
+                BPL     @w
+@moved:         LDX     #0
+@put:           LDA     MDONE,X
+                JSR     PPUT
+                INX
+                CPX     #3
+                BNE     @put
+@done:          RTS
+
 ; ENGFAIL: bdos.s's DERR and ABORT, when XOPEN is set (an error that ends a function 82 load's call: a physical error
 ; in a run, the program's memory refused): the card's transfer closed and XBUSY cleared (sound.s's XABORT, in the media
 ; block), so the next load, and the stream's next buffer, find no transfer open; W2 and W2OWN put back as they were.
@@ -1412,21 +1447,20 @@ PFFILE:         JSR     BUFRD
                 LDA     #EP_RAM
                 STA     MDK
                 JSR     MFOPEN
-                LDX     #2             ; MDONE kept through the read (it counts what is written)
-@sv:            LDA     MDONE,X
-                PHA
+                LDX     #2             ; MDONE kept through the read (it counts what is written): in MWROTE,
+@sv:            LDA     MDONE,X        ;   where a physical error's MVFAIL finds it
+                STA     MWROTE,X
                 DEX
                 BPL     @sv
+                INC     MRDON
                 JSR     MFFILL         ; A: 0, or the file's end
-                TAY
-                LDX     #0
-@rs:            PLA
-                STA     MDONE,X
-                INX
-                CPX     #3
-                BNE     @rs
-                TYA
+                STZ     MRDON
                 PHA
+                LDX     #2
+@rs:            LDA     MWROTE,X
+                STA     MDONE,X
+                DEX
+                BPL     @rs
                 JSR     LDEND
                 LDX     #2
 @sk:            LDA     LREC,X

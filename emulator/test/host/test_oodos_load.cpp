@@ -1028,6 +1028,46 @@ TEST(a_physical_error_in_a_multi_record_read_keeps_the_records_read_before_it)
     CHECK_EQ(gcall(r, 44, 1), std::string("00 00"));
 }
 
+TEST(a_physical_error_in_a_dm_move_gives_the_bytes_moved_before_it)
+{
+    // Review b F2: in error mode $FF a physical error returns FF 01, and +1-3 get the bytes moved before it, as every
+    // other end gives them (DERR's MVFAIL), not the length the program gave. A file to RAM: the card serves one run of
+    // 8 sectors, then fails: 4,096 bytes. A file to a file through a 1-sector buffer, into M: from B:'s record 1: the
+    // first buffer's worth (512 bytes) written, then the second's read fails after 3 of its records: 512, not the 896
+    // read. Must fail with DERR's MVFAIL dropped (the length) and with MWROTE not used while a file to a file reads.
+    CcpRig r;
+    REQUIRE(r.ok);
+    auto fm = std::make_shared<CountFaultMedia>(r.media->bytes(), "card");
+    r.media = fm;
+    r.sd().insert(fm, false);
+    r.run(ms(SdCard::INIT_MS + 10));
+    REQUIRE(r.mount(1, "/OODOS/A.IMG") == 0);
+    REQUIRE(r.mount(2, "/OODOS/B.IMG") == 0);
+    const std::vector<uint8_t> data = noise(96 * 128, 23);
+    put_b(r, "ERR     BIN", data);
+    open(r, "X");
+    open_file(r, 2, "ERR     BIN");
+    CHECK_EQ(gcall(r, 45, 0xFF), std::string("00 00")); // errors returned
+    r.poke(0x30000, std::vector<uint8_t>(12288, 0xEE));
+    fm->left = 8;
+    fm->armed = true;
+    Move m = dm_move(r, 12288, ep_file(0), ep(EP_RAM, 0x30000));
+    fm->armed = false;
+    CHECK_EQ(m.ret, std::string("FF 01"));
+    CHECK_EQ(m.moved, 4096u);
+    CHECK(same(mem(r, 0x30000, 4096), slice(data, 0, 4096), "the run before the error"));
+    name_fcb(r, FCB2, 13, "COPY    BIN");
+    CHECK_EQ(gcall(r, 22, FCB2), std::string("00 00"));
+    open_file(r, 2, "ERR     BIN");
+    fm->left = 2;
+    fm->armed = true;
+    m = dm_move(r, 4096, ep_file(1), ep_file(0, FCB2), 0x40000, 1);
+    fm->armed = false;
+    CHECK_EQ(m.ret, std::string("FF 01"));
+    CHECK_EQ(m.moved, 512u);
+    CHECK_EQ(gcall(r, 45, 0), std::string("00 00"));
+}
+
 // The one guard of the run's speed (the owner's answer 7, 2026-11-26): every case above passes whether DIRECT
 // takes a run or not. Function 20 with a count of 96 on B:, the buffers full: 319 cycles a record when its runs
 // are taken, 4,586 when every record goes through a buffer. A ceiling, with a margin. Each call's records are

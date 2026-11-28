@@ -720,6 +720,22 @@ TEST(a_card_transfer_that_doesnt_end_is_refused_and_the_next_goes_on)
     // The next goes on.
     CHECK_EQ(f83(r, cat({{DM_VWRITE}, a3(0x10000), a3(0x050000), w2(16)})), std::string("00 00"));
     CHECK(cmem(r, 0x050000, 16) == mem(r, 0x10000, 16));
+    // DM_MOVE through the port (review b F2): A = X = $FF too, not FF 00, and +1-3 the bytes moved, none. Must fail
+    // with DM_MOVEX's X 0 whatever A is.
+    cpoke(r, 0x050000, std::vector<uint8_t>(16, 0));
+    hit = false;
+    r.watch = [&](uint16_t pc) {
+        if (!hit && pc == en && r.machine->bus().peek(pc) == 0xA9)
+        {
+            hit = true;
+            vset(r, V_PCTL, 0);
+        }
+    };
+    CHECK_EQ(f83(r, dm_move(16, ep(EP_RAM, 0x10000), ep(EP_VIDEO, 0x050000))), std::string("FF FF"));
+    r.watch = nullptr;
+    CHECK(hit);
+    CHECK_EQ(moved(r), 0u);
+    CHECK(cmem(r, 0x050000, 16) == std::vector<uint8_t>(16, 0));
 }
 
 TEST(the_card_operations_are_refused_without_the_dma_controller)
