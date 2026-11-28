@@ -3873,7 +3873,8 @@ OODOS's own: CP/M 3 has no function 83 (OODOS's range, 72 on). It is OOLIB's fou
   flow control.
 - `SR_MODEM`: A = the modem lines now (`SF_CTS`, `SF_DSR`, `SF_RI`, `SF_DCD`), X = 0.
 - `SR_READ`: A = the byte and X = 0; or X = `$FF` with none waiting.
-- `SR_WRITE`: A = 0 the byte sent; 1 not (the transmit FIFO full, or CTS low with flow control on). X = 0.
+- `SR_WRITE`: A = 0 the byte sent; 1 not (the transmit FIFO full, or CTS low while DSR is asserted with flow
+  control on). X = 0.
 - Y is not kept. The flags come back as they were before the call, the decimal flag clear.
 
 #### Errors
@@ -3888,7 +3889,8 @@ A = X = `$FF`, and nothing done, for an operation past 7, a port but 0 or 1, no 
   (the console's look, through TTY), `SR_READ`, or TTY2's reads take them
   ([chapter 4](04-console-devices-scb.md#the-serial-lines-receive-buffer)).
 - **Flow control** (RTS/CTS, on for COM1 by default, off for COM2): RTS drops when the ring's room falls to 48 and
-  rises again at 128, and around each Disk II field; a byte goes out only while CTS is asserted. With it off,
+  rises again at 128, and around each Disk II field; a byte goes out only while CTS is asserted, when DSR says a far end is connected
+  (with DSR low, no cable or a 3-wire one, CTS isn't waited for). With it off,
   `SR_MODEM` drives RTS.
 - **The lost count** is the overruns the chip flagged, each at least one byte lost: they happen only when the
   chip's 16-byte FIFO is full, while the ring is full and the receiver stopped, or while a sender that doesn't

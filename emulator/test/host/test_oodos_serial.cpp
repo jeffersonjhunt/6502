@@ -829,6 +829,20 @@ TEST(a_printer_that_stays_busy_is_given_up_on_and_lst_comes_back)
     CHECK(r.phys(SYS_BLOCK_PHYS + sym("LPTOFF")) != 0);
 }
 
+TEST(with_no_cable_on_com1_the_machine_boots_to_a_and_con_output_goes_on)
+{
+    // Review round 1's F1: COM1 with no cable (com1=nocable: CTS, DSR and DCD deasserted, as an open RS-232 input
+    // reads) and its flow control on, as SERLINE sets it: TTYPUT doesn't wait for a CTS no far end will assert, so
+    // the cold boot's greeting and the A> prompt come out on CON: (its TTY half seen here, as COM1's line sends
+    // it). Must fail with CTS honoured regardless of DSR (the boot hangs at its first character).
+    CcpRig r({}, serial_with("com1=nocable"));
+    REQUIRE(r.ok); // the rig's boot came to A>
+    CHECK(!r.com().cable());
+    CHECK(r.out.find("OODOS") != std::string::npos);
+    CHECK(r.out.find("A>") != std::string::npos);
+    CHECK_EQ(r.phys(SYS_BLOCK_PHYS + sym("SERFLOW")), 1); // flow control on all the same
+}
+
 // ---- review round 1 ------------------------------------------------------------------------------------
 
 TEST(a_byte_arriving_at_the_flush_s_fifo_reset_is_dropped_and_leaves_no_interrupt_for_deafen)

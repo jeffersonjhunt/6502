@@ -442,8 +442,8 @@ SR_GETLINE      = 4                    ; the same, read back into +2-5; A = X = 
 SR_MODEM        = 5                    ; +2 SM_DTR, SM_RTS (RTS by this only with flow off); A = the lines now
                                        ;   (SF_CTS, SF_DSR, SF_RI, SF_DCD), X = 0
 SR_READ         = 6                    ; a byte, no wait: A = it and X = 0, or X = $FF with none waiting
-SR_WRITE        = 7                    ; +2 the byte, no wait: A = 0 sent, 1 not (no room, or CTS low with flow
-                                       ;   on); X = 0
+SR_WRITE        = 7                    ; +2 the byte, no wait: A = 0 sent, 1 not (no room, or CTS low while DSR
+                                       ;   is asserted, flow on); X = 0
 SR_OPS          = 8
 SR_COM1         = $01                  ; SR_INFO's ports: bit n port n
 SR_COM2         = $02

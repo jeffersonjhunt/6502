@@ -6316,8 +6316,12 @@ and SR4 sends 0-255 through COM2 in loopback at 115,200 and puts COM2 back.
   the FIFO (16 of them); only the chip's overrun loses bytes, counted in RXLOST.
 - **Flow control** (the chip has none): RTS drops when the ring's room falls to 48 (`RX_LOW`: the sender's 16, the
   FIFO's 16, a margin; looked at each byte) and rises at 128 (`RX_HIGH`); RTS drops for each Disk II field too; and
-  output waits for CTS. On by default for COM1, off for COM2; function 85 changes it. A 3-wire cable with flow
-  control on holds TTY's output for ever (the far end never asserts CTS): turn it off.
+  output waits for CTS while DSR is asserted. On by default for COM1, off for COM2; function 85 changes it. CTS
+  is honoured only while DSR says a far end is connected (review round 1's F1, the owner's "as recommended",
+  2026-11-28): with no cable an RS-232 receiver's open input reads deasserted, so a console with nothing on COM1
+  would otherwise hang at the cold boot's first character. So does a 3-wire cable (no DSR): output isn't held,
+  and flow control then only holds the far end back by RTS. A far end that asserts DSR but never CTS still holds
+  TTY's output for ever: turn flow control off for it.
 - **Output:** `TTYPUT` counts the FIFO's free slots (16 once THRE is seen), so text goes out at the line's rate
   with the CPU free 16 characters at a time. An LSR read anywhere keeps its errors for function 85 and counts an
   OE.

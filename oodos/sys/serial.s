@@ -754,7 +754,9 @@ SRREAD:         PHP
 .assert RXBUF2 = RXBUF + $100, error, "COM2's ring a page on from COM1's"
 
 ; SR_WRITE: +2 the byte into the port's transmit FIFO, no wait: A = 0 sent;
-; 1 not, with no room (TXFREE 0 and THRE clear) or, flow control on, CTS low.
+; 1 not, with no room (TXFREE 0 and THRE clear) or, flow control on, CTS low
+; while DSR is asserted (a far end there; with DSR low, CTS isn't looked at,
+; as TTYPUT).
 ; X = 0.
 SRWRITE:        JSR     PGET
                 STA     SRB
@@ -764,8 +766,9 @@ SRWRITE:        JSR     PGET
                 LDA     SERFLOW,X
                 BEQ     @free
                 LDA     COM1 + UART_MSR,Y
-                AND     #UART_MSR_CTS
-                BEQ     @no
+                AND     #UART_MSR_CTS | UART_MSR_DSR
+                CMP     #UART_MSR_DSR
+                BEQ     @no            ; a far end there, not ready
 @free:          LDA     TXFREE,X
                 BNE     @room
                 LDA     COM1 + UART_LSR,Y

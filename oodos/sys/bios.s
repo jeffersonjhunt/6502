@@ -560,8 +560,10 @@ TTYDEC:         LDX     #'0' - 1       ; the tens
 @units:         PLA
                 ; fall through
 
-; The character into COM1's transmit FIFO: while flow control is on, once CTS
-; is asserted; then at once while TXFREE counts a free slot, else once LSR's
+; The character into COM1's transmit FIFO: while flow control is on and a
+; far end is connected (DSR asserted), once CTS is asserted (with DSR low,
+; no cable or a 3-wire one, CTS isn't waited for: an open RS-232 input reads
+; deasserted, and a console with nothing on COM1 mustn't hang); then at once while TXFREE counts a free slot, else once LSR's
 ; THRE says the FIFO is empty (16 free again). So a line of text goes out at
 ; the line's rate with the CPU free for 16 characters at a time. Reading LSR
 ; clears its OE, so an overrun seen here is counted in RXLOST, as RXPUT
@@ -573,8 +575,9 @@ TTYPUT:         PHA
                 LSR     A
                 BCC     @free
 @cts:           LDA     COM1 + UART_MSR
-                AND     #UART_MSR_CTS
-                BEQ     @cts           ; the far end not ready: wait
+                AND     #UART_MSR_CTS | UART_MSR_DSR
+                CMP     #UART_MSR_DSR
+                BEQ     @cts           ; a far end there (DSR) and not ready (CTS low): wait
 @free:          LDA     TXFREE
                 BNE     @room
 @thre:          LDA     COM1 + UART_LSR
@@ -602,7 +605,7 @@ TTYPUT:         PHA
 @one:           PLP
                 BRA     @ok
 
-; TTY2, COM2: the same, raw (no VT52 to ANSI: a serial device, not the console's
+; TTY2, COM2: the same (CTS waited for only while DSR is asserted), raw (no VT52 to ANSI: a serial device, not the console's
 ; screen). Uses A; keeps X and Y.
 TTY2OUT:
 TTYPUT2:        PHA
@@ -610,8 +613,9 @@ TTYPUT2:        PHA
                 LSR     A
                 BCC     @free
 @cts:           LDA     COM2 + UART_MSR
-                AND     #UART_MSR_CTS
-                BEQ     @cts           ; the far end not ready: wait
+                AND     #UART_MSR_CTS | UART_MSR_DSR
+                CMP     #UART_MSR_DSR
+                BEQ     @cts           ; a far end there (DSR) and not ready (CTS low): wait
 @free:          LDA     TXFREE2
                 BNE     @room
 @thre:          LDA     COM2 + UART_LSR

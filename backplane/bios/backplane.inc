@@ -150,6 +150,7 @@ UART_LSR_ERR    = $1E                  ; LSR: OE, PE, FE and BI
 UART_LCR_FMT    = $3F                  ; LCR: the format's bits (data, stop, parity)
 UART_LSR_THRE   = $20                  ; LSR: the transmit FIFO empty
 UART_MSR_CTS    = $10                  ; MSR: CTS asserted
+UART_MSR_DSR    = $20                  ; MSR: DSR asserted (a far end connected)
 UART_FCR_T8     = $80                  ; FCR bits 7-6: the receive trigger at 8 bytes
 UART_FIFO       = 16                   ; each FIFO's bytes
 UART_DIV19200   = 6                    ; the divisor for 19,200 baud
