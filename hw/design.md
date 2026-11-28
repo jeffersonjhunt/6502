@@ -954,7 +954,8 @@ that proposed it (hw/future/north-bridge-rev4.md, removed as built); OODOS's sid
 [hw/oodos.md, "OODOS 0.20"](oodos.md#oodos-020-north-bridge-revision-4), the ROM's
 [hw/diag.md](diag.md#the-rom-bios-023-north-bridge-revision-4), the tests
 [hw/testing.md](testing.md#north-bridge-revision-4s-tests). Stage 3 (DMA revision 3's register map) is the DMA
-campaign's ([dma-rev3.md](future/dma-rev3.md)); stage 4, vectored IRQs, is deferred to the 65816.
+campaign's ([dma-rev3.md](future/dma-rev3.md); its register map built in OODOS 0.21, [the DMA controller, revision
+3](#the-dma-controller-revision-3)); stage 4, vectored IRQs, is deferred to the 65816.
 
 #### Why revision 4 ####
 
@@ -3547,30 +3548,47 @@ version (function 80's `FT_INFO`) goes up with them. Every existing call keeps i
   ([diag.md](diag.md#plan2-questions), P2-1), with B7 (the owner's answer), together with the note in
   [video-rev2.md](video-rev2.md).
 
-#### The DMA controller, revision 2 ####
+<a id="the-dma-controller-revision-2"></a>
 
-**Decided (the owner, 2026-11-14): the register layout.** Revision 2's ID byte is `$82`. Its layout replaces
-revision 1's ([DMA registers](#dma-registers-revision-1-dropped-in-b2)): one channel window, which CONTROL's SELECT points at a channel, and
-the shared registers beside it. The emulator drops revision 1 when B2 lands, as the BIOS and OODOS dropped the video card's
-revision 1 (BIOS 0.13, OODOS 0.9) ([the B2 migration](#the-b2-migration-revision-1-dropped)).
+#### The DMA controller, revision 3 ####
 
-**The block, `$C400–$C47F`:**
+**Built (OODOS 0.21, ROM BIOS 0.24, 2026-11-27; branch feat/dma-rev3): revision 3's map**, from
+[future/dma-rev3.md](future/dma-rev3.md)'s option A, decided by the owner on 2026-11-27. Its ID byte is `$83`.
+Revision 2's layout (decided 2026-11-14, built in B2: one channel window, which CONTROL's SELECT pointed at a
+channel, and the shared registers beside it) is retired with its SELECT rule; it replaced revision 1's
+([DMA registers](#dma-registers-revision-1-dropped-in-b2)), and the emulator dropped revision 1 when B2 landed
+([the B2 migration](#the-b2-migration-revision-1-dropped)). Transfers, modes, the request poll, the grant cycle,
+demand mode's release rule, TC, BURST and WIDE are revision 2's, below; only the register map and the interrupt
+enable changed.
+
+**The block, `$C400–$C47F`:** channel n's registers at `$C400 + $10 × n` (A4–A6 choose the channel), at the
+offsets revision 2's window had, and the shared registers in the blocks' spare bytes:
 
 | Offset | Name | Access | Purpose |
 |---|---|---|---|
-| `$00`–`$02` | ADDR | read/write | the selected channel's address, 24 bits, low byte first. Writing sets the start value; reading returns the current address. Counts wrap within 24 bits |
-| `$04`–`$05` | COUNT | read/write | bytes to move, low byte first; 0 means 65,536. Reading returns how many are left |
-| `$06` | MODE | read/write | as revision 1's: XFER, DIR, DEC, HOLD, AUTO, IRQ |
-| `$07` | CTRL | read/write | as revision 1's: bit 0 ENABLE, bit 1 REQ |
-| `$08`–`$0A` | DEST | read/write | the destination, 24 bits, for memory to memory |
-| `$0C` | CARD | read/write | bits 3–0 **MODULE**: the module ID the channel serves; `0x8`, the controller's own ID, which never requests, is **none**. Bit 4 **WIDE**: 16-bit transfers ([below](#16-bit-transfers)). Bits 7–5 0 |
-| `$03`, `$0B`, `$0D`–`$0F` | | | reserved: read `$FF`, writes ignored |
-| `$10` | STATUS | read; write 1 to clear | bit n: terminal count reached on channel n, 0–7, also the interrupt source |
-| `$11` | ABORT | write | bit n stops channel n at once; its ADDR and COUNT keep the values they stopped at |
-| `$12` | REQ | read | bit n: channel n's MODULE was requesting at the last poll (revision 1's "DRQn asserted now", STATUS bits 4–7) |
-| `$13`–`$7D` | | | reserved |
-| `$7E` | CONTROL | read/write | bit 0 master enable. **Bits 1–3 SELECT**: the channel the window at `$00–$0F` shows. Bits 4–6 BURST, as revision 1's (2^BURST transfers, a byte or a word, since B4). Bit 7 free (reads 0). Resets to `$70`: no burst limit, DMA off, SELECT 0 |
-| `$7F` | ID | read | `$82` |
+| `$n0`–`$n2` | ADDR | read/write | channel n's address, 24 bits, low byte first. Writing sets the start value; reading returns the current address. Counts wrap within 24 bits |
+| `$n4`–`$n5` | COUNT | read/write | bytes to move, low byte first; 0 means 65,536. Reading returns how many are left |
+| `$n6` | MODE | read/write | XFER, DIR, DEC, HOLD, AUTO; bit 7 reads 0 (revision 2's IRQ: IEN has it) |
+| `$n7` | CTRL | read/write | bit 0 ENABLE, bit 1 REQ |
+| `$n8`–`$nA` | DEST | read/write | the destination, 24 bits, for memory to memory |
+| `$nC` | CARD | read/write | bits 3–0 **MODULE**: the module ID the channel serves; `0x8`, the controller's own ID, which never requests, is **none**. Bit 4 **WIDE**: 16-bit transfers ([below](#16-bit-transfers)). Bits 7–5 0 |
+| `$0D` | STATUS | read; write 1 to clear | bit n: terminal count reached on channel n, 0–7, its interrupt enabled or not |
+| `$0E` | ABORT | write | bit n stops channel n at once; its ADDR and COUNT keep the values they stopped at |
+| `$0F` | REQ | read | bit n: channel n's MODULE was requesting at the last poll |
+| `$1D` | IEN | read/write | bit n: channel n's terminal count interrupts. The controller pulls /IRQ while STATUS AND IEN isn't 0. 0 at reset |
+| `$1E` | ACTIVE | read | bit n: channel n's ENABLE, all eight in one read |
+| `$7E` | CONTROL | read/write | bit 0 master enable. Bits 4–6 BURST (2^BURST transfers, a byte or a word). Bits 1–3 and 7 read 0 (no SELECT). Resets to `$70`: no burst limit, DMA off |
+| `$7F` | ID | read | `$83` |
+| `$n3`, `$nB`, the other `$nD`–`$nF` | | | reserved: read `$FF`, writes ignored |
+
+**No shared state (the SELECT rule retired).** Revision 2's window showed one channel at a time, so every user saved
+CONTROL, set SELECT and put CONTROL back, interrupt code included, and nothing checked it. With a block per channel,
+writing one channel's registers can't disturb code that was setting another's: the nine saves went (SDION, DMAGO,
+PORTPIECES, VBWORK, DMAWARM, C2STOP, PIECE, DEAFEN, MIRON), and the Disk II's write loop keeps its save of the master
+enable, which isn't about SELECT. DEAFEN's eight-channel loop is one IEN write, DMAWARM indexes the blocks, and
+ACTIVE answers "is the channel busy" in one read. The CPLD chooses the channel from A4–A6 where revision 2's chose it
+from SELECT: the same multiplexer, another select input. /RESET clears IEN, puts CONTROL at `$70` and each CARD at
+its reset value with WIDE 0.
 
 **CARD's reset values** follow the wiring `emulator/machines/backplane.machine` gave revision 1 (`sd drq=0`,
 `video drq=1`, `sound drq=2`; since B2 a bare `drq` on each line, [B2: as built](#b2-as-built)), with WIDE 0:
@@ -3583,12 +3601,8 @@ revision 1 (BIOS 0.13, OODOS 0.9) ([the B2 migration](#the-b2-migration-revision
 | 3 | `$08` | none: memory to memory, and the BIOS's copies |
 | 4–7 | `$08` | none |
 
-The interrupt stays IRQH bit 0 (ID 8), for any channel. Priority stays fixed, channel 0 highest, then 1–7.
-
-**SELECT is shared state (decided):** **code that sets SELECT saves CONTROL first and restores it after, interrupt
-code included.** An interrupt taken between a SELECT and the channel's registers then finds the window wherever
-the interrupted code left it, and leaves it there. Main code that writes CONTROL whole (`DMA_ON`) writes the SELECT
-it means. STATUS, ABORT, REQ and the ID need no SELECT. The B2 migration below checks every user against the rule.
+The interrupt stays IRQH bit 0 (ID 8), for any channel whose IEN bit is set. Priority stays fixed, channel 0 highest,
+then 1–7. Channel 7 is the north bridge's millisecond mirror, on its internal line ([below](#the-millisecond-mirror)).
 
 **The request poll.**
 - A card wanting a transfer pulls /DREQ, the shared open-drain line.
@@ -3674,6 +3688,14 @@ let go.
 - **A card that takes only bytes** must not have WIDE set on its channel: each card's documentation says its data
   register's width. Given WIDE anyway, the bus does what it would: the card's register moves once a grant, on
   D0–D7; D8–D15 float `$FF` to memory, and the odd byte from memory is lost.
+- **In use since OODOS 0.21** (the DMA campaign's A2, [future/dma-rev3.md](future/dma-rev3.md)): OODOS's warm boot
+  sets channel 1's CARD `$19` (the video port), channel 2's `$1A` (the sound card's DATA) and channel 3's `$18`
+  (memory to memory); channel 0 stays `$07` until the SD card has a word port. The BIOS sets WIDE nowhere.
+- **The piece rule** (decided with the campaign): a piece is sized by the cycles it holds the CPU, not its bytes. A
+  masked piece holds it 2,048 cycles at most (a port piece on channel 1: 4 KB in words; `DM_VCOPY`'s through two
+  aperture slots: 2 KB at one parity, 1 KB otherwise), so the vertical blank's handler waits no longer than before
+  WIDE; an unmasked one 4,096 (DMAGO: 4 KB at one parity, 2 KB otherwise; the sound card's pieces 8 KB). Each bound
+  has its `.assert` (`sys.inc`'s `PIECE_MASKED` and `PIECE_UNMASKED`).
 
 **Each card's data register** (the owner's answers 2–5, B4). The video entries are an addition beside the frozen
 [video-rev2.md](video-rev2.md), which says only that PDATA is a byte; its note in B7 names them.
@@ -3683,8 +3705,9 @@ let go.
 | Memory: the RAM card, ROM A and ROM B | words | the even byte on D0–D7, the odd on D8–D15; a byte cycle at an odd address is steered to D0–D7 |
 | The video card's aperture (`$E00000`, and bank 8 redirected there) | words | as memory: both bytes of the word in card memory |
 | The video card's port, PDATA (revision 2) | words | two port accesses in order: the even byte at PADDR, a PSTEP step, then the odd byte, another step. Every PSTEP and PCTL meaning holds: a column at PSTEP 160, a step-down copy, the wrap. PSTEP 0 keeps one byte: a word to the card leaves its odd byte, a word from it reads that byte twice. Against PCTL's direction a word reads `$FFFF`, a write is dropped and PADDR doesn't step. A word request means room for two bytes |
-| The SD card's DATA | bytes | WIDE stays 0 on channel 0. A word DATA is a later step of its own, with the RP2350 card's word port designed |
-| The sound card's RAMDATA, PCMDATA and DOCDATA | bytes | WIDE stays 0 on channel 2, and on any channel naming module A |
+| The SD card's DATA | bytes | WIDE stays 0 on channel 0. A word DATA is a later step of its own, with the RP2350 card's word port designed (the DMA campaign's M6) |
+| The sound card's RAMDATA, PCMDATA and DOCDATA (revision 2, replaced) | bytes | — |
+| The sound card's DATA (revision 3) | words | two bytes of the open transfer, the even first ([Sound card revision 3](#sound-card-revision-3)); CARD `$1A` on channel 2 since OODOS 0.21 |
 | The USB card's event FIFO | bytes | WIDE stays 0 on any channel naming module B |
 | The serial card's stream registers (the TL16C552A's) | bytes | WIDE stays 0 on any channel naming module 6 |
 

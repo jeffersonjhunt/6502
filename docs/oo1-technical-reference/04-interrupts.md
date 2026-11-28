@@ -156,8 +156,9 @@ the handler is there whatever block a program or a far call has in W3.
   registers again.
 - **What it doesn't answer** it turns off, so it can't hold /IRQ low: every VIA interrupt (its IER bit off, its
   IFR flag cleared), the video card's line and collision interrupts, and any other card's
-  interrupt: the SD, sound, USB and console cards' IEN, every DMA channel's MODE bit 7 (all eight, each selected in
-  turn with CONTROL put back after) and the terminal count of each channel that had it on (another's is its driver's to read), the 6551's transmit interrupt
+  interrupt: the SD, sound, USB and console cards' IEN, the DMA controller's IEN (one write since OODOS 0.21: every
+  channel's bit off but the stream's channel 2 while a buffer moves on it) and the terminal count of each channel
+  whose bit it turned off (another's is its driver's to read), the 6551's transmit interrupt
   (ACIA_CMD bits 3-2 `%10`, its receive interrupt bit 1 put back to OODOS's, the rest kept; then its STATUS read,
   and a byte waiting taken into the ring), the clock's TICK. The warm boot does
   the same at each program's end, keeping only OODOS's own, turns the VIA's interrupts off and puts ACR to 0, and
@@ -173,7 +174,7 @@ the handler is there whatever block a program or a far call has in W3.
 - **The sound card and its DMA channel, 2** (IRQH bits 2 and 0; channel 2's CARD names the sound card, module A), since OOLIB's L3: the card's IEN
   EVT whenever OODOS has the card up (its events and replies), and channel 2's terminal count while a load or a
   stream buffer is going to the card ([chapter 7](07-sound.md#under-oodos)). The handler that programs the stream's next
-  piece selects channel 2 and puts CONTROL back as it found it ([chapter 5's SELECT rule](05-dma.md#the-controller)). Their handler is in OODOS's media block (58; block 61, the BIOS's, before OODOS 0.19),
+  piece writes channel 2's own block and its IEN bit (DMA revision 3: no SELECT to save, [chapter 5](05-dma.md#the-controller)). Their handler is in OODOS's media block (58; block 61, the BIOS's, before OODOS 0.19),
   reached through a borrow of W2 and put back byte for byte, from the same path as the USB card's; W1 is kept for
   the event area. OODOS's turning off of strays leaves those bits and channel 2 alone while they are its own.
 - **The vertical-blank copies and the pointer** (OOLIB L4): after the event area's counters, while a slot is set
@@ -227,8 +228,7 @@ it at boot, if a USB card answers, so in native mode Break reaches the monitor. 
 - the text screen set up again, found from the cards' ID bytes;
 - the 6551 set up afresh by the monitor, with its interrupts off.
 
-It leaves W3, VEC, DMA CONTROL (its SELECT too: QUIET selects each channel in turn and then puts CONTROL back
-whole), memory, the rest of the VIA (its timers run on, and IFR keeps its flags), and the
+It leaves W3, VEC, DMA CONTROL (QUIET writes each channel's block, and IEN, but not CONTROL), memory, the rest of the VIA (its timers run on, and IFR keeps its flags), and the
 rest of each card's state as they were ([above](#irq-and-nmi)). Break works while W3 and VEC are the BIOS's; a program that moves VEC
 takes the NMI itself. The design record has the list and its reasons
 ([hw/design.md, "Boot"](../../hw/design.md#boot)).

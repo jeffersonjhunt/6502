@@ -479,8 +479,8 @@ the attributes. VPUTC, run for each character, writes it with the CPU through ap
 `$E00000`, WIN2H `$0E` and block 0, since BIOS 0.17, *proposed*; it points SLOT0 at page 0 and puts W2, WIN2H and SLOT0 back after), and scrolls by the port on channel 1: the rows out
 of the card into a 2 KB buffer at `$FC000` (under the I/O hole, in RAM block 63) and back in a row higher, then a
 fill for the last row. It puts the port's PADDR, PSTEP and PCTL back after, and since BIOS 0.15 the DMA controller's
-CONTROL too, which it saves before it selects channel 1 (*proposed*), but stops a program's own transfer on
-channel 1.
+CONTROL too, which it saves before it turns the master enable on (*proposed*; since BIOS 0.24 it programs channel 1's
+own block, DMA revision 3, so there is no SELECT to save), but stops a program's own transfer on channel 1.
 
 ## The boot splash
 

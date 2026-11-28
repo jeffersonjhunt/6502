@@ -109,7 +109,7 @@ in blocks 0–5, two chips that can be written (emulated as step B5); and ROM B,
 
 The serial card's 6551 stand-in is mirrored through its whole block, so its `$C37F` is the 6551's control register,
 not an ID. The TL16C552A card that the design has is to have its ID there ([chapter 9](09-serial-and-via.md)).
-backplane.inc names each ID byte's value: `SD_ID_V1`, `DMA_ID_V2`, and so on.
+backplane.inc names each ID byte's value: `SD_ID_V1`, `DMA_ID_V3`, and so on.
 
 ## Clocks
 

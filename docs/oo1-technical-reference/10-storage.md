@@ -296,10 +296,9 @@ cycle, each grant naming module 7 on PS0–PS3 (*proposed*). DATA takes bytes, s
 getting `$FF` in each odd byte, and a write would hand the card half its bytes. Break puts CARD back. A word DATA is
 a later step of the card's own design.
 
-1. Save CONTROL and select channel 0 with the master enable on ([`$C47E`](05-dma.md#reg-c47e)), then program it
-   in the window ([`$C400`](05-dma.md#reg-c400) on): ADDR the physical address, COUNT the bytes (sectors × 512),
-   MODE demand (XFER `%01`) with DIR `%00`, card to memory, for a READ, or `%01`, memory to card, for a WRITE. Set
-   ENABLE. Put CONTROL back when the transfer ends.
+1. With the master enable on ([`$C47E`](05-dma.md#reg-c47e)), program channel 0 in its block ([`$C400`](05-dma.md#reg-c400)
+   on: revision 3, no SELECT): ADDR the physical address, COUNT the bytes (sectors × 512), MODE demand (XFER `%01`)
+   with DIR `%00`, card to memory, for a READ, or `%01`, memory to card, for a WRITE. Set ENABLE.
 2. Write UNIT, LBA and COUNT, and CTRL as `SD_CTRL_DMA` (`$01`).
 3. Write CMD, and wait for BUSY to clear. Check ERR.
 4. Write CTRL as 0, so the card's request stays off.

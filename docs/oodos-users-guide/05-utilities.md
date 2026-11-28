@@ -1408,7 +1408,7 @@ CARDS
   ADDR   ID   CARD                          REVISION
   $C300  --   serial: the stand-in 6551 (no ID register)
   $C380  $71  mass storage (SD)             1
-  $C400  $82  DMA controller                2
+  $C400  $83  DMA controller                3
   $C480  $92  video                         2
   $C500  $A3  sound                         3
   $C580  $B1  USB, game port and speaker    1

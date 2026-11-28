@@ -1491,6 +1491,12 @@ and more in L5:
     cycles (16.0 ms), against 621,869 (86.9 ms) by 51 and 33; 117,410 with a 44.1 kHz stream playing, no underrun;
     24 KB from M: 75,517; 20 KB from an apple-do unit 914,866. The tick is 145, and 234 with a layout-2 area. No
     interface changed.
+  - **Measured again on DMA revision 3 with WIDE** (OODOS 0.21, 2026-11-27; [oodos.md, "OODOS
+    0.21"](oodos.md#oodos-021-dma-revision-3-and-wide)): no SELECT saved; channel 1's CARD `$19`, so the slots move a
+    word a cycle. A 512-byte slot each frame 953 cycles (1,209 before); four slots of 256, the pointer and the stream
+    2,196 (2,710). The latest end: line 502 under a USB batch at 470, 493 under 64 KB loads, 491 under 60 KB
+    `DM_VWRITE`s, whose port pieces are 4 KB in words, 2,048 cycles masked. `DM_LOAD` is unchanged (channel 0 moves
+    bytes). No interface changed.
   - **Tests:** the OODOS rig runs on revision 2 (`MachineOptions::video_revision`). `test_oodos_video` gains a case
     for the four card operations (60 KB to the card byte for byte with no tick lost, back unaligned across a bank,
     fills, 40,000 bytes card to card across banks with the borrowed slots put back, down over itself, and every

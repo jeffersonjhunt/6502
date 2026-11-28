@@ -682,10 +682,11 @@ its build and which half it is in.
 Nothing a tick, and nothing a frame while no part is claimed. Measured on the emulator at 7.16 MHz, sound card
 revision 3 (`test_oodos_sound`'s records, OODOS 0.17):
 
-- **A load or a stream buffer** holds the CPU about 4,096 cycles a 4 KB piece, one DMA cycle a byte, and each piece's
-  end is an interrupt whose handler takes 583 cycles at the fewest. So a piece costs about 4,679 cycles, and a
-  stream about its byte rate and a seventh more: 44.1 kHz 16-bit stereo, 176,400 bytes a second, about 221,500
-  cycles a second with its frames' status, 3.1% of the CPU; 48 kHz, 192,000 bytes, about 239,400, 3.3%. Each buffer
+- **A load or a stream buffer** holds the CPU about 4,096 cycles an 8 KB piece, one DMA cycle a word (since OODOS
+  0.21: channel 2's CARD is WIDE), and each piece's end is an interrupt whose handler takes about 600 cycles at the
+  fewest. So a piece costs about 4,700 cycles, and a stream about half its byte rate and a little more: 44.1 kHz
+  16-bit stereo, 176,400 bytes a second, about 121,600 cycles a second with its frames' status, 1.7% of the CPU
+  (221,500, 3.1%, in bytes before 0.21). Each buffer
   also costs one record to the card and its reply, when the card asks for it.
 - **A frame** with a part claimed and a layout-2 area open sends the card one status request a part, and reads the
   replies when they come, in the next frame: a frame's interrupt takes 447 cycles with nothing claimed, 781 with the
@@ -922,8 +923,9 @@ piece holding the interrupt off (`test_oodos_video`: line 505 at the latest unde
 19 lines to spare in the frames sampled; the blank is lines 480–524). That is a sampled figure, not a worst case:
 the worst seen for a single 512-byte slot under loads is line 522, 2 lines from the blank's end, and a sweep for
 the worst case is later work ([hw/oolib.md](../../hw/oolib.md#open-questions), question 3). These are
-measured on DMA revision 2 (B2, *proposed*), where each copy selects channel 1 and puts the controller's CONTROL
-back, and each card transfer begins with a poll of the cards. The figures are
+measured on DMA revision 2 (B2, *proposed*), where each copy selected channel 1 and put the controller's CONTROL
+back, and each card transfer begins with a poll of the cards; since OODOS 0.21 (revision 3, WIDE on channel 1) the
+copies take half the cycles and a frame with a 512-byte slot about 953 cycles, against 1,209. The figures are
 recorded with their source in [hw/oolib.md, "Video card revision 2"](../../hw/oolib.md#the-plan).
 
 The 640×480 colour layers (since OODOS 0.12; measured in test_oodos_gfx, recorded in
