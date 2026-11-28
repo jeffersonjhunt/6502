@@ -95,8 +95,10 @@ cp "$repo/oodos/diskdefs" "$work/readme/diskdefs"
 tmpout="$out.part"
 (cd "$work" && tar -cf - readme -C "$work/ooamp" testcard.img) |
 docker run --rm -i debian:bookworm@sha256:854dd8ab51d62866dbd8f5431d15ce77b12983a2a4a1e1fe43a2395dc7ef9f61 sh -euc '
-mkdir /w; cd /w; tar xf -; apt-get -qq update >/dev/null 2>&1; apt-get -qq install -y mtools cpmtools python3 >/dev/null 2>&1
-export MTOOLS_SKIP_CHECK=1
+mkdir /w; cd /w; tar xf -; apt-get -qq update >/dev/null 2>&1; apt-get -qq install -y mtools cpmtools python3 faketime >/dev/null 2>&1
+export MTOOLS_SKIP_CHECK=1 TZ=UTC
+# Stamped at the moment build_card.sh uses, so the same inputs make the same card.
+at() { faketime "2026-10-26 12:00:00" "$@"; }
 cat readme/diskdefs >> /etc/cpmtools/diskdefs
 I=testcard.img@@1048576
 mcopy -n -i $I ::/OODOS/A.IMG A.IMG
@@ -109,10 +111,10 @@ new = old.rstrip("\n") + "\n\n" + sec.rstrip("\n") + "\n" + names
 new.encode("ascii")
 open("README.TXT", "w", newline="\n").write(new)
 PY
-cpmrm -f oodos-8m A.IMG 0:readme.txt
-cpmcp -t -f oodos-8m A.IMG README.TXT 0:
+at cpmrm -f oodos-8m A.IMG 0:readme.txt
+at cpmcp -t -f oodos-8m A.IMG README.TXT 0:
 fsck.cpm -f oodos-8m -n A.IMG >&2
-mcopy -o -i $I A.IMG ::/OODOS/A.IMG
+at mcopy -o -i $I A.IMG ::/OODOS/A.IMG
 gzip -9 -n -c testcard.img' > "$tmpout"
 mv "$tmpout" "$out"
 ls -l "$out"
