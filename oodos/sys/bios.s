@@ -323,14 +323,51 @@ DOST:           PHX
 ISTTAB:         .word   CRTIST, TTYIST, NOIN, TTY2IST
 INTAB:          .word   CRTIN, TTYIN, LPTIN, TTY2IN
 OUTTAB:         .word   CRTOUT, TTYOUT, LPTOUT, TTY2OUT
-OSTTAB:         .word   READY, READY, READY, READY
+OSTTAB:         .word   READY, READY, LPTST, READY
 
 READY:          LDA     #$FF
                 RTS
 NOIN:           LDA     #0
                 RTS
 LPTIN:          LDA     #$1A           ; no input: end of file
-LPTOUT:         RTS
+                RTS
+
+; LST:, the serial card's LPT (OODOS 0.23): while BUSY, wait; then the byte
+; latched and STROBE pulsed (high a little over 1 us). With no printer (SLCT
+; low) or no card, the byte is dropped, so a missing printer never hangs a
+; program. Keeps X and Y.
+LPTOUT:         BIT     VIAL
+                BPL     @none          ; no serial card
+                PHA
+@wait:          LDA     LPT + LPT_STATUS
+                BIT     #LPT_ST_SLCT
+                BEQ     @drop          ; no printer on line
+                AND     #LPT_ST_NBUSY
+                BEQ     @wait          ; BUSY
+                PLA
+                STA     LPT + LPT_DATA
+                LDA     #LPT_CT_INIT | LPT_CT_STROBE
+                STA     LPT + LPT_CTRL
+                NOP
+                NOP
+                LDA     #LPT_CT_INIT
+                STA     LPT + LPT_CTRL
+                RTS
+@drop:          PLA
+@none:          RTS
+
+; LST:'s output status: ready unless a printer on line is BUSY (no printer, or
+; no card: ready, as LPTOUT drops the byte).
+LPTST:          BIT     VIAL
+                BPL     @ready
+                LDA     LPT + LPT_STATUS
+                AND     #LPT_ST_SLCT | LPT_ST_NBUSY
+                CMP     #LPT_ST_SLCT   ; on line and BUSY
+                BEQ     @busy
+@ready:         LDA     #$FF
+                RTS
+@busy:          LDA     #0
+                RTS
 
 ; The USB keyboard: KEY, cooked, the strobe in bit 7. Lowercase stays.
 CRTIST:         LDA     USB_ID
@@ -645,7 +682,12 @@ DEVINI:         CMP     #DEV_TTY2
                 STZ     TXFREE2
                 CALLRES RXFLUSH2
                 RTS
-@crt:           CMP     #DEV_CRT
+@crt:           CMP     #DEV_LPT
+                BNE     @crt2
+                LDA     #LPT_CT_INIT   ; the LPT: INIT high, STROBE low, no interrupt
+                STA     LPT + LPT_CTRL
+                RTS
+@crt2:          CMP     #DEV_CRT
                 BNE     @tty
                 JMP     CRTINIT
 @tty:           CMP     #DEV_TTY

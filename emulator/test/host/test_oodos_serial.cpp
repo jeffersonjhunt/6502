@@ -681,6 +681,51 @@ TEST(sr_info_says_no_ports_without_the_card)
     CHECK_EQ(field(o, "INFO"), std::string("00 FF"));
 }
 
+// ---- U8: LST: on the serial card's LPT ---------------------------------------------------------------------
+
+namespace
+{
+    /// A text file's bytes to its ^Z: 3 lines, CR LF, then ^Z padding to a record.
+    std::vector<uint8_t> text_file()
+    {
+        const std::string t = "PRINTED BY PIP\r\nON THE LPT\r\nTHE END\r\n";
+        std::vector<uint8_t> v(t.begin(), t.end());
+        while (v.size() % 128)
+            v.push_back(0x1A);
+        return v;
+    }
+}
+
+TEST(pip_to_lst_lands_on_the_printer_waiting_out_busy)
+{
+    // U8: PIP LST:=M:X.TXT with a printer on the LPT that is BUSY 2,000 cycles a byte: every byte reaches it, in
+    // order, none strobed while it was BUSY. Must fail with LPTOUT an RTS again (nothing printed), and with LPTOUT
+    // not waiting on BUSY (strobes ignored).
+    CcpRig r;
+    REQUIRE(r.ok);
+    std::string printed;
+    r.machine->serial_card()->lpt().attach([&](uint8_t b) { printed += static_cast<char>(b); }, 2'000, 40);
+    r.put_m({{0, "X       TXT", text_file()}});
+    r.put_util("pip");
+    const std::string o = r.cmd("m:pip lst:=m:x.txt");
+    CHECK(o.find("ERROR") == std::string::npos);
+    CHECK_EQ(printed.substr(0, 40), std::string("PRINTED BY PIP\r\nON THE LPT\r\nTHE END\r\n"));
+    CHECK_EQ(r.machine->serial_card()->lpt().ignored(), 0u);
+}
+
+TEST(with_no_printer_lst_drops_its_bytes_and_doesnt_hang)
+{
+    // U8: no printer on the LPT (SLCT low): PIP to LST: comes back to the prompt at once, its bytes dropped. Must
+    // fail with LPTOUT waiting for the printer.
+    CcpRig r;
+    REQUIRE(r.ok);
+    r.put_m({{0, "X       TXT", text_file()}});
+    r.put_util("pip");
+    const size_t from = r.out.size();
+    r.type("m:pip lst:=m:x.txt\r");
+    CHECK(r.until("\r\nA>", ms(3000), from));
+}
+
 // ---- review round 1 ------------------------------------------------------------------------------------
 
 TEST(a_byte_arriving_at_the_flush_s_fifo_reset_is_dropped_and_leaves_no_interrupt_for_deafen)

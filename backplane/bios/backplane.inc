@@ -156,6 +156,10 @@ UART_DIV19200   = 6                    ; the divisor for 19,200 baud
 LPT_DATA        = 0
 LPT_STATUS      = 1
 LPT_CTRL        = 2
+LPT_ST_NBUSY    = $80                  ; status: the printer not BUSY
+LPT_ST_SLCT     = $10                  ; status: a printer on line (SLCT)
+LPT_CT_STROBE   = $01                  ; control: STROBE
+LPT_CT_INIT     = $04                  ; control: INIT high (0 resets the printer)
 
 ; The serial line's set-up, as the BIOS leaves it (SERINIT, the Woz Monitor
 ; and the diagnostics' own): COM1 at 19,200 8-N-1, its FIFOs on and emptied,
