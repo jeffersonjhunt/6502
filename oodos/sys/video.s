@@ -78,7 +78,7 @@
 .importzp PX, PP, T0, T1, T2, T3, T4, T5, SG ; the BDOS's (bdos.inc)
 .import RETFF, PGET, PPUT, SEGOK, OSWIN, AMAP
 .importzp SRCP, DSTP, DCOUNT           ; bios.s's
-.import DSAVE, DLEFT                   ; bios.s's: DMAGO's (dmago.inc's copy here)
+.import DSAVE, DLEFT, DPIECE           ; bios.s's: DMAGO's (dmago.inc's copy here)
 .importzp EVP                          ; irq.s's
 .import EVON, EVBLK, CLOCKS
 .import MXS, MYS                       ; input.s's
@@ -129,6 +129,7 @@ VDST:           .res    3
 VLEFT:          .res    2              ; the port's and DM_VCOPY's bytes left (0: 65,536)
 PMODE:          .res    1              ; PORTRUN's channel mode and the port's PCTL
 PPCTL:          .res    1
+PPIECE:         .res    1              ; PORTRUN's piece's high byte: >PORT_PIECE_W, or >PORT_PIECE_B for a fill
 
 .segment "MEDIA"
 
@@ -880,7 +881,9 @@ GETLEN:         JSR     PGET
 
 ; SRCP (physical) and DSTP (card) on, VLEFT bytes (0: 65,536) through the
 ; port by channel 1, A its mode and X the port's PCTL: in pieces of
-; PORT_PIECE at most, each masked, the port and the channel set for it, so
+; PORT_PIECE_W at most (words: channel 1's CARD is $19, WIDE) or, for a fill
+; (HOLD moves bytes), PORT_PIECE_B, 2,048 cycles either way (the piece rule
+; for a masked piece, sys.inc), each masked, the port and the channel set for it, so
 ; that the frame handler's copies may come between. PORTRUN, at the port's
 ; step 1, ends the function: A = X = 0, or $FF if a piece timed out
 ; (PORTGO), the pieces after it not run. PORTLOOP, at step 2 (DM_VFILLW's
@@ -889,16 +892,24 @@ GETLEN:         JSR     PGET
 ; twice, so that DM_VWRITE, DM_VREAD and DM_VFILL pay nothing for the step
 ; (GW-BASIC's PEEK and POKE of its screen page are one of each: 33 cycles
 ; once, when the step was a variable and PORTRUN called PORTLOOP).
-PORT_PIECE      = 2048
+PORT_PIECE_W    = 4096                 ; words, a cycle each (the port takes a word as two PDATA accesses)
+PORT_PIECE_B    = 2048                 ; bytes: a fill
+.assert PORT_PIECE_W / 2 <= PIECE_MASKED && PORT_PIECE_B <= PIECE_MASKED, error, "a port piece is masked"
 .macro PORTPIECES step, ends
                 STA     PMODE
                 STX     PPCTL
-@piece:         LDA     VLEFT + 1      ; this piece: PORT_PIECE, or what is left
+                AND     #DMA_HOLD      ; the piece: words, or a fill's bytes
+                BEQ     @words
+                LDA     #>PORT_PIECE_B
+                BRA     @size
+@words:         LDA     #>PORT_PIECE_W
+@size:          STA     PPIECE
+@piece:         LDA     VLEFT + 1      ; this piece: PPIECE pages, or what is left
                 BEQ     @last          ; (0: 65,536 left, a whole piece)
-                CMP     #>PORT_PIECE
+                CMP     PPIECE
                 BCC     @last
                 STZ     DCOUNT
-                LDA     #>PORT_PIECE
+                LDA     PPIECE
                 STA     DCOUNT + 1
                 BRA     @go
 @last:          LDA     VLEFT
@@ -910,7 +921,7 @@ PORT_PIECE      = 2048
                 STA     DCOUNT + 1
                 BRA     @go
 @full:          STZ     DCOUNT
-                LDA     #>PORT_PIECE
+                LDA     PPIECE
                 STA     DCOUNT + 1
 @go:            PHP
                 SEI
@@ -981,7 +992,7 @@ PORT_PIECE      = 2048
 .endmacro
 PORTRUN:        PORTPIECES 1, 1
 PORTLOOP:       PORTPIECES 2, 0
-.assert <PORT_PIECE = 0, error, "PORTRUN's pieces are whole pages"
+.assert <PORT_PIECE_W = 0 && <PORT_PIECE_B = 0, error, "PORTRUN's pieces are whole pages"
 
 ; Channel 1 to or from the card's port, masked by the caller, the
 ; channel's address and count (its own block) and the port's PADDR and PSTEP
@@ -1013,16 +1024,29 @@ PORTGO:         STA     DMA_MODE + DMA_B1 ; (STA and STX absolute: the tests wat
                 RTS
 
 ; DM_VCOPY's next piece from VSRC and VDST, VLEFT bytes left (0: 65,536):
-; DCOUNT the least of DMA_PIECE, VLEFT, and the bytes to the end of each's
+; DCOUNT the least of the piece (VC_PIECE_W with the two of one parity,
+; words; else VC_PIECE_B, bytes), VLEFT, and the bytes to the end of each's
 ; bank; SRCP slot 2's window's address for VSRC, DSTP slot 3's for VDST
-; (the aperture's own: CVA).
-VC_PIECE        = 2048                 ; DMAGO's block, so DMAGO runs it as one
-VPIECE:         LDA     VLEFT + 1
+; (the aperture's own: CVA). It runs masked (it borrows slots 2 and 3), so
+; it keeps the masked piece's bound, 2,048 cycles; within DMAGO's block, so
+; DMAGO runs it as one.
+VC_PIECE_W      = 2048
+VC_PIECE_B      = 1024
+.assert VC_PIECE_W / 2 * 2 <= PIECE_MASKED && VC_PIECE_B * 2 <= PIECE_MASKED, error, "DM_VCOPY's piece is masked"
+.assert VC_PIECE_W <= DMA_CHUNK_W && VC_PIECE_B <= DMA_CHUNK_B, error, "DMAGO runs a DM_VCOPY piece as one block"
+VPIECE:         LDA     VSRC           ; this piece's size, by the parities
+                EOR     VDST
+                LSR     A
+                LDA     #>VC_PIECE_W
+                BCC     @size
+                LDA     #>VC_PIECE_B
+@size:          STA     T0
+                LDA     VLEFT + 1
                 BEQ     @tiny
-                CMP     #>VC_PIECE
+                CMP     T0
                 BCC     @tiny
                 STZ     DCOUNT
-                LDA     #>VC_PIECE
+                LDA     T0
                 STA     DCOUNT + 1
                 BRA     @banks
 @tiny:          LDA     VLEFT
@@ -1034,7 +1058,7 @@ VPIECE:         LDA     VLEFT + 1
                 STA     DCOUNT + 1
                 BRA     @banks
 @full:          STZ     DCOUNT
-                LDA     #>VC_PIECE
+                LDA     T0
                 STA     DCOUNT + 1
 @banks:         LDX     #VSRC - VSRC   ; each side: at most $4000 less its offset in the bank
                 JSR     @limit
@@ -1297,12 +1321,13 @@ QSLOT:          .word   0, VM_PROG_BANK, 2, 3 ; SLOT0-SLOT3 as the warm boot lea
 ; DEAFEN; B5, the items B3's answer 10 and B4's answer 11 left for OODOS's
 ; next release): channels 4-6 stopped (ABORT) and their counts 0, so a
 ; program's own channel never outlives it, and every channel's CARD back to
-; its reset module (7, 9 and A on channels 0-2, none on 3-6) with WIDE off
-; (channel 7 is the bridge's mirror, OODOS's, left armed: north bridge
-; revision 4),
-; so a CARD a program or the monitor changed (a WIDE left on channel 0 loses
-; every odd byte the SD card's DATA, a byte register, moves) doesn't reach the
-; next program. The
+; OODOS's own (WARMCARD): $07 on channel 0 (the SD card's DATA takes bytes),
+; WIDE where the card takes words, $19 and $1A on channels 1 and 2 (the video
+; card's port, the sound card's DATA) and $18 on 3 (memory to memory), and
+; $08 on 4-6 (channel 7 is the bridge's mirror, OODOS's, left armed: north
+; bridge revision 4), so a CARD a program or the monitor changed (a WIDE left
+; on channel 0 loses every odd byte the SD card's DATA, a byte register,
+; moves) doesn't reach the next program. The
 ; sound card's channel 2 has been stopped by then (SNDQUIET), and channels 0,
 ; 1 and 3 are idle between OODOS's calls; their CARDs are what OODOS left.
 ; Each channel's block reached directly (revision 3: no SELECT), X stepping
@@ -1329,7 +1354,8 @@ DMAWARM:        LDA     DMA_ID
                 BPL     @chan
 @done:          RTS
 ; Each channel's CARD as OODOS leaves it, 0-6: the SD card, the video card's port, the sound card, then none.
-WARMCARD:       .byte   DMA_MOD_SD, DMA_MOD_VIDEO, DMA_MOD_SOUND, DMA_NONE, DMA_NONE, DMA_NONE, DMA_NONE
+WARMCARD:       .byte   DMA_MOD_SD, DMA_WIDE | DMA_MOD_VIDEO, DMA_WIDE | DMA_MOD_SOUND, DMA_WIDE | DMA_NONE
+                .byte   DMA_NONE, DMA_NONE, DMA_NONE
 
 
 ; DMAGO and DMA3W again, as bios.s's (dmago.inc, one source): this block's

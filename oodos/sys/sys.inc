@@ -151,6 +151,13 @@ BIOS_MINOR      = 2
 ; The clocks (irq.s; hw/oolib.md, "The plan", L1)
 TICK_CYCLES     = 7159                 ; the CPU's whole cycles a millisecond (the bridge's tick is 78,750 / 11:
                                        ; the debug build's whole-tick constant, and DMAGO's piece's bound)
+; The piece rule (DMA revision 3, hw/future/dma-rev3.md: pieces sized by cycles, not bytes). A DMA piece the CPU
+; waits through holds it this long at most: 2,048 cycles with interrupts masked (a port piece, so the vertical
+; blank's handler is kept waiting no longer than before WIDE), 4,096 with them on. With WIDE a piece of the same
+; cycles carries twice the bytes. Each piece's size has its .assert against these (dmago.inc, video.s, sound.s).
+PIECE_MASKED    = 2048
+PIECE_UNMASKED  = 4096
+.assert PIECE_UNMASKED + 400 < TICK_CYCLES, error, "an unmasked DMA piece and its setting up within a tick"
 CLK_FRAME       = VIDEO_IRQ_VBLANK     ; CLOCKS: the frame counter runs (VIDEO_IEN's bit, for crt.s)
 CLK_MS          = $02                  ; CLOCKS: the millisecond counter runs
 CLK_T1          = $04                  ; CLOCKS: the VIA's timer 1 is the program's (a VIA is there)

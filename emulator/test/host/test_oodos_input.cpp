@@ -866,28 +866,38 @@ TEST(the_warm_boot_stops_a_programs_channel_5_copy_and_clears_its_count)
 
 TEST(the_warm_boot_puts_every_card_back_so_a_wide_on_channel_0_doesnt_reach_dir)
 {
-    // Case 35 (B4's answer 11, done in B5): a program leaves channel 0's CARD $17 (the SD card's module with
-    // WIDE) and channel 4's $03, then JMP WBOOT. The warm boot puts every CARD back to its
-    // reset module, WIDE off, and CONTROL as the program left it; then the card reads right: TYPE of a file no
-    // command has read yet (so its sectors come from the card, not a buffer) is a fresh machine's. Must fail
-    // with WBQUIET calling DEAFEN alone, as before B5: the CARDs stay, and the SD card's DATA, a byte register,
-    // under WIDE loses every odd byte (hw/design.md, "16-bit transfers").
+    // Case 35 (B4's answer 11, done in B5; WIDE in use since OODOS 0.21): a program leaves channel 0's CARD $17
+    // (the SD card's module with WIDE), channel 3's WIDE cleared ($08), WIDE on channels 4-6 ($03 | WIDE, $18,
+    // $18), then JMP WBOOT. The warm boot puts every CARD back to OODOS's own (DMAWARM's table): $07, $19, $1A,
+    // $18, then $08 on 4-6, channel 7's left alone, and CONTROL as the program left it; then the card reads right:
+    // TYPE of a file no command has read yet (so its sectors come from the card, not a buffer) is a fresh
+    // machine's. Must fail with the table's channel 3 entry $08 (DM_COPY's words lost), and with WBQUIET calling
+    // DEAFEN alone, as before B5: the CARDs stay, and the SD card's DATA, a byte register, under WIDE loses every
+    // odd byte (hw/design.md, "16-bit transfers").
     using ooe::emu::DmaController;
     CcpRig r;
     REQUIRE(r.ok);
     const std::string before = r.cmd("dir");
     REQUIRE(before.find("README   TXT") != std::string::npos);
     DmaController &dma = *r.machine->dma();
+    constexpr uint8_t OODOS_CARD[] = {0x07, 0x19, 0x1A, 0x18, 0x08, 0x08, 0x08};
+    for (unsigned n = 0; n < 7; ++n)
+        REQUIRE(dma.peek_channel(n, DmaController::CARD) == OODOS_CARD[n]); // as the boot's warm boot left them
+    const uint8_t mirror = dma.peek_channel(7, DmaController::CARD);
     dma_write(r, 0, DmaController::CARD, 0x17);
-    dma_write(r, 4, DmaController::CARD, 0x03);
+    dma_write(r, 3, DmaController::CARD, 0x08);
+    dma_write(r, 4, DmaController::CARD, 0x13);
+    dma_write(r, 5, DmaController::CARD, 0x18);
+    dma_write(r, 6, DmaController::CARD, 0x18);
     const uint8_t left = dma.peek(DmaController::CONTROL);
     REQUIRE(dma.peek_channel(0, DmaController::CARD) == 0x17);
-    REQUIRE(dma.peek_channel(4, DmaController::CARD) == 0x03);
+    REQUIRE(dma.peek_channel(3, DmaController::CARD) == 0x08);
 
     r.poke_com(just_wboot());
     CHECK_EQ(r.cmd("GO"), std::string("GO\r\n\r\nA>"));
-    for (unsigned n = 0; n < DmaController::CHANNELS; ++n)
-        CHECK_EQ(dma.peek_channel(n, DmaController::CARD), DmaController::CARD_RESET[n]);
+    for (unsigned n = 0; n < 7; ++n)
+        CHECK_EQ(dma.peek_channel(n, DmaController::CARD), OODOS_CARD[n]);
+    CHECK_EQ(dma.peek_channel(7, DmaController::CARD), mirror);
     CHECK_EQ(dma.peek(DmaController::CONTROL), left);
     CHECK_EQ(r.cmd("dir"), before);
     CcpRig fresh;

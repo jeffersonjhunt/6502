@@ -14,9 +14,11 @@
 
 #include "harness.h"
 #include "oodos_rig.h"
+#include "backplane_bridge.h"
 #include "video_card.h"
 #include "atecc608.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <functional>
 #include <map>
@@ -312,6 +314,28 @@ TEST(a_function_33_into_4000_lands_in_the_block_w1_holds)
     CHECK_EQ(command(r, 'R', "R"), std::string("00 00"));
     CHECK(cmem(r, 0x050000, 128) == std::vector<uint8_t>(data.begin() + 5 * 128, data.begin() + 6 * 128));
     CHECK_EQ(command(r, 'V', "V"), std::string("21 00"));
+}
+
+TEST(a_dm_copy_from_odd_to_even_leaves_the_mirror_on_time)
+{
+    // The piece rule (OODOS 0.21; hw/future/dma-rev3.md): DMAGO's blocks are 4 KB of words only with the source and
+    // the destination of one parity; from an odd address to an even one the controller moves bytes, so a block is
+    // 2 KB: 4,096 cycles, under a millisecond, and the millisecond mirror (channel 7, the lowest priority, granted
+    // between blocks) writes EV_MS every millisecond: MLATE stays clear. Must fail with DMAGO sizing its blocks by
+    // bytes alone (4 KB of bytes: 8,192 cycles, more than a millisecond, so a tick comes while the mirror waits).
+    CcpRig r;
+    REQUIRE(r.ok);
+    open(r, "2"); // an event area: FT_OPEN's MIRON, the mirror on
+    REQUIRE(r.bridge().mirctl() & BackplaneBridge::MIR_MIRE);
+    REQUIRE(!(r.bridge().mirctl() & BackplaneBridge::MIR_MLATE));
+    const std::vector<uint8_t> src = noise(61440, 7);
+    r.poke(0x10001, src);
+    const uint64_t c0 = r.cpu->cycles();
+    CHECK_EQ(f83(r, cat({{DM_COPY}, a3(0x10001), a3(0x90000), w2(61440)})), std::string("00 00"));
+    std::printf("  60 KB from $10001 to $90000: %llu cycles (the command's line included); MIRCTL $%02X\n",
+                static_cast<unsigned long long>(r.cpu->cycles() - c0), r.bridge().mirctl());
+    CHECK(mem(r, 0x90000, 61440) == src);
+    CHECK_EQ(r.bridge().mirctl() & BackplaneBridge::MIR_MLATE, 0);
 }
 
 TEST(dm_copy_and_dm_fill_move_60_kb_byte_for_byte_and_lose_no_tick)
@@ -722,7 +746,8 @@ TEST(the_frame_costs_and_the_latest_a_slot_ends)
             r.poke(AREA + EV_VBGO, 1);
     });
     Costs::print("layout 2, a 512-byte slot each frame, a frame", slot.frame);
-    CHECK(Costs::mode(slot.frame) > 1024 && Costs::mode(slot.frame) < 1024 + 800);
+    // 953 measured (OODOS 0.21: the slot's 512 bytes in words, 256 cycles; 1,024 + 800 was the window before WIDE)
+    CHECK(Costs::mode(slot.frame) > 512 && Costs::mode(slot.frame) <= 953u + 4u);
     // The latest it ends: with a 16-event USB batch under way as the blank begins.
     UsbCard *usb = r.machine->usb_card();
     int latest = -1;
@@ -848,6 +873,40 @@ TEST(the_full_budget_the_pointer_and_a_stream_end_inside_the_blank)
     r.watch = nullptr;
     std::printf("  and under 64 KB loads: %u frames, the latest ended at line %d (%d to spare)\n", landed, latest, 524 - latest);
     CHECK(landed >= 3 && latest >= 480 && latest <= 524);
+    // And with DM_VWRITE's masked port pieces under way (OODOS 0.21: 4 KB a piece in words, 2,048 cycles, the masked
+    // piece's bound): the latest end is a record, pinned as a ceiling (the line + 4), and no piece holds the CPU
+    // longer than the bound. Must fail with a 4 KB piece moving bytes (channel 1's CARD $09: 4,096 cycles masked,
+    // the frame's copies kept waiting up to twice as long).
+    // The longest run of the controller's reads of memory with no CPU cycle between (a piece, each fly-by transfer a
+    // cycle) is the port piece's hold on the CPU, masked: the bound, PIECE_MASKED.
+    struct Runs : CycleObserver
+    {
+        void on_cycle(const BusCycle &c) override
+        {
+            if (!c.dma || c.write)
+                return;
+            run = c.cycle == last + 1 ? run + 1 : 1;
+            longest = std::max(longest, run);
+            last = c.cycle;
+        }
+        uint64_t last{0};
+        unsigned run{0}, longest{0};
+    } runs;
+    r.poke(0x20000, noise(61440, 6));
+    latest = -1;
+    landed = 0;
+    track(false);
+    r.machine->bus().set_dma_observer(&runs);
+    for (int k = 0; k < 4; ++k)
+        CHECK_EQ(f83(r, cat({{DM_VWRITE}, a3(0x20000), a3(0x100000), w2(61440)})), std::string("00 00"));
+    r.machine->bus().set_dma_observer(nullptr);
+    r.watch = nullptr;
+    std::printf("  and under 60 KB DM_VWRITEs: %u frames, the latest ended at line %d (%d to spare); the longest piece "
+                "%u cycles\n", landed, latest, 524 - latest, runs.longest);
+    CHECK(landed >= 2 && latest >= 480 && latest <= 524);
+    CHECK(latest <= 491 + 4);        // 491 measured (OODOS 0.21; 493 before WIDE, in bytes, 2 KB pieces)
+    CHECK(runs.longest > 1024);      // the premise: whole pieces seen
+    CHECK(runs.longest <= 2048u);    // the masked piece's bound (2,048 measured: 4 KB in words)
     CHECK(usb_latest <= 524);
     // The stream still playing at the measurement's end (128 KB of buffers: 0.74 s), and never dry (review R2).
     std::printf("  the stream at the end: state %u, %u frames played, underruns %u\n",

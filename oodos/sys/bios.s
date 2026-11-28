@@ -114,7 +114,7 @@
 .export RNGOK, RNGNEW, RNGBYTE
 .export HOLEON, BINIT, MFORMAT, DAYS2DATE, DMAGO, RDRUN, DRVRO, DRVCHG, SDMNT, UNITSAV, MEDIA, FORGET, FORGETD, VOUCH
 .export RAWF, DRVAPL, MNTGEN           ; the BDOS's function 76 (6d)
-.export DSAVE, DLEFT                   ; DMAGO's, for video.s's copy
+.export DSAVE, DLEFT, DPIECE           ; DMAGO's, for video.s's copy
 .exportzp TMP, SPTR                    ; disk2.s's too
 .import D2DRV, D2TGT, D2FS, D2GOTF, D2BLK, D2LAST ; disk2.s's (block 30, through CALLDSK)
 .import CALLDSK                        ; irq.s's, in common memory
@@ -192,6 +192,7 @@ TESC:           .res    1              ; TTYOUT: 0, 1 after ESC, 2 after ESC Y, 
 TROW:           .res    1              ; ESC Y's row, from 0
 DLEFT:          .res    2              ; DMAGO's bytes still to copy, less 1
 DSAVE:          .res    4              ; and SRCP's and DSTP's +1-2 as it was given them
+DPIECE:         .res    1              ; DMAGO's block's high byte: >DMA_CHUNK_W or >DMA_CHUNK_B
 SDN:            .res    1              ; SDIO's sectors: 1, or RDRUN's count (L4)
 
 .segment "BIOS"
@@ -1828,7 +1829,9 @@ PHYSOF:         LDA     SIDES + 1,X
 SYSWIN:         .byte   SYS_BLOCK, BDOS_BLOCK, BIOS_BLOCK, RES_BLOCK
 
 ; DCOUNT bytes (0: 65,536) from SRCP to DSTP, physical, by DMA channel 3, in
-; block transfers of DMA_CHUNK bytes at most, each waited for: programmed
+; block transfers of DMA_CHUNK_W bytes at most (words: SRCP and DSTP of one
+; parity) or DMA_CHUNK_B (bytes), 4,096 cycles either way (the piece rule,
+; sys.inc), each waited for: programmed
 ; stopped in channel 3's own block (revision 3: no SELECT, so nothing is
 ; saved, and an interrupt between blocks can't move what is set here; the
 ; master enable stays on); each given up after about 0.1 s. The CPU waits through a block

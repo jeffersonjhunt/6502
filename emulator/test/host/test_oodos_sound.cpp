@@ -1390,14 +1390,14 @@ TEST(the_stream_s_cost_to_the_host)
     const unsigned pieces = costs.pieces; // PIECE's entries (a terminal count may be served in the card's interrupt)
     const unsigned handler = costs.dma.begin()->first;
     const double frame_extra = static_cast<double>(Costs::mode(costs.frame)) - Costs::mode(idle.frame);
-    const double per_piece = 4096.0 + handler;
-    const double per_second = 176400.0 / 4096.0 * per_piece + 60.0 * frame_extra;
+    const double per_piece = 4096.0 + handler; // 8 KB in words (OODOS 0.21: CARD $1A): 4,096 DMA cycles
+    const double per_second = 176400.0 / 8192.0 * per_piece + 60.0 * frame_extra;
     std::printf("  %u pieces over %.2f s; a piece: 4,096 DMA cycles + a handler of %u = %.0f cycles; a frame, the "
                 "stream claimed, %.0f more than a frame alone\n",
                 pieces, secs, handler, per_piece, frame_extra);
     std::printf("  a second of 44.1 kHz stereo: about %.0f cycles of the host, %.1f%% of 7.16 MHz\n", per_second,
                 per_second / SoundCard3::NATIVE_HZ * 100);
-    CHECK(pieces >= 60); // premise: 256 KB went, in pieces of 4 KB
+    CHECK(pieces >= 30); // premise: 256 KB went, in pieces of 8 KB (4 KB before OODOS 0.21)
 }
 
 // --- S15: the new operations, a group each ---------------------------------------------------------------------
@@ -1439,6 +1439,44 @@ TEST(tunes_load_play_pause_status_and_info)
     CHECK_EQ(std::string(s.begin() + 9, s.begin() + 20), std::string("A TEST TUNE"));
     CHECK_EQ(f82op(r, SN_STOP), std::string("00 00"));
     CHECK_EQ(fw(r).tune_state(), SoundFw::T_STOPPED);
+}
+
+TEST(a_tune_from_an_odd_address_of_an_odd_length_loads_in_words)
+{
+    // WIDE in use (OODOS 0.21; hw/future/dma-rev3.md): channel 2's CARD is $1A, so a load moves words where it can,
+    // an odd head and an odd last byte as bytes (the controller's rule; the card takes both). A .sid of 20,001
+    // bytes from $10001: the card's XFERDONE good (A = 0), the bytes as they came (CHECKSUM), and it plays. Its
+    // transfers (channel 2's reads of memory) are a record, pinned as a ceiling: the figure + 4. Must fail with
+    // DMAWARM's table giving channel 2 $0A (bytes: 20,001 transfers).
+    CcpRig r;
+    REQUIRE(r.ok);
+    open(r, "2");
+    std::vector<uint8_t> code = SAW + std::vector<uint8_t>{0x60, 0xEE, 0x01, 0xD4, 0x60};
+    std::vector<uint8_t> t = psid(code, 21);
+    const std::vector<uint8_t> pad = noise(static_cast<uint32_t>(20001 - t.size()), 9); // data after the code
+    t = t + pad;
+    REQUIRE(t.size() == 20001);
+    r.poke(0x10001, t);
+    CHECK_EQ(f82(r, {SN_CLAIM, SC_TUNE}), std::string("00 00"));
+    struct Reads : CycleObserver
+    {
+        void on_cycle(const BusCycle &c) override
+        {
+            if (c.dma && !c.write)
+                ++n, words += c.word;
+        }
+        unsigned n{0}, words{0};
+    } reads;
+    r.machine->bus().set_dma_observer(&reads);
+    CHECK_EQ(f82(r, load_block(SN_TUNE, {}, 0x10001, 20001, {1})), std::string("00 00"));
+    r.machine->bus().set_dma_observer(nullptr);
+    std::printf("  20,001 bytes from $10001: %u transfers, %u of them words\n", reads.n, reads.words);
+    CHECK_EQ(card_crc(r, SoundFw::TUNE_LOAD, 1), crc32(t));
+    CHECK(reads.words > 9000);
+    CHECK(reads.n <= 10003u + 4u); // 10,003 measured (OODOS 0.21): a byte, then words, a piece's odd ends as bytes
+    CHECK_EQ(f82(r, {SN_PLAY, 1, 0, 0, 0, 0, 0, 0, 0, 0}), std::string("00 00"));
+    r.run(ms(60));
+    CHECK_EQ(fw(r).tune_state(), SoundFw::T_PLAYING);
 }
 
 TEST(sn_play_after_a_tune_ended_shows_it_starting_until_the_card_says_more)
@@ -1969,7 +2007,7 @@ TEST(an_interrupt_disturbs_no_channel_over_a_stream_from_b_and_a_stray_in_a_load
                 ++deafened;
             if (r.nb(2) != 58 || pc < from || pc >= to)
                 return;
-            if (!stray && ++in > 200)
+            if (!stray && ++in > 60) // (8 KB pieces since OODOS 0.21: half as many instructions in DMALOAD)
             {
                 r.machine->bus().write(0xC5B0, 0x0F); // USB_IEN, against the rules
                 r.machine->usb_card()->key(0x04, true);

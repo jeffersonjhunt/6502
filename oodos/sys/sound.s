@@ -64,7 +64,9 @@
 .import HKON, HOOKCOST                 ; irq.s's (a debug build)
 .endif
 
-CHUNK           = 4096                 ; channel 2's piece: 4,096 cycles at most with the CPU held
+CHUNK           = 8192                 ; channel 2's piece: words (CARD $1A, WIDE), so 4,096 cycles at most with
+                                       ; the CPU held, an unmasked piece (the piece rule, sys.inc)
+.assert CHUNK / 2 <= PIECE_UNMASKED, error, "channel 2's piece: a word a cycle"
 SC_ALL          = SC_TUNE | SC_STREAM | SC_MUSIC
 WAIT_MS         = 100                  ; a reply's time-out
 READY_MS        = 250                  ; the cold boot's wait for READY
