@@ -653,6 +653,8 @@ EVENT:          LDY     #0
 @sk:            JMP     ESKIP
 @need:          CMP     #SOUND_EV_NEED
                 BNE     @track
+                LDA     SOPEN          ; no stream open (the warm boot's SNDQUIET closed them): a NEED
+                BEQ     @sk            ;   the card sent before its reset, recorded nowhere
                 LDA     EB + 6         ; the room, bytes / 256 (held at 65,535)
                 STA     NROOM
                 LDA     EB + 7
@@ -1839,18 +1841,28 @@ SOPENA:         PHA
                 LDA     #SOUND_STREAM_OPEN
                 STA     RB
                 STZ     RMODE
+                PLY                    ; the stream: open from here, so its first NEED, which can come
+                PHY                    ;   before STREAM_OPEN's reply, is taken (the NEED handler
+                LDA     BUFBIT,Y       ;   drops one while no stream is open)
+                TSB     SOPEN
                 LDX     #13
                 JSR     RUN
-                PLY                    ; the stream
+                PLY
                 CMP     #0
-                BNE     @ret
+                BNE     @no
                 PHP
                 SEI
-                LDA     BUFBIT,Y
-                TSB     SOPEN
                 STY     FEED
                 PLP
                 LDA     #0
+                RTS
+@no:            PHA                    ; refused: not open after all
+                PHP
+                SEI
+                LDA     BUFBIT,Y
+                TRB     SOPEN
+                PLP
+                PLA
 @ret:           RTS
 .assert <SCHUNK = 0 && >SCHUNK = 0, error, "SOPENA's chunk: 65,536 ($010000)"
 
