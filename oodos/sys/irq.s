@@ -814,6 +814,8 @@ FT_OPENX:       LDX     PX
                 STZ     EVON
                 STZ     NB_MIRCTL
                 PHA
+                JSR     TBSET          ; and the divider for no area, still masked: a layout-2 area's TBDIV 1
+                                       ; would call the tick hook each ms through the fill (review r1, F2)
                 JSR     SIEN60         ; the sound card's interrupt as OODOS has it (sound.s)
                 PLA
                 PLP
@@ -904,8 +906,8 @@ FT_CLOSEX:      PHP                    ; a layout-2 area's input off, then the a
                 STZ     EVON
                 JSR     MIROFF         ; its mirror: written no more
                 JSR     SIEN60         ; and the sound card's as OODOS has it (sound.s)
+                JSR     TBSET          ; the divider with no area, before interrupts come back (F2)
                 PLP
-                JSR     TBSET          ; the divider with no area
                 LDA     #0
                 TAX
                 RTS
@@ -1266,7 +1268,8 @@ MIROFF:         STZ     NB_MIRCTL
 ; else the hook's period while one is set (THPER), else 0: no tick interrupt at all. Written only when it changes
 ; (TBDIVL/TBDIVH read back the period): the TBDIVH write restarts the bridge's count, so a call that changes
 ; nothing (a frame hook set or cleared, an area reopened) must not restart the tick hook's period (review r1, F1).
-; When it does change, with a layout-2 area THCNT starts again at THPER. Interrupts off around it; A, X and Y.
+; When it does change, an MSF the old period left pending is dropped (it isn't the new period's hook due) and, with
+; a layout-2 area, THCNT starts again at THPER. Interrupts off around it; A, X and Y.
 TBSET:          PHP
                 SEI
                 LDX     #0
@@ -1291,6 +1294,8 @@ TBSET:          PHP
                 STA     THCNT + 1
 @div:           STX     NB_TBDIVL
                 STY     NB_TBDIVH      ; the count restarts at the new period
+                LDA     #NB_TB_MSF | NB_TB_MSIE ; an MSF the old period left pending dropped, MSIE kept
+                STA     NB_TBCTL
 @same:          PLP
                 RTS
 .assert EVON_L2 = $80, error, "TBSET tests layout 2 by EVON's bit 7"

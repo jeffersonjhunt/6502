@@ -743,6 +743,19 @@ TEST(a_tick_hook_keeps_its_rate_while_the_frame_hook_changes)
     }
 }
 
+TEST(a_layout_1_area_in_a_layout_2_one_s_place_calls_no_hook_early)
+{
+    // Review r1's F2: FT_OPEN over a layout-2 area sets the divider for no area while it is still masked, so the
+    // fill that follows (interrupts on) runs at the tick hook's period, not layout 2's TBDIV 1, where TICK's no-area
+    // path would take each MSF as the hook due. L1TEST U: a 1,000 ms tick hook with a layout-2 area, then a 143-byte
+    // layout-1 area in its place, 520 ms in all: no call. Must fail with TBSET only after the fill.
+    CcpRig r;
+    REQUIRE(r.ok);
+    const std::string o = r.go("l1test.com", " U", ms(3000));
+    std::printf("  UN %s\n", field(o, "UN").c_str());
+    CHECK_EQ(field(o, "UN"), std::string("00 00"));
+}
+
 TEST(ft_delay_returns_on_time_with_no_video_card)
 {
     // Revision 4: with no hook and no area there is no tick interrupt, and with no video card no frame either, so

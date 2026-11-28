@@ -67,6 +67,9 @@
 ;   Y   a tick hook every 5 ms counting calls (Y2: with a layout-2 area
 ;       open too), FT_DELAY of 1000, then YN nn nn (the calls, low byte
 ;       first) and the warm boot
+;   U   a layout-2 area open, a tick hook every 1000 ms counting calls, 20 ms,
+;       then a layout-1 area of 143 bytes opened in its place, 500 ms more:
+;       UN nn nn (the calls: 0, none due yet) and the warm boot
 ;   V   a tick hook every 20 ms counting calls (V2: with a layout-2 area),
 ;       then 30 times: a frame hook set, FT_WAIT, the frame hook cleared,
 ;       FT_WAIT; VMS mm mm (the ms that took) and VN nn nn (the calls)
@@ -154,6 +157,9 @@ start:  lda     BP_DMA + 1              ; the tail's first letter, after its spa
 :       cmp     #'V'
         bne     :+
         jmp     case_v
+:       cmp     #'U'
+        bne     :+
+        jmp     case_u
 :       jmp     WBOOT
 
 ; ---- small helpers ---------------------------------------------------------
@@ -547,6 +553,25 @@ case_y: stz     yn
         ldx     yn + 1
         SAY     "YN"
         jmp     WBOOT
+case_u: stz     yn
+        stz     yn + 1
+        CALL80  o2blk
+        CALL80  uhblk
+        lda     #<20
+        ldx     #>20
+        jsr     delay
+        CALL80  u1blk                   ; layout 1 in layout 2's place
+        lda     #<500
+        ldx     #>500
+        jsr     delay
+        lda     #FT_TICKHOOK
+        ldx     #0
+        jsr     f80
+        lda     yn
+        ldx     yn + 1
+        SAY     "UN"
+        jmp     WBOOT
+
 case_v: stz     yn
         stz     yn + 1
         lda     mode2
@@ -887,6 +912,12 @@ yhblk:  .byte   FT_TICKHOOK
 ghblk:  .byte   FT_TICKHOOK
         .word   ghook
         .word   1
+uhblk:  .byte   FT_TICKHOOK
+        .word   yhook
+        .word   1000
+u1blk:  .byte   FT_OPEN
+        .word   area2
+        .byte   143                     ; layout 1 (under EV_LEN2), a long fill
 vhblk:  .byte   FT_TICKHOOK
         .word   yhook
         .word   20
