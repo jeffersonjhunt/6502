@@ -6332,7 +6332,9 @@ and SR4 sends 0-255 through COM2 in loopback at 115,200 and puts COM2 back.
   both IERs anyway, so a guard on it can't fail (accepted by the owner, 2026-11-28). The code stays, for the ways
   out with no reset.
 - **LST:** `LPTOUT` waits while the printer is BUSY, then latches the byte and pulses STROBE; with no printer
-  (SLCT low) the byte is dropped, so a program never hangs on LST:.
+  (SLCT low) the byte is dropped, so a program never hangs on LST:. The control register is `$0C` (INIT high,
+  SELECT IN asserted), `$0D` for the strobe, as a PC's driver writes it (review round 1's F4): a printer that
+  honours SELECT IN is selected.
 
 **Function 85, laid out afresh** (interface 22; the Programmer's Guide's
 [function 85](../docs/oodos-programmers-guide/07-function-reference.md#bdos-85)): `SR_INFO`, `SR_STATUS` (the FIFO

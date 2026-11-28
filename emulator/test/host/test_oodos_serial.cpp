@@ -730,6 +730,28 @@ TEST(pip_to_lst_lands_on_the_printer_waiting_out_busy)
     CHECK_EQ(r.machine->serial_card()->lpt().ignored(), 0u);
 }
 
+TEST(a_printer_that_honours_select_in_is_selected_and_prints)
+{
+    // Review round 1's F4: DEVINI and LPTOUT write the LPT's control with SELECT IN asserted ($0C idle, $0D for the
+    // strobe), as a PC's driver does, so a printer that honours SELECT IN (lpt=selectin) is selected and prints
+    // what PIP sends to LST:. Must fail with control written $04 (the printer deselected, SLCT low, every byte
+    // dropped).
+    std::string text = read_text(EMU_MACHINE_DIR "/backplane.machine");
+    const std::string line = "serial    300-37F  space=io  name=serial  irq  drq  wait=1";
+    const size_t at = text.find(line);
+    REQUIRE(at != std::string::npos);
+    text.insert(at + line.size(), "  lpt=selectin");
+    CcpRig r({}, text);
+    REQUIRE(r.ok);
+    std::string printed;
+    r.machine->serial_card()->lpt().attach([&](uint8_t b) { printed += static_cast<char>(b); }, 200, 40);
+    r.put_m({{0, "X       TXT", text_file()}});
+    r.put_util("pip");
+    const std::string o = r.cmd("m:pip lst:=m:x.txt");
+    CHECK(o.find("ERROR") == std::string::npos);
+    CHECK_EQ(printed.substr(0, 40), std::string("PRINTED BY PIP\r\nON THE LPT\r\nTHE END\r\n"));
+}
+
 TEST(with_no_printer_lst_drops_its_bytes_and_doesnt_hang)
 {
     // U8: no printer on the LPT (SLCT low): PIP to LST: comes back to the prompt at once, its bytes dropped. Must

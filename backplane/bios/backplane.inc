@@ -160,6 +160,7 @@ LPT_ST_NBUSY    = $80                  ; status: the printer not BUSY
 LPT_ST_SLCT     = $10                  ; status: a printer on line (SLCT)
 LPT_CT_STROBE   = $01                  ; control: STROBE
 LPT_CT_INIT     = $04                  ; control: INIT high (0 resets the printer)
+LPT_CT_SLIN     = $08                  ; control: SELECT IN asserted (nSelectIn low: the printer selected)
 
 ; The serial line's set-up, as the BIOS leaves it (SERINIT, the Woz Monitor
 ; and the diagnostics' own): COM1 at 19,200 8-N-1, its FIFOs on, DTR, RTS and

@@ -346,11 +346,11 @@ LPTOUT:         BIT     VIAL
                 BEQ     @wait          ; BUSY
                 PLA
                 STA     LPT + LPT_DATA
-                LDA     #LPT_CT_INIT | LPT_CT_STROBE
+                LDA     #LPT_CT_INIT | LPT_CT_SLIN | LPT_CT_STROBE
                 STA     LPT + LPT_CTRL
                 NOP
                 NOP
-                LDA     #LPT_CT_INIT
+                LDA     #LPT_CT_INIT | LPT_CT_SLIN
                 STA     LPT + LPT_CTRL
                 RTS
 @drop:          PLA
@@ -684,8 +684,8 @@ DEVINI:         CMP     #DEV_TTY2
                 RTS
 @crt:           CMP     #DEV_LPT
                 BNE     @crt2
-                LDA     #LPT_CT_INIT   ; the LPT: INIT high, STROBE low, no interrupt
-                STA     LPT + LPT_CTRL
+                LDA     #LPT_CT_INIT | LPT_CT_SLIN ; the LPT: INIT high, the printer selected (SELECT IN,
+                STA     LPT + LPT_CTRL ;   as a PC's driver writes $0C), STROBE low, no interrupt
                 RTS
 @crt2:          CMP     #DEV_CRT
                 BNE     @tty

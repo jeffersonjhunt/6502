@@ -356,7 +356,7 @@ Data and control `$00`.
 
 #### Notes
 
-With no printer SLCT and not-ERROR read 0. The emulator's printer latches the byte on STROBE, holds BUSY a while, then pulses ACK.
+With no printer SLCT and not-ERROR read 0. The emulator's printer latches the byte on STROBE, holds BUSY a while, then pulses ACK. OODOS writes control `$0C` (INIT high, SELECT IN asserted: the printer selected, as a PC's driver does) and strobes with `$0D`.
 
 <a id="reg-c320"></a>
 ### $C320 SER_DMASEL1: stream 0's source
