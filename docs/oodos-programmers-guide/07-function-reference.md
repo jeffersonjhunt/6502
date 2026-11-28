@@ -3866,8 +3866,9 @@ OODOS's own: CP/M 3 has no function 83 (OODOS's range, 72 on). It is OOLIB's fou
   overruns seen since the last flush (low byte first), +6 the flags (`SF_STOPPED` `$01`: the ring is full and the
   receiver stopped until a byte is read; `SF_RTSHELD` `$02`: RTS held low, the ring nearly full; `SF_CTS` `$10`,
   `SF_DSR` `$20`, `SF_RI` `$40`, `SF_DCD` `$80`: those lines asserted), +7 the line errors seen since the last
-  `SR_STATUS` (`SF_OVERRUN` `$02`, `SF_PARITY` `$04`, `SF_FRAMING` `$08`, `SF_BREAK` `$10`; cleared as told), +8 the
-  transmit FIFO's room. All read at one moment.
+  `SR_STATUS` with a block (`SF_OVERRUN` `$02`, `SF_PARITY` `$04`, `SF_FRAMING` `$08`, `SF_BREAK` `$10`; cleared as
+  told), +8 the transmit FIFO's room. All read at one moment. The register form doesn't return the errors, so it
+  doesn't clear them: a program polling with it finds them at its next block form.
 - `SR_FLUSH`, `SR_SETLINE`, `SR_GETLINE`: A = 0, X = 0. `SR_GETLINE` fills +2–3 the divisor, +4 the format, +5 the
   flow control.
 - `SR_MODEM`: A = the modem lines now (`SF_CTS`, `SF_DSR`, `SF_RI`, `SF_DCD`), X = 0.

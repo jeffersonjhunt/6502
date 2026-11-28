@@ -28,6 +28,8 @@
 ;       COM2 until X = $FF: RN nn (read), RS ssss (their sum); MO aa xx
 ;       (SR_MODEM: DTR alone); then R's
 ;   I   busy, then SR_INFO with no block: INFO aa xx; then R's
+;   O   busy, then SR_STATUS on COM1 with no block (X = 0), then with one:
+;       O1 ee, its +7 (the errors the register form left); then R's
 ;   Z   busy, then the warm boot with nothing read
 ;   Q   S7 xx: function 7 at once, then the warm boot
 ;
@@ -101,6 +103,9 @@ start:  ldx     #1
 :       cmp     #'I'
         bne     :+
         jsr     info
+:       cmp     #'O'
+        bne     :+
+        jsr     case_o
 :       jsr     readall
         lda     #<sn
         ldx     #>sn
@@ -336,6 +341,22 @@ case_e: lda     #SR_STATUS
         ldx     #>sew
         jsr     PUTS
         lda     cnt
+        jsr     HEX2
+        jmp     CRLF
+
+; O: COM1's status by the register form, then by a block: +7 still has the
+; errors the register form saw.
+case_o: lda     #SR_STATUS
+        ldx     #0
+        ldy     #O_SERIAL
+        jsr     BDOS
+        lda     #SR_STATUS
+        ldx     #0                      ; port 0, COM1, by a block
+        jsr     op85
+        lda     #<so1
+        ldx     #>so1
+        jsr     PUTS
+        lda     srblk + 7
         jsr     HEX2
         jmp     CRLF
 
@@ -594,6 +615,7 @@ sgl:    .byte   "GL $"
 ssl0:   .byte   "SL0 $"
 sslf:   .byte   "SLF $"
 se1:    .byte   "E1 $"
+so1:    .byte   "O1 $"
 se2:    .byte   "E2 $"
 sew:    .byte   "EW $"
 swn:    .byte   "WN $"

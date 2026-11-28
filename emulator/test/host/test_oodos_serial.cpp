@@ -627,6 +627,23 @@ TEST(sr_setline_sets_the_chip_as_asked)
     ran(r, from);
 }
 
+TEST(sr_status_s_register_form_leaves_the_errors_for_the_block_form)
+{
+    // Review round 1's F6: an overrun on COM1 (its interrupt off behind OODOS's back, 24 bytes sent at the line's
+    // rate into the 16-byte FIFO), then SR_STATUS by the register form (X = 0), which returns no errors, then by a
+    // block: its +7 still says SF_OVERRUN. Must fail with the register form clearing them (O1 00).
+    CcpRig r;
+    REQUIRE(r.ok);
+    const size_t from = start(r, "sertest.com", " O04");
+    r.run(ms(20));
+    r.machine->bus().write(0xC301, 0x00); // COM1's IER 0
+    r.com().send_paced(std::string(24, 'k'));
+    r.run(ms(20));
+    REQUIRE(r.com().overruns() > 0);
+    const std::string o = ran(r, from);
+    CHECK_EQ(field(o, "O1"), std::string("02")); // SF_OVERRUN
+}
+
 TEST(sr_status_pulls_the_fifo_first_and_its_errors_clear_once_told)
 {
     // U7: five bytes held in COM2's FIFO with its interrupt off (behind OODOS's back), one with a parity error:

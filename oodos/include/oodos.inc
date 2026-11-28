@@ -432,7 +432,8 @@ DM_BUDGET       = 1024                 ; the slots' bytes, all four
 SR_INFO         = 0                    ; A = the ports (SR_COM1 | SR_COM2; 0 no card), X = the ring's size less
                                        ;   1 (255); a block +1 those, +2 that, +3 a FIFO's bytes (16)
 SR_STATUS       = 1                    ; the FIFO's bytes taken first; A = bytes waiting, X = SF_*; a block +2
-                                       ;   waiting, +3 room, +4-5 lost, +6 SF_*, +7 SF_OVERRUN.. (cleared as told),
+                                       ;   waiting, +3 room, +4-5 lost, +6 SF_*, +7 SF_OVERRUN.. (cleared when a block
+                                       ;   is told them; the register form keeps them),
                                        ;   +8 the transmit FIFO's room
 SR_FLUSH        = 2                    ; the ring emptied, the lost count and errors 0, RTS up; A = X = 0
 SR_SETLINE      = 3                    ; +2-3 the divisor of 115,200 (1: 115,200, 12: 9,600; 0 refused), +4 LCR's
@@ -453,7 +454,7 @@ SF_CTS          = $10                  ;   the modem lines, asserted (MSR's bits
 SF_DSR          = $20                  ;   DSR
 SF_RI           = $40                  ;   RI
 SF_DCD          = $80                  ;   DCD
-SF_OVERRUN      = $02                  ; SR_STATUS's +7, the errors seen since the last SR_STATUS (or flush):
+SF_OVERRUN      = $02                  ; SR_STATUS's +7, the errors seen since the last block SR_STATUS (or flush):
 SF_PARITY       = $04                  ;   a byte lost to the FIFO's overrun, a parity error, a framing
 SF_FRAMING      = $08                  ;   error, a break (LSR's bits 1-4)
 SF_BREAK        = $10

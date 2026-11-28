@@ -511,7 +511,8 @@ SRINFO:         LDA     #0
 ; SR_STATUS: the FIFO's bytes into the ring first (so the count is all that
 ; waits), then one moment's: A = the bytes waiting, X = the flags (SF_*); a
 ; block gets +2 those waiting, +3 the room, +4-5 RXLOST, +6 the flags, +7 the
-; errors seen since the last (cleared as told), +8 the transmit FIFO's room.
+; errors seen since the last block form (cleared only when a block is told
+; them: the register form leaves them), +8 the transmit FIFO's room.
 SRSTAT:         PHP
                 SEI
                 JSR     SRPULLP
@@ -542,9 +543,12 @@ SRSTAT:         PHP
 @run:           AND     #RX_RTSHELD    ; SF_RTSHELD's place
                 ORA     SRB + 4
                 STA     SRB + 4
-                LDA     RXERR,X        ; told, so cleared
+                LDA     RXERR,X        ; the errors: cleared only when a block is told
                 STA     SRB + 5
+                LDA     PX
+                BEQ     @kept
                 STZ     RXERR,X
+@kept:
                 LDA     COM1 + UART_LSR,Y
                 JSR     SRSEEN
                 AND     #UART_LSR_THRE
