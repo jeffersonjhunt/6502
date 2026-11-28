@@ -96,7 +96,11 @@ The order matters. Freed memory comes first, then the DMA work that spends it, t
      function 80's divider and mirror set-up (542 to 519, 10,303 to 10,120 free).
    - No program interface changes: the event area's layout and the hook rules stay.
 4. **The DMA campaign: A1, A2, and A3's stage 3** (L). This is one campaign, because all three change the same
-   controller and the same OODOS code.
+   controller and the same OODOS code. *Built (2026-11-27/28), but the SD card's word port: branch (a), DMA
+   revision 3 and WIDE (OODOS 0.21, BIOS 0.24: [oodos.md](oodos.md#oodos-021-dma-revision-3-and-wide)); branch
+   (b), the transfer framework (OODOS 0.22, interface 21: [oodos.md](oodos.md#oodos-022-the-transfer-framework)).
+   The SD card's word port (the spec's M6) is a short branch of its own, once the RP2350 card's port is designed;
+   channel 0 stays `$07` until then.*
    - **DMA revision 3** on the CPU card: a register block per channel, the SELECT rule retired, and the SELECT
      saves and restores in oodos/sys gone (29 instructions name DMA_CONTROL today, nine of them saves), with every
      DMA_ID_V2 check in the ROM and OODOS.

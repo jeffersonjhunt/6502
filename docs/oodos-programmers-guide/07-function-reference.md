@@ -3262,7 +3262,7 @@ Five dice: 2 3 3 6 3
 
 #### Exit
 
-- `FT_INFO`: A = OOLIB's interface version (18: 1 was L1's, 2 L2's, 3 L3's, 4 L4's; 5 L4b's hold, go and
+- `FT_INFO`: A = OOLIB's interface version (21: 1 was L1's, 2 L2's, 3 L3's, 4 L4's; 5 L4b's hold, go and
   volume; 6 L5a's mailbox stamp; 7 OODOS 0.8's `EV_SFLAGS` (the hold, the stamp and `EV_SFLAGS` gone at 18); 8 OODOS 0.9's,
   the video card: function 83's card operations and the W1 contract on the aperture,
   [chapter 5](05-memory-and-banking.md#video-memory-on-revision-2); 9 OODOS 0.10's [function 77](#bdos-77), the ROM
@@ -3275,7 +3275,11 @@ Five dice: 2 3 3 6 3
   receive buffer, and the event area's `EV_RXCNT`; 17 OODOS 0.16's [function 78](#bdos-78), the random source,
   `FC_T1` and `FT_CLOCK`; 18 OODOS 0.17's sound card revision 3, the card as a device: [function 82](#bdos-82)
   numbered afresh as one table grouped by job, with its new operations (tunes, the sound bank, music, `SN_NEXT`, the
-  mix, IDENTIFY and the firmware), `SN_REFUSED`, and the event area's tune and music fields),
+  mix, IDENTIFY and the firmware), `SN_REFUSED`, and the event area's tune and music fields; 19 OODOS 0.19's:
+  functions 51, 82 and 83 no longer reach blocks 58–63; 20 OODOS 0.20's: the event area's `EV_MS` written by the
+  north bridge's mirror, no tick interrupt without a hook or a layout-2 area, `FT_DELAY` polled; 21 OODOS 0.22's:
+  [function 83](#bdos-83)'s `DM_MOVE`, the transfer framework, and [function 82](#bdos-82)'s loads from a source
+  endpoint, a file among them),
   X = a bit for each service area OODOS
   has (`OA_FRAME`, `$01`: this function; `OA_INPUT`, `$02`: [function 81](#bdos-81); `OA_SOUND`, `$04`: [function
   82](#bdos-82); `OA_DMA`, `$08`: [function 83](#bdos-83); `OA_SERIAL`, `$20`: [function 85](#bdos-85), since
@@ -3437,7 +3441,12 @@ OODOS's own: CP/M 3 has no function 81 (OODOS's range, 72 on). It is OOLIB's sec
 - X not 0: A/X is the address of a parameter block in the program's memory, its +0 the operation and the
   operation's parameters after it, as [function 80's](#bdos-80). The operations are oodos.inc's `SN_` names, one
   table grouped by job. A physical address is 3 bytes, low first, and a length 3 bytes unless the table says
-  otherwise. The part in the last column must be the program's, claimed by `SN_CLAIM`; the rest need no claim:
+  otherwise. A load's **source** (since OODOS 0.22, interface 21) is an endpoint, 6 bytes, as
+  [function 83's](#bdos-83) `DM_MOVE` has them: `EP_RAM` (0) and a physical address, or `EP_FILE` (1), an open
+  FCB's address and its first record (3 bytes); the 2 bytes RAM's leaves are not read. Its **lent buffer**, 4
+  bytes after the load's last field, +0–2 a physical address and +3 its size in 512-byte sectors (1–8), is read
+  only for a file: the file comes through it a buffer's worth at a time. The part in the last column must be the
+  program's, claimed by `SN_CLAIM`; the rest need no claim:
 
   | A or +0 | Name | The block, after +0 | What it does | Part |
   |---|---|---|---|---|
@@ -3446,9 +3455,9 @@ OODOS's own: CP/M 3 has no function 81 (OODOS's range, 72 on). It is OOLIB's sec
   | 1 | `SN_CLAIM` | +1 the parts: `SC_TUNE` `$01`, `SC_STREAM` `$02`, `SC_MUSIC` `$04` | claims them, all or none | |
   | 2 | `SN_RELEASE` | +1 the parts | stops each that is held and gives it back | |
   | 3 | `SN_IDENTIFY` | 32 bytes to fill | the card's answer to IDENTIFY | |
-  | 4 | `SN_FIRMWARE` | +1–3 a physical address, +4–6 the length, +7 the step: 0 a piece, 1 begin (+8–11 the image's length), 2 commit | sends a firmware image to the card | none held |
+  | 4 | `SN_FIRMWARE` | +1–6 the source, +7–9 the length, +10 the step: 0 a piece, 1 begin, 2 commit; +11–14 the image's length (begin's; there for every step), +15–18 the lent buffer | sends a firmware image to the card | none held |
   | | **Tunes** | | | |
-  | 5 | `SN_TUNE` | +1–3 a `.sid` file's physical address, +4–6 its length, +7 a tune slot, 0–3 | loads the file into the slot by DMA, its header checked | tune |
+  | 5 | `SN_TUNE` | +1–6 a `.sid` file's source, +7–9 its length, +10 a tune slot, 0–3, +11–14 the lent buffer | loads the file into the slot by DMA, its header checked | tune |
   | 6 | `SN_PLAY` | +1 the slot, +2 the song (0 the file's start song), +3 bit 0 PAL, bit 1 NTSC (neither: the file's), +4–7 a length in ms (0 until stopped), +8–9 a fade at the end in ms | plays a song of it; a layout-2 area shows it starting at once (`EV_TSTATE` 1, `EV_TMS` 0) | tune |
   | 7 | `SN_STOP` | none | stops the tune, its chips silenced | tune |
   | 8 | `SN_TPAUSE` | none | holds the tune, its chips silent | tune |
@@ -3465,12 +3474,12 @@ OODOS's own: CP/M 3 has no function 81 (OODOS's range, 72 on). It is OOLIB's sec
   | 18 | `SN_STATUS` | 19 bytes to fill (optional) | the stream's state | stream |
   | 19 | `SN_NEXT` | as `SN_STREAM`'s | opens the next stream, queued behind the one playing | stream |
   | | **The sound bank** | | | |
-  | 20 | `SN_SAMPLE` | +1 a sample slot, 0–255, +2–4 a physical address, +5–7 the length, +8 the flags, +9–10 the rate it was recorded at, +11–13 the loop's start, +14–16 its end (0: no loop) | loads a sample by DMA | |
-  | 21 | `SN_EFFECTS` | +1 the first effect, +2–4 a physical address, +5–7 the length | loads a table of effects by DMA | |
+  | 20 | `SN_SAMPLE` | +1 a sample slot, 0–255, +2–7 the source, +8–10 the length, +11 the flags, +12–13 the rate it was recorded at, +14–16 the loop's start, +17–19 its end (0: no loop), +20–23 the lent buffer | loads a sample by DMA | |
+  | 21 | `SN_EFFECTS` | +1 the first effect, +2–7 the source, +8–10 the length, +11–14 the lent buffer | loads a table of effects by DMA | |
   | 22 | `SN_EFFECT` | +1 the effect, +2 the volume (0–255), +3 the pan (0 left, 128 the centre, 255 right), +4 the priority (0–3), +5–6 a pitch offset in cents (signed), +7 the chip (0 any, 1 a SID, 2 the ES5503) | plays an effect on a voice | |
   | 23 | `SN_ESTOP` | +1 a voice handle, 0 every effect voice | stops it | |
   | | **Music** | | | |
-  | 24 | `SN_MUSIC` | +1 a music slot, 0–31, +2–4 a note block's physical address, +5–7 its length, +8 bit 0 queued behind what plays, bit 1 the slot freed when it is done | loads a note block by DMA and plays it; a layout-2 area shows it playing at once (`EV_MSTATE` 1), unless queued behind music playing or paused | music |
+  | 24 | `SN_MUSIC` | +1 a music slot, 0–31, +2–7 a note block's source, +8–10 its length, +11 bit 0 queued behind what plays, bit 1 the slot freed when it is done, +12–15 the lent buffer | loads a note block by DMA and plays it; a layout-2 area shows it playing at once (`EV_MSTATE` 1), unless queued behind music playing or paused | music |
   | 25 | `SN_MCTL` | +1 0 stop, 1 pause, 2 resume, 3 the threshold (+2 n) | controls music | music |
   | 26 | `SN_MSTATUS` | 24 bytes to fill | music's state | |
   | | **The beep** | | | |
@@ -3517,6 +3526,8 @@ OODOS's own: CP/M 3 has no function 81 (OODOS's range, 72 on). It is OOLIB's sec
 - `SN_VIS`: +1–32 the spectrum's bands, +33–34 the VU pair (0–255 for −60 to 0 dBFS), +35–98 the last 64 samples
   (`$80` is zero). `SN_SIDREGS`: SID A's 25 registers, then SID B's, as OOLIB's `SID_VOICES` lays them out.
   `SN_LEVELS`: +1–8 eight bands, lowest first, +9–10 the VU, left and right, 0–255, of everything the card plays.
+- A load from a file that ends first (a record past its end, a block never written): A = 1, X = 0, the card's
+  transfer closed, nothing of it kept; function 33's 3 or 6 the same way.
 - The rest: A = 0, X = 0. `SN_TUNE`, `SN_SAMPLE`, `SN_EFFECTS`, `SN_MUSIC` and `SN_FIRMWARE`'s last piece return
   when the card has taken the data; `SN_BEEP` when the beep has ended; `SN_FIRMWARE`'s commit when the card has
   written the image.
@@ -3530,8 +3541,11 @@ no revision 3 card OODOS drives, and:
 
 - `SN_CLAIM`: no parts asked for, or a part held already, by this program or an RSX: none is claimed then.
 - `SN_TUNE`, `SN_BUFFER`, `SN_SAMPLE`, `SN_EFFECTS`, `SN_MUSIC`, `SN_FIRMWARE`: a length of 0 (but `SN_BUFFER`'s,
-  which is 65,536), or memory a DMA segment may not reach ([function 51](#bdos-51)): OODOS's own blocks, or past
-  `$FFFFF`.
+  which is 65,536), a source kind that isn't `EP_RAM` or `EP_FILE`, or RAM a DMA segment may not reach ([function
+  51](#bdos-51)): OODOS's own blocks, or past `$FFFFF`.
+- A load from a file, its **lent buffer**: of 0 sectors or more than 8, at an odd address, not memory a DMA
+  segment may reach, in an aperture window that shows OODOS's card memory (as [function 83's](#bdos-83) physical
+  destinations), or over the file's FCB. Nothing is read then.
 - `SN_FIRMWARE`: any part claimed, by any program; a step past 2.
 - `SN_MCTL`: +1 past 3.
 
@@ -3544,7 +3558,8 @@ takes and then finds bad says so at its end, the same way. A load refused at its
 refused at its end leaves its slot empty.
 
 A = `$FE` (`SN_BUSY`), X = `$FF`, when the card doesn't answer within 100 ms (a beep's length more), or when what
-the operation needs is busy: a load while a stream buffer is moving on DMA channel 2, `SN_BUFFER` while the buffer
+the operation needs is busy: a load while a stream buffer is moving on DMA channel 2 (nothing read from a file
+then), `SN_BUFFER` while the buffer
 whose turn it is is still in use, and any load on a machine with no DMA controller (the card takes the load's
 command, nothing can move its data, and OODOS closes the card's side of it again). Try again later.
 [Function 80's](#bdos-80) `FT_INFO` says whether there is sound (`OA_SOUND`).
@@ -3558,7 +3573,15 @@ command, nothing can move its data, and OODOS closes the card's side of it again
   gives back: the tune (TUNE_STOP), the streams (channel 2 stopped, both closed), music (MUSIC_STOP).
 - The loads (`SN_TUNE`, `SN_SAMPLE`, `SN_EFFECTS`, `SN_MUSIC`, `SN_FIRMWARE`) send the command, then the data into
   the card's DATA by channel 2, 8 KB a piece in words (since OODOS 0.21), each waited for, interrupts on between,
-  then wait for the card's XFERDONE. The card holds the CPU about 4,096 cycles a piece.
+  then wait for the card's XFERDONE. The card holds the CPU about 4,096 cycles a piece. From a file (since OODOS
+  0.22) the file is opened for the call first (its FCB read, its drive's changed buffers written back), then the
+  command sent, then a buffer's worth at a time: the file's records into the lent buffer (whole sectors straight
+  by channel 0, others from the BDOS's buffers), then exactly the bytes asked for from it into DATA; the last
+  record's rest is dropped. The FCB is left as a random read of the last record read leaves it. The stream's next
+  buffer waits for the load, so a long load from a file holds the stream's feed longer than one from RAM (a 64 KB
+  sample: 31.7 ms, the stream of 48 kHz 16-bit stereo playing on, no underrun, in test_oodos_sound). An error that
+  ends the call meanwhile (a physical error: the error mode's ([function 45](#bdos-45)) message, A = `$FF` in modes
+  `$FE` and `$FF`) closes the card's transfer first, so the next load finds none open.
 - `SN_STREAM` stops channel 2, frees both buffers, closes both streams and opens stream 0 with OODOS's chunk (65,536
   bytes) and prebuffer (100 ms for raw PCM, 750 ms for MP3). `SN_NEXT` opens the other stream and queues it behind
   the one being fed; from then on `SN_BUFFER` feeds the new one. `SN_BUFFER` takes the buffers in turn, 0, 1, 0, 1,
@@ -3592,10 +3615,11 @@ piece's end is an interrupt of about 600 cycles at the fewest (627 measured in O
 
 #### Since
 
-OODOS 0.4; this table since OODOS 0.17 (OOLIB interface 18)
+OODOS 0.4; this table since OODOS 0.17 (OOLIB interface 18); the loads' source endpoints and lent buffer since OODOS 0.22 (interface 21)
 
-On sound card revision 3, function 82 was numbered afresh, grouped by job, before OODOS 1.0, on the owner's word. A
-program checks `FT_INFO`'s interface for 18 first.
+On sound card revision 3, function 82 was numbered afresh, grouped by job, before OODOS 1.0, on the owner's word;
+the loads' blocks were laid out afresh for the transfer framework at OODOS 0.22 the same way. Before 1.0 a program
+ships with the OODOS it was built for: `FT_INFO` reports the interface, it isn't a gate.
 
 #### Status
 
@@ -3634,13 +3658,33 @@ OODOS's own: CP/M 3 has no function 82 (OODOS's range, 72 on). It is OOLIB's thi
   | 10 | `DM_VCOPY` | +1–3 the source (card), +4–6 the destination (card), +7–8 the length | copies within card memory |
   | 11 | `DM_BANK8` | +1 and +2 to fill | makes bank 8 the program's RAM, the aperture then only at `$E00000` |
   | 12 | `DM_VFILLW` | +1–2 a word (low byte first), +3–5 the destination (card), +6–7 the length in bytes | fills card memory with a word: a direct 640 colour |
+  | 13 | `DM_MOVE` | +1–3 the length in bytes (24 bits; 0 refused), +4–9 the source and +10–15 the destination, each an endpoint, +16–18 the lent buffer's physical address and +19 its size in 512-byte sectors (1–8), read only by a path that needs it | moves the bytes from any endpoint to any other: the transfer framework |
+
+  `DM_MOVE`'s **endpoints** are 6 bytes, a kind and 5 bytes by kind (bytes a kind doesn't use aren't read):
+
+  | Kind | Name | +1–5 | As a source | As a destination |
+  |---|---|---|---|---|
+  | 0 | `EP_RAM` | +1–3 a physical address | memory a DMA segment may reach | the same, and not an aperture window of OODOS's (as below) |
+  | 1 | `EP_FILE` | +1–2 an open FCB, +3–5 its first record | read as function 33 reads | written as function 34 writes |
+  | 2 | `EP_VIDEO` | +1–3 a card address | anywhere in the fitted memory | the program's part only |
+  | 3 | `EP_SOUND` | | refused: only [function 82's](#bdos-82) loads name it | refused |
+  | 4 | `EP_OOAP` | | reserved: refused | refused |
+
+  The paths: RAM to RAM by channel 3 (as `DM_COPY`); RAM to and from video through the card's port (as `DM_VWRITE`,
+  `DM_VREAD`); video to video through aperture slots 2 and 3 (as `DM_VCOPY`); a file to RAM (as `DM_LOAD`); a file to
+  video straight into aperture slot 3, borrowed for each run of sectors or record and put back; RAM to a file; video
+  to a file and a file to a file through the **lent buffer**. The buffer is the program's RAM, lent for the call:
+  memory a DMA segment may reach, not an aperture window of OODOS's, even, 1–8 sectors (8, 4 KB, takes the SD
+  card's longest reads), and not over an FCB the call reads or writes. OODOS keeps nothing of it after the call.
 
   Operations 7–10, and card addresses for 4, are since OODOS 0.9, with the video card (interface
   version 8; [chapter 5](05-memory-and-banking.md#video-memory-on-revision-2)). Operation 11 is since OODOS 0.11
   (interface version 12, B7), for the north bridge's MAP; a program asks for it through OOLIB's
   `GX_BANK8` ([chapter 8](08-game-services.md#video-memory)) rather than by itself. Operation 12 is since OODOS
   0.12 (interface version 13, [hw/video640.md](../../hw/video640.md)), for the direct 640 layer, whose pixels are
-  words; OOLIB's `GX_FRECT` uses it on a `GB_DIRECT` bitmap.
+  words; OOLIB's `GX_FRECT` uses it on a `GB_DIRECT` bitmap. Operation 13 is since OODOS 0.22 (interface version
+  21): `DM_LOAD`, `DM_COPY`, `DM_VWRITE`, `DM_VREAD` and `DM_VCOPY` keep their blocks and are its shorthands, each
+  entering the engine's path for its two endpoints.
 
 #### Exit
 
@@ -3658,12 +3702,16 @@ OODOS's own: CP/M 3 has no function 82 (OODOS's range, 72 on). It is OOLIB's thi
 - `DM_LOAD`: A = 0, X = 0, every record loaded; A = 1 if the file ended first (a record past the extent's count, a
   block never written, or an extent never written), its records before that loaded. The block's +6–7 get the records
   loaded, either way.
+- `DM_MOVE`: A = 0, X = 0, all of it moved; A = 1, the file ended first (as `DM_LOAD`'s), the bytes before its end
+  moved; function 33's 3 or 6 reading a file, function 34's 2 (the drive full), 3, 5 or 6 writing one. +1–3 get
+  the bytes moved, whatever the end. A = `$FE`, X = `$FF`: busy, a channel the path needs running, nothing done
+  (none of OODOS's is between calls: a program's own use of the controller would be).
 - The rest: A = 0, X = 0, when they are done.
 - Y is not kept. The flags come back as they were before the call, the decimal flag clear.
 
 #### Errors
 
-A = X = `$FF`, and nothing done, for an operation past 12, one that needs a
+A = X = `$FF`, and nothing done, for an operation past 13, one that needs a
 block given none (`DM_BANK8` among them), a block in memory that
 isn't the program's (the I/O hole, flash), and:
 
@@ -3683,8 +3731,15 @@ isn't the program's (the I/O hole, flash), and:
 - `DM_VBSET`: a slot past 3; a length past 1,024, or that takes the four slots' past 1,024.
 - `DM_POINTER`: a +1 of 128–254; no layout-2 event area open ([chapter 8](08-game-services.md#the-mouse)); no video
   card or no DMA controller. `$FF` (off) is always taken.
-- `DM_VWRITE`, `DM_VREAD`, `DM_VFILL`, `DM_VFILLW`: a piece through the port that didn't end (no DMA controller answering, or one
-  starved): A = X = `$FF`, the pieces before it done and none after.
+- `DM_VWRITE`, `DM_VREAD`, `DM_VFILL`, `DM_VFILLW`, and `DM_MOVE` through the port: a piece through the port that didn't
+  end (no DMA controller answering, or one starved): A = X = `$FF`, the pieces before it done and none after
+  (`DM_MOVE`'s +1–3 say how many bytes).
+- `DM_MOVE`: a length of 0; a kind past 2 at either end; no DMA controller; an end that fails its kind's check
+  (above: a RAM source or destination as the physical ones of the operations here, a card one as theirs); a lent
+  buffer, when the path needs one, of 0 or more than 8 sectors, at an odd address, outside what a DMA segment may
+  reach, in an aperture window of OODOS's, or over an FCB of the call's. A file's errors are as functions 33 and 34
+  give them, as the error mode says ([function 45](#bdos-45)): a physical error said and, in modes `$FE` and `$FF`,
+  A = `$FF`.
 
 [Function 80's](#bdos-80) `FT_INFO` says whether there is DMA and loading (`OA_DMA`).
 
@@ -3697,13 +3752,14 @@ isn't the program's (the I/O hole, flash), and:
   function 33 moves a record with a DMA segment. An apple-do drive (O:, P:, an apple-do image on the card) goes
   through its track buffer whole. The FCB is left as a random read of the last record loaded leaves it (R0–R2 and CR
   that record's), or of the first if none was; the DMA segment and address aren't changed. Its destination is
-  system memory: a file goes to card memory by `DM_LOAD` into a buffer, then `DM_VWRITE` ([chapter
+  system memory; a file goes to card memory straight by `DM_MOVE` (since OODOS 0.22; [chapter
   8](08-game-services.md#loading)). No vertical-blank wait: load into a buffer that isn't shown and flip.
-- `DM_COPY` and `DM_FILL` go by channel 3, 2 KB a block, interrupts taken between. A copy to a lower address is
+- `DM_COPY` and `DM_FILL` go by channel 3, in blocks of 4 KB in words (the source and destination of one parity) or
+  2 KB in bytes, interrupts taken between. A copy to a lower address is
   exact over itself; to a higher one it runs forward, a byte at a time (so a copy one byte up repeats the first). A
   fill writes the byte to the first and copies it forward over the rest.
-- `DM_VWRITE`, `DM_VREAD` and `DM_VFILL` go through the video card's data port by DMA channel 1, in pieces of 2 KB,
-  interrupts masked for each piece, so the frame handler's copies, on the same port and channel, come between pieces
+- `DM_VWRITE`, `DM_VREAD` and `DM_VFILL` go through the video card's data port by DMA channel 1, in pieces of 4 KB
+  in words (2 KB for a fill, whose held byte moves as bytes), interrupts masked for each piece, so the frame handler's copies, on the same port and channel, come between pieces
   and never meet the port half set. The card asks for every byte at once, so a piece runs with the CPU held, a cycle
   a byte. The port's PCTL is 0 after each piece, its DMA request off.
 - `DM_VFILLW` is two passes through the port, as `DM_VFILL`'s, with the port's step 2: the word's low byte to the
@@ -3733,6 +3789,14 @@ isn't the program's (the I/O hole, flash), and:
   program's first bank (`VM_PROG_BANK`), so block 33 never shows OODOS's part. It sets
   WIN0H–WIN3H and VECH to 0 and AP8 again where the video card is fitted, so `DM_BANK8` lasts until the
   program ends.
+- `DM_MOVE` runs each path a piece at a time, as the operation it shortens does: a file's whole sectors straight
+  (channel 0, 8 at most a read; 4, 2 KB, into aperture slot 3, the masked piece's bound), other records from the
+  BDOS's buffers by channel 3; to a file, through the BDOS's random write, a record at a time, only the length's
+  bytes: a last record that isn't whole keeps the file's own bytes past them, or zeros in a block the write takes.
+  A file to video borrows aperture slot 3 for each run or record, unmasked (no interrupt uses slots 2 and 3), and
+  puts it back before anything else, an error included. Each file's FCB is left as a random read or write of its
+  last record leaves it; the program's DMA address and segment aren't changed. Through the buffer, a buffer's worth
+  at a time.
 - `DM_BANK8` clears the north bridge's AP8 (MAP, `$C6A5`) with a revision 2 card, so bank 8, blocks 32–35, is RAM
   for the CPU and DMA alike, and OODOS lets every bank 8 address through as the program's (DMA segments, function
   83's physical destinations, the W1 map). OODOS's own use of the aperture (the console, `DM_VCOPY`) is at
@@ -3740,8 +3804,10 @@ isn't the program's (the I/O hole, flash), and:
 
 #### Cycles
 
-`DM_LOAD` of 64 KB from an `oodos-8m` drive: 114,761 cycles (16.0 ms), against 621,869 (86.9 ms) by functions 51 and
-33 with a multi-sector count of 128 (test_oodos_load, on DMA revision 2, B2). `DM_COPY` and `DM_FILL`: 2 cycles a byte, and the call.
+`DM_LOAD` of 64 KB from an `oodos-8m` drive: 115,902 cycles (16.2 ms; 226 cycles a record, OODOS 0.22, through the
+engine), against 621,869 (86.9 ms) by functions 51 and 33 with a multi-sector count of 128 (test_oodos_load). `DM_MOVE`
+of 64 KB from RAM to a file on B:: 2,221,338 cycles (206 KB/s), against 2,907,741 (158 KB/s) by function 34 with a
+count of 128 and a DMA segment. `DM_COPY` and `DM_FILL`: 2 cycles a byte, and the call.
 `DM_VWRITE`, `DM_VREAD`, `DM_VFILL`: a cycle a byte by DMA, the CPU held, and each 2 KB piece's setting up: 60 KB
 (61,440 bytes) is about 61,500 cycles of DMA, 8.6 ms at 7.16 MHz. test_oodos_video measures 17 ms for it, a round
 trip that includes its rig's command line. `DM_VFILLW`: the same, a cycle a byte, in two passes: a whole direct 640
@@ -3750,7 +3816,7 @@ same as by `DM_VFILL` (806,824, 0.113 s). What the slots and the pointer cost a 
 
 #### Since
 
-OODOS 0.5; operations 7–10 and the card addresses since OODOS 0.9 (interface version 8); operation 11 since OODOS 0.11 (interface version 12); operation 12 since OODOS 0.12 (interface version 13).
+OODOS 0.5; operations 7–10 and the card addresses since OODOS 0.9 (interface version 8); operation 11 since OODOS 0.11 (interface version 12); operation 12 since OODOS 0.12 (interface version 13); operation 13, `DM_MOVE`, since OODOS 0.22 (interface version 21).
 
 #### Status
 

@@ -6292,6 +6292,110 @@ offsets up to `$BFFF` it names the CPU's own addresses: a PEEK of VARPTR's resul
   offset in the segment), and is refused whole if it passes `$FFFFF`, meets bank 8, or has a 16 KB block 83 won't
   copy from (a 1-byte probe of each). USR under any segment but 0 is Illegal function call.
 
+## OODOS 0.22: the transfer framework ##
+
+Built 2026-11-28 (branch feat/dma-move, units F1-F6, the DMA campaign's branch (b), the spec's M7-M11). OOLIB's
+interface 21: function 83's `DM_MOVE` and function 82's loads from a source endpoint. The ROM is unchanged (BIOS
+0.24). The framework's design is [future/dma-rev3.md](future/dma-rev3.md#the-transfer-framework).
+
+### As built ###
+
+- **F1: one DMAGO.** DMAGO and DMA3W live once, in a new source, `move.s`, in block 62's resident code (RES2, linked
+  last, so nothing before it in block 62 moves); `dmago.inc`, its two copies (block 61's and the media block's
+  MDMAGO) and its SYSBSS variables went (DLEFT, DSAVE, DPIECE are RESBSS now). W3 is block 62 in every BDOS and BIOS
+  call; cold boot, in the CCP's block with W3 on it, reaches DMAGO's callers (BINIT's screen clear, MFORMAT, its
+  own PUT) through one door, COLD62: CALL62 with X = `R62_COLD` and Y a `C62_*`. R62TAB's cold-boot entry became the
+  door (CLKINIT its Y = 0), so R62TAB and the rest of RES keep their bytes.
+- **F2: the engine and `DM_MOVE`.** `DMMOVE` reads the block, refuses what isn't a path, checks both ends (RAM by
+  SEGOK 64 KB at a time and OSWIN for a destination; video by CSRCOK/CDSTOK, VLEN 24 bits), reads `DMA_ACTIVE` for
+  the path's channels, and runs it. The paths: MEMRUN (RAM to RAM, DMAGO), MPORT (RAM and video through the port,
+  each piece masked and armed, counting in video.s's VLEFT as PORTPIECES did; MPORTN gives it 64 KB a call), MVCOPY
+  (video to video through slots 2 and 3), MFILE (a file to RAM or video, by the file side's steps). The shorthands
+  (`DM_LOAD`, `DM_VWRITE`, `DM_VREAD`, `DM_VFILL`, `DM_VFILLW`, `DM_VCOPY`) keep their blocks and checks and enter the
+  paths directly; `DM_COPY` and `DM_FILL` call DMAGO. PORTPIECES (PORTRUN, PORTLOOP), VPIECE, VBANKS, VNEXT, LCNT,
+  LDST and bdos.s's LDGO60 went. bdosfile.s's LOADGO is calls that return: LDOPEN, LDSTEP (a run, T2 sectors from
+  LBA with the drive selected, or a record, SRCP its physical address in the BDOS's buffer), LDADV, LDEND; RUNGO's
+  select is RUNSEL.
+- **F3: the sound row.** Function 82's five loads take a 6-byte source endpoint and, after their last field, a
+  4-byte lent buffer (read only for a file). sound.s keeps the busy test, XBUSY, the record and the close; the engine
+  moves the data (MSOUND: from RAM by MSEND, DMALOAD's loop; from a file, a buffer's worth at a time). XOPEN (SYSBSS)
+  marks a load in the call, and bdos.s's DERR and ABORT call the engine's ENGFAIL then (XABORT: XFERABORT, XDONE).
+  DMALOAD, SRCOK, SRC6's address half and LDLEN went. lib/sid.s, lib/mu.s and utils/sndfw.s moved to the new blocks.
+- **F4: files as destinations.** WRITEREC in halves (WRPREP, WRDONE) and RWRITE1's positioning (RWPOS); the
+  engine's WROPEN and WRSTEP hand back the record's place in its buffer, and the engine puts the record's bytes
+  there by DMAGO, 128 or the length's last: a last record that isn't whole keeps the file's bytes past them, or
+  zeros in a block the write takes. RAM straight; video and another file through the lent buffer.
+
+### Differences from the plan ###
+
+- **The cold boot's doors** are one R62TAB entry with Y choosing (above), not three entries: three more words in
+  R62TAB would have moved all of RES after it.
+- **VBANKS went** with VPIECE: the file path sets slot 3 with W2 on the BIOS's block, where the media block's VBANKS
+  can't be called, so the engine's SLOTSET serves both paths.
+- **LDGO60 went** rather than becoming a call: the engine sets W2 and W2OWN itself and calls the file side.
+- **The port path counts in VLEFT** (16 bits), as PORTPIECES did, and DM_MOVE's MPORTN feeds it 64 KB at a time.
+  Counting in the engine's 24-bit MLEN first put GW-BASIC's PEEK and POKE of its screen page at 4,780 and 4,168
+  cycles, past their ceilings (4,696, 4,085); rewritten before any commit.
+- **The test of a stray in a load** (test_oodos_sound) waits for XBUSY and the card's STATUS XFER, not channel 2's
+  ACTIVE: a piece holds the CPU for all of its run, so no instruction runs while ACTIVE is set.
+- **The lent buffer's "overlap"** is with the FCBs the call reads or writes: no path through the buffer has a RAM
+  end.
+- **A disk error mid-load** is tested with a card that fails its reads, not one ejected: an ejection takes A: away
+  too and ends the program.
+- **F4's write side** doesn't borrow the program's DMA segment (plan-b's mechanism, through DIN and DSEG): a DERR
+  or ABORT in the write would have left it changed, and DSEG's 128-byte check would refuse a last record that isn't
+  whole near OODOS's memory. The record's place in the buffer is handed back, as the read side's is, and DMAGO
+  moves the bytes. The guard that the program's DMA address and segment are unchanged stays as a check, with no
+  mutant.
+- **The tests** are in test_oodos_video, test_oodos_load and test_oodos_sound, beside the operations they shorten,
+  rather than a new test_oodos_move.
+
+### Memory (`make -C oodos/sys sizes`) ###
+
+| Part | 0.21 | F1 | F2 | F3 | F4 (0.22) |
+|---|---|---|---|---|---|
+| Block 60 (BDOS) | 15,868 | 15,868 | 15,730 | 15,747 | 15,821 |
+| Block 61 (BIOS) | 5,030 | 4,842 | 4,842 | 4,842 | 4,842 |
+| Block 62's code | 2,129 | 2,336 | 3,832 | 4,418 | 5,090 |
+| Block 58 (media) | 6,816 | 6,628 | 6,108 | 6,066 | 6,071 |
+| Block 59 (CCP) | 8,813 | 8,832 | 8,832 | 8,832 | 8,832 |
+
+SYSBSS: 7 bytes freed (DMAGO's), COLDCH, XOPEN and LDSTEP's LMAX taken. The engine's state is RESBSS's.
+
+### The records ###
+
+Measured on the fast build, once (none of these re-set a ceiling):
+
+| Figure | 0.21 | 0.22 | Pinned by, ceiling |
+|---|---|---|---|
+| `DM_LOAD`, 64 KB from B: | 218 cycles a record; 114,761 | 226 a record; 115,902 (16.2 ms) | test_oodos_load's < 25 ms |
+| 60 KB `DM_VWRITE` | 11.3 ms | 11.2 ms | a record |
+| 60 KB `DM_COPY` round trip | 14.9 ms | 14.9 ms | a record |
+| 40,000 bytes `DM_VCOPY` | 25.9 ms | 26.1 ms | a record |
+| `DM_VFILLW`, 65,536 bytes, the call and its line | 122,001 | 122,585 | a record |
+| A frame: no area / layout 2, no slot / a 512-byte slot each frame | 192 / 326 / 953 | 192 / 326 / 953 | test_oodos_video's ceilings |
+| The latest end of a frame's copies under 60 KB `DM_VWRITE`s | line 491 | line 487-489 | test_oodos_video, 495 |
+| The longest masked port piece | 2,048 cycles | 2,048 | test_oodos_video, 2,048 |
+| GW-BASIC's whole-window scroll, its handlers left out | 9,972 | 9,959 | test_gwbasic_screen, 14,000 |
+| GW-BASIC's PEEK and POKE of its screen page | 4,646 / 4,035 (main) | 4,669 / 4,059 | test_gwbasic_screen, main + 50 |
+| GW-BASIC's PRINT of 80 characters | | 20,744 | test_gwbasic_screen, 30,000 |
+| GW-BASIC's CHAIN of a text file | | 61,779 | test_gwbasic_files, 66,851 + 400 |
+| A 64 KB `SN_SAMPLE` from a file, a 48 kHz stereo stream playing | | 31.7 ms, no underrun | a record |
+| 64 KB from RAM to a file: `DM_MOVE` against function 34 (count 128, a DMA segment) | | 2,221,338 cycles (206 KB/s) against 2,907,741 (158 KB/s) | a record |
+
+### What the tests changed ###
+
+- The versions' pins (0.22, interface 21: `15 2F`), the SYSINFO goldens and the committed cards, rebuilt at each
+  unit (make_card.sh).
+- Operation 13 is `DM_MOVE`: test_oodos_video's op_13_is_refused is op_14_is_refused, and DM_BANK8's case names 14
+  as the first that isn't one.
+- The `SN_*` layouts in test_oodos_sound (load_block, fw_block), test_oodos_pb and test_gwbasic_sound's watcher.
+- New guards, each seen failing with its mutant (the commits name them): the port's pieces armed each time under
+  the frame's copies; a file to video across banks with slot 3 put back and W2 restored; a file to RAM of no whole
+  records; the refusals; RAM to RAM at both parities; a `.sid` of no whole records from a file; a file that ends
+  first; busy with nothing read; the lent buffer's rule; a disk error mid-load in mode `$FE`; RAM to a file and
+  back with the file's bytes kept; video to a file and a file to a file; a full drive.
+
 ## OODOS 0.21: DMA revision 3 and WIDE ##
 
 Built 2026-11-27 (branch feat/dma-rev3, units D1-D4 and D6, the DMA campaign's branch (a); the controller in

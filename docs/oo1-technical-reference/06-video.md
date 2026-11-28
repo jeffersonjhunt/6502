@@ -373,7 +373,9 @@ text: since B7 (*proposed*) at `$E00000–$E03FFF`, through W1 with WIN1H `$0E` 
 `$E04000–$E07FFF` (WIN1H `$0E` with block 1), is the program's, through OOLIB under the W1 contract
 ([the Programmer's Guide, chapter 5](../oodos-programmers-guide/05-memory-and-banking.md#the-w1-contract)).
 Slots 2 and 3 are OODOS's too, at `$E08000–$E0FFFF`: function 83's card-to-card copy
-borrows them for each piece and puts them back. While AP8 is set for the program, as OODOS leaves it, bank 8 is
+borrows them for each piece and puts them back, and since OODOS 0.22 its `DM_MOVE` borrows slot 3 to read a file
+straight into card memory, a run of sectors (4 at most: 2 KB, 2,048 cycles on channel 0) or a record at a time, none
+crossing a 16 KB card bank, and puts it back after each. While AP8 is set for the program, as OODOS leaves it, bank 8 is
 those slots, so no physical destination of function 83, and no record read through a DMA segment (function 51),
 may touch `$80000–$83FFF` or `$88000–$8FFFF`: OODOS refuses it. DM_INFO's W1 map leaves out blocks 32, 34 and 35:
 it is block 1, the blocks the program has allocated, 33, and 36–47 (banks 9–B, ordinary RAM). After

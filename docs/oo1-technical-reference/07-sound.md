@@ -172,8 +172,11 @@ while a part is claimed. The card's events that a program cares for (a tune ende
   come; a command the card refuses gives A = `SN_REFUSED` and X the card's error. The handler's own records (the
   stream's data, the frame's status requests, the bell) carry tags from `$80` up.
 - **Loads.** A tune, samples, effects, note blocks and a firmware image go in by DMA channel 2 into DATA, memory to
-  the card in demand mode, 4,096 bytes a piece, each piece under a tick of the millisecond counter. Each address is
-  checked as function 51 checks a segment.
+  the card in demand mode, 8 KB a piece in words (CARD `$1A`), each piece under a tick of the millisecond counter.
+  Each address is checked as function 51 checks a segment. Since OODOS 0.22 (interface 21) a load's source is an
+  endpoint: RAM, or a file through a buffer the program lends, the file's records read into it, then exactly the
+  load's length from it into DATA; a file that ends first closes the card's transfer (XFERABORT), and so does an
+  error that ends the call.
 - **The stream.** A program gives OODOS two buffers in turn (`SN_BUFFER`); when the card sends NEED, OODOS opens a
   transfer of the next buffer's length and channel 2 sends it in pieces, one each terminal count. A buffer sent is
   free again (`EV_SBUFS`). `SN_NEXT` queues another stream behind the one playing; `SN_END` says no more data comes.

@@ -216,8 +216,9 @@ card, OODOS has no console screen and the card operations are refused. For a pro
 
 - **Banks 8–B.** While the north bridge's AP8 is set, as OODOS leaves it, bank 8, blocks 32–35, is the card's
   aperture: four 16 KB slots, each showing a 16 KB card bank that its slot register chooses. Slot 0 (block 32)
-  always shows card bank 0, the console's; slots 2 and 3 (blocks 34 and 35) are OODOS's, borrowed by `DM_VCOPY`;
-  slot 1 (block 33) is the program's, through OOLIB. The aperture's own place is `$E00000` (since OODOS 0.11, B7), where OODOS's console and `DM_VCOPY` reach it. A program that calls function 83's
+  always shows card bank 0, the console's; slots 2 and 3 (blocks 34 and 35) are OODOS's, borrowed inside function
+  83's calls: both by `DM_VCOPY`, and slot 3 by `DM_MOVE` for a file into video memory (since OODOS 0.22), each put
+  back before the call returns; slot 1 (block 33) is the program's, through OOLIB. The aperture's own place is `$E00000` (since OODOS 0.11, B7), where OODOS's console and `DM_VCOPY` reach it. A program that calls function 83's
   `DM_BANK8` (through OOLIB's `GX_BANK8`) has bank 8 as RAM too, until the warm boot sets AP8 again, and reaches
   slot 1 at `$E04000`, WIN1H `$0E` with block 1. Banks 9–B, blocks
   36–47, are ordinary RAM, the running program's as video memory was: in the W1 map, reachable by DMA segments and
@@ -237,6 +238,24 @@ card, OODOS has no console screen and the card operations are refused. For a pro
   read through a DMA segment, may touch `$80000–$83FFF` or `$88000–$8FFFF`, the windows of OODOS's slots; after
   `DM_BANK8` bank 8 is the program's RAM and these are allowed. No card destination may leave the program's
   part. The card operations need the DMA controller.
+
+## The lent buffer
+
+Since OODOS 0.22 (interface 21) the transfer framework ([function 83's](07-function-reference.md#bdos-83)
+`DM_MOVE`, and [function 82's](07-function-reference.md#bdos-82) loads from a file) moves some data through a
+buffer the program lends for the call: a file to the sound card, video memory or another file to a file. OODOS
+keeps no buffer of its own and nothing of the program's after the call. The program names it in the call's block,
+its physical address ([function 73](07-function-reference.md#bdos-73)) and its size in 512-byte sectors, and it is
+checked as a physical destination is:
+
+- 1–8 sectors: 8 (4 KB) takes the SD card's longest reads, one READ of 8 sectors a buffer's worth;
+- at an even address, so every DMA piece through it starts on a word on both sides;
+- memory a DMA segment may reach ([function 51](07-function-reference.md#bdos-51)), and no aperture window that
+  shows OODOS's card memory (above);
+- not over an FCB the call reads or writes, whose bytes the call changes as it goes.
+
+A buffer that fails any of these is refused, nothing done. A path that needs no buffer (RAM, a file to RAM or to
+video memory, RAM or video to video) never reads it.
 
 The rest of this chapter (allocation, FARCALL, the DMA segment, physical addresses) is unchanged. A program tells
 the revisions apart by OOLIB's interface version ([function 80's](07-function-reference.md#bdos-80) `FT_INFO`, 8)

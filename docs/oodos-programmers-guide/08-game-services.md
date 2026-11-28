@@ -441,8 +441,10 @@ A refused call leaves the fields as they were.
 The card plays a C64 `.sid` file, PSID or RSID, on its own 6510 and SIDs, as a C64 would: the tune's code runs at a
 C64's speed, with the chips where it expects them. It holds four tunes, in slots 0–3. With the tune player claimed:
 
-- `SN_TUNE` loads a file into a slot: +1–3 its physical address, +4–6 its length, +7 the slot. The card checks the
-  header as it comes; a file it can't play is refused with its error (6, DATA), and the slot is left empty.
+- `SN_TUNE` loads a file into a slot: +1–6 its source, +7–9 its length, +10 the slot, +11–14 the lent buffer. The
+  source is RAM (`EP_RAM` and its physical address) or the file itself on a drive (`EP_FILE`, its open FCB and
+  first record, through the buffer: [Loading](#loading)). The card checks the header as it comes; a file it can't
+  play is refused with its error (6, DATA), and the slot is left empty.
 - `SN_PLAY` plays a song of it: +1 the slot, +2 the song (0 the file's start song), +3 the clock (bit 0 PAL, bit 1
   NTSC; neither, the file's), +4–7 a length in ms (0: until stopped), +8–9 a fade over the end in ms. A tune takes
   the SIDs it uses; while music has them, `SN_PLAY` is refused (5, BUSY).
@@ -514,10 +516,12 @@ the warm boot.
 The card keeps samples and effects for a game's sounds, and plays them on voices it hands out, beside a tune, music or
 a stream. None of it needs a claim.
 
-- `SN_SAMPLE` loads a sample into one of 256 slots: +1 the slot, +2–4 the address, +5–7 the length, +8 the flags
+- `SN_SAMPLE` loads a sample into one of 256 slots: +1 the slot, +2–7 its source, +8–10 the length, +11 the flags
   (bit 0: 8-bit signed, else unsigned; bit 1: keep `$00` bytes as the ES5503's stop markers, else they are made
-  `$01`), +9–10 the rate it was recorded at, +11–13 and +14–16 the loop's start and end (0: no loop).
-- `SN_EFFECTS` loads a table of effects, numbered from +1's on: each is +0 its length (the bytes after it), +1 its
+  `$01`), +12–13 the rate it was recorded at, +14–16 and +17–19 the loop's start and end (0: no loop), +20–23 the
+  lent buffer.
+- `SN_EFFECTS` loads a table of effects (+2–7 its source, +8–10 its length, +11–14 the lent buffer), numbered from
+  +1's on: each is +0 its length (the bytes after it), +1 its
   kind (0 a SID effect, 1 a sample effect), then its definition. A **SID effect** is a few steps (1–16) on a SID voice,
   each a length in ms, the waveform's bits, a frequency, a pulse width, the ADSR and a sweep of the frequency and the
   pulse width over it, with a step to loop back to or none. A **sample effect** names a sample slot, the rate to play
@@ -762,10 +766,19 @@ itself must map the next page at the slot's end.
 
 `DM_LOAD` loads a count of a file's records, up to 512 (64 KB), from a record of an open FCB, to a physical address:
 whole sectors straight from the SD card by DMA, at most 8 a READ, and the ends through a BDOS buffer. 64 KB takes
-about 16 ms from an `oodos-8m` drive, against 87 ms by functions 51 and 33 a record at a time. The destination is
+about 16 ms from an `oodos-8m` drive, against 87 ms by functions 51 and 33 a record at a time. Its destination is
 system memory, so a file goes to the card in two steps: `DM_LOAD` into a buffer, then `DM_VWRITE` from it, as the
 library's `GX_ASSET` does 4 KB at a time. Neither waits for the vertical blank: a program loads into card memory it
 isn't showing, then flips to it.
+
+Since OODOS 0.22 (interface 21) one call does it: function 83's `DM_MOVE`, the transfer framework, moves a length in
+bytes from any endpoint to any other: RAM, a file, video memory. A file to video memory goes straight into the card
+by aperture slot 3, borrowed for each run of sectors; a file of 3,001 bytes is 3,001 bytes, the rest of its last
+record dropped. The sound card's loads take a file as their source the same way (`SN_TUNE`, `SN_SAMPLE`,
+`SN_EFFECTS`, `SN_MUSIC`, `SN_FIRMWARE`): the program lends a buffer of 1–8 sectors (even, its own RAM, not over the
+FCB), which the file comes through a buffer's worth at a time, so a `.sid` on the card needs no copy in the
+program. A file that ends first returns 1 with nothing half-loaded on the card. And a file can be the destination:
+RAM, video memory or another file to a file, through the BDOS's random write, only the length's bytes written.
 
 ```
         lda     #<load
@@ -792,6 +805,25 @@ put:    .byte   DM_VWRITE
         .byte   $00, $F0, $0B   ; from $BF000
         .byte   $00, $00, $05   ; to card address $050000
         .word   4096
+```
+
+Or in one call, from the file to the card, by `DM_MOVE`:
+
+```
+        lda     #<move
+        ldx     #>move
+        ldy     #O_DMA
+        jsr     BDOS            ; A = 0: on the card; 1: the file ended first
+        ...
+move:   .byte   DM_MOVE
+        .byte   $00, $10, $00   ; 4,096 bytes
+        .byte   EP_FILE         ; from the file:
+        .word   fcb             ;   opened by function 15
+        .byte   0, 0, 0         ;   from record 0
+        .byte   EP_VIDEO        ; to card memory:
+        .byte   $00, $00, $05   ;   card address $050000
+        .byte   0, 0
+        .byte   0, 0, 0, 0      ; no buffer: this path needs none
 ```
 
 ### Copies and fills
