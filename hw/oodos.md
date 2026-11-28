@@ -6386,7 +6386,7 @@ Measured on the fast build, once (none of these re-set a ceiling):
 
 | Figure | 0.21 | 0.22 | Pinned by, ceiling |
 |---|---|---|---|
-| `DM_LOAD`, 64 KB from B: | 218 cycles a record; 114,761 | 226 a record; 115,902 (16.2 ms) | test_oodos_load's < 25 ms |
+| `DM_LOAD`, 64 KB from B: | 218 cycles a record; 114,761 | 226 a record; 115,902 (16.2 ms); 115,895 after r1 | test_oodos_load's < 25 ms |
 | 60 KB `DM_VWRITE` | 11.3 ms | 11.2 ms | a record |
 | 60 KB `DM_COPY` round trip | 14.9 ms | 14.9 ms | a record |
 | 40,000 bytes `DM_VCOPY` | 25.9 ms | 26.1 ms | a record |
@@ -6394,12 +6394,12 @@ Measured on the fast build, once (none of these re-set a ceiling):
 | A frame: no area / layout 2, no slot / a 512-byte slot each frame | 192 / 326 / 953 | 192 / 326 / 953 | test_oodos_video's ceilings |
 | The latest end of a frame's copies under 60 KB `DM_VWRITE`s | line 491 | line 487-489 | test_oodos_video, 495 |
 | The longest masked port piece | 2,048 cycles | 2,048 | test_oodos_video, 2,048 |
-| GW-BASIC's whole-window scroll, its handlers left out | 9,972 | 9,959 | test_gwbasic_screen, 14,000 |
+| GW-BASIC's whole-window scroll, its handlers left out | 9,972 | 9,959; 9,949 after r1 | test_gwbasic_screen, 14,000 |
 | GW-BASIC's PEEK and POKE of its screen page | 4,646 / 4,035 (main) | 4,669 / 4,059 | test_gwbasic_screen, main + 50 |
-| GW-BASIC's PRINT of 80 characters | | 20,744 | test_gwbasic_screen, 30,000 |
-| GW-BASIC's CHAIN of a text file | | 61,779 | test_gwbasic_files, 66,851 + 400 |
-| A 64 KB `SN_SAMPLE` from a file, a 48 kHz stereo stream playing | | 31.7 ms, no underrun | a record |
-| 64 KB from RAM to a file: `DM_MOVE` against function 34 (count 128, a DMA segment) | | 2,221,338 cycles (206 KB/s) against 2,907,741 (158 KB/s) | a record |
+| GW-BASIC's PRINT of 80 characters | | 20,744; 20,733 after r1 | test_gwbasic_screen, 30,000 |
+| GW-BASIC's CHAIN of a text file | | 61,779; 61,739 after r1 | test_gwbasic_files, 66,851 + 400 |
+| A 64 KB `SN_SAMPLE` from a file, a 48 kHz stereo stream playing | | 31.7 ms, no underrun (31.8 after r1) | a record |
+| 64 KB from RAM to a file: `DM_MOVE` against function 34 (count 128, a DMA segment) | | 2,221,338 cycles (206 KB/s) against 2,907,741 (158 KB/s); after r1 2,228,568 (F1's reload, about 14 cycles a record) against 2,907,837 | a record |
 
 ### What the tests changed ###
 
