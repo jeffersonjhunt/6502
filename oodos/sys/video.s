@@ -1312,9 +1312,11 @@ QSLOT:          .word   0, VM_PROG_BANK, 2, 3 ; SLOT0-SLOT3 as the warm boot lea
 
 ; The warm boot's DMA part (irq.s's WBDMA, from input.s's WBQUIET, before
 ; DEAFEN; B5, the items B3's answer 10 and B4's answer 11 left for OODOS's
-; next release): channels 4-7 stopped (ABORT) and their counts 0, so a
+; next release): channels 4-6 stopped (ABORT) and their counts 0, so a
 ; program's own channel never outlives it, and every channel's CARD back to
-; its reset module (7, 9 and A on channels 0-2, none on 3-7) with WIDE off,
+; its reset module (7, 9 and A on channels 0-2, none on 3-6) with WIDE off
+; (channel 7 is the bridge's mirror, OODOS's, left armed: north bridge
+; revision 4),
 ; so a CARD a program or the monitor changed (a WIDE left on channel 0 loses
 ; every odd byte the SD card's DATA, a byte register, moves) doesn't reach the
 ; next program. The
@@ -1341,7 +1343,7 @@ DMAWARM:        LDA     DMA_ID
                 CPX     #3
                 BCC     @mod
                 BEQ     @card
-                STZ     DMA_COUNT      ; 4-7: stopped above, the count 0
+                STZ     DMA_COUNT      ; 4-6: stopped above, the count 0
                 STZ     DMA_COUNT + 1
                 BRA     @card
 @mod:           TXA                    ; 0, 1, 2: 7, 9, A (carry set from 1 on)

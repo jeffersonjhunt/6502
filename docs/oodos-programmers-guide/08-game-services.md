@@ -78,11 +78,10 @@ sector takes less than a frame, so no frame is missed.
 
 **What the clocks cost** (OODOS 0.20, measured). Nothing a millisecond while no tick hook is set and no layout-2
 area is open: the bridge interrupts only when there is work (through OODOS 0.19 every tick was an interrupt, 142
-cycles, 2% of the CPU). A frame is 232 cycles. These include the
-dispatcher's 17 cycles for WIN1H, where WIN1H is 0 and nothing needs clearing; while a program that called
-`GX_BANK8` has slot 1 in W1, WIN1H `$0E`, the dispatcher clears it and puts it back, 10 cycles more on every
-interrupt. An open event area costs the bus 5 cycles a millisecond (its counter's copy, by DMA); one of layout 2
-(input) brings back a tick each millisecond, 194 cycles; and each hook adds its own time
+cycles, 2% of the CPU). A frame is 192 cycles. The north bridge switches W0 and WIN1H for the dispatcher as it
+takes the interrupt and puts them back at its end, so a program that called `GX_BANK8` and has slot 1 in W1
+(WIN1H `$0E`) pays nothing more. An open event area costs the bus 5 cycles a millisecond (its counter's copy, by
+DMA); one of layout 2 (input) brings back a tick each millisecond, 153 cycles; and each hook adds its own time
 ([the input's cost](#what-input-costs)).
 
 `FT_COUNT` reads both counters at one moment: A/X has the millisecond counter's low word, and a block gets all 8
@@ -318,12 +317,11 @@ pressed or let go is, one event a button, and so is each turn of the wheel, whos
 
 ### What input costs
 
-With a layout-2 area open there is a tick each millisecond, 194 cycles (OODOS 0.20; 249 at B7's build), where with
+With a layout-2 area open there is a tick each millisecond, 153 cycles (OODOS 0.20; 249 at B7's build), where with
 no area and no tick hook there is none. Twice a frame a tick costs more, when it starts the paddles and when it
-reads them (382 and 687 at B7's build), and a stick's change is a little more again. The USB card's interrupt for a
-key is 809 cycles (OODOS 0.20). Without a layout-2 area OODOS samples nothing, and a program that doesn't open one
-pays no tick at all. These include the dispatcher's 17 cycles for WIN1H 0 (since OODOS 0.11, B7; 10 more while
-WIN1H is `$0E`, [as the clocks say](#the-clocks)).
+reads them (290 and 595), and a stick's change is a little more again. The USB card's interrupt for a key is 769
+cycles. Without a layout-2 area OODOS samples nothing, and a program that doesn't open one pays no tick at all.
+WIN1H costs nothing whatever it holds ([as the clocks say](#the-clocks)).
 
 **Reading a value whole.** As with the counters, an interrupt can come between two loads: read a 2-byte X twice,
 or take only the low byte. A wheel cleared by the program with `STZ` can lose a step that came between its load

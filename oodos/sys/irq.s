@@ -154,8 +154,8 @@ DISPATCH:       PHY
                 LDA     NB_IRQH
                 CMP     #<~NB_IRQ_NB
                 BNE     @more          ; not the bridge's tick alone
-; The tick alone (north bridge revision 3's MSF, IRQH bit 5; the bridge has no
-; other interrupt): no flag to check.
+; The tick alone (the north bridge's MSF, IRQH bit 5; the bridge has no other
+; interrupt): no flag to check.
                 JSR     TICK
                 BRA     @out
 @more:          LDA     NB_IRQL
@@ -1178,7 +1178,8 @@ FT_COSTSX:      LDX     PX
 @no:            JMP     RETFF
 
 ; The warm boot's in place of DEAFEN (input.s's WBQUIET; B5): the DMA
-; controller's channels 4-7 stopped and every CARD put back (video.s's
+; controller's channels 4-6 stopped and every CARD put back but channel 7's,
+; the mirror's (video.s's
 ; DMAWARM, in the media block, through W2 as CALL61 maps it, without a CALL61 entry
 ; so that nothing in block 61 moves), then DEAFEN, then the serial line's
 ; ring emptied (serial.s's RXFLUSH: what a sender still streaming sent the
