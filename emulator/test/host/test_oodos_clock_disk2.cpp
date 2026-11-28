@@ -140,6 +140,46 @@ TEST(a_paced_stream_during_a_disk_ii_read_loses_nothing_rts_holding_it_over_each
     CHECK(m_data(r, 0, "PATTERN BIN") == records(gen(20000, 5))); // and read right
 }
 
+TEST(a_paced_stream_on_com2_during_a_disk_ii_read_loses_nothing_rts_holding_it_over_each_field)
+{
+    // Review round 1's F3: the same on COM2 with its flow control on (SERFLOW2 set as function 85's SR_SETLINE
+    // sets it, here by the test as the read's first field is masked): D2MASK drops COM2's RTS for each field too and
+    // D2UNM raises it, so a sender that honours RTS sends all 200 bytes and none overruns COM2's FIFO; the file reads
+    // right. Must fail with D2MASK leaving COM2's RTS up.
+    Dr r;
+    REQUIRE(r.ok);
+    const uint16_t d2mask = sym("D2MASK");
+    const uint32_t flow = SYS_BLOCK_PHYS + sym("SERFLOW");
+    REQUIRE(r.phys(flow) == 1);     // COM1's on (SERLINE's)
+    REQUIRE(r.phys(flow + 1) == 0); // COM2's off (SERLINE2's)
+    bool masked = false, held = false;
+    r.watch = [&](uint16_t pc) {
+        if (pc == d2mask && r.nb(2) == 30 && !masked)
+        {
+            r.poke(flow + 1, std::vector<uint8_t>{1}); // COM2's flow control on, before the first field's D2MASK
+            masked = true;
+        }
+        held = held || (masked && !r.com(1).rts());
+    };
+    const size_t from = r.out.size();
+    r.type("pip m:=o:pattern.bin\r");
+    for (int i = 0; i < 20000 && !masked; ++i)
+        r.run(1000);
+    if (!masked)
+        r.tail();
+    REQUIRE(masked);
+    std::string data;
+    for (unsigned i = 0; i < 200; ++i)
+        data += static_cast<char>('A' + i % 26);
+    r.com(1).send_paced(data, 0, true);
+    CHECK(r.until("\r\nA>", ms(20000), from));
+    r.watch = nullptr;
+    CHECK_EQ(r.com(1).paced_waiting(), 0u);
+    CHECK_EQ(r.com(1).overruns(), 0u);
+    CHECK(held);
+    CHECK(m_data(r, 0, "PATTERN BIN") == records(gen(20000, 5))); // and read right
+}
+
 int main()
 {
     if (!std::ifstream(P6).good())
