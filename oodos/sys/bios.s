@@ -121,6 +121,7 @@
 .exportzp DMABANK, CURBANK, XPEND      ; WARM resets them
 .export TESC                           ; and TTYOUT's escape state
 .import RXHEAD, RXTAIL, RXLOST, RXFLG, SERMCR, SERFLOW, TXFREE, SERBAUD, SERLINE, SRPULL, RXFLUSH  ; serial.s's
+.import RXHEAD2, RXTAIL2, RXLOST2, RXFLG2, SERMCR2, SERFLOW2, TXFREE2, SERBAUD2, SERLINE2, SRPULL2, RXFLUSH2
 .importzp VIAL                         ; irq.s's: the serial card is fitted
 
 DPB_LEN         = 17
@@ -193,7 +194,7 @@ TROW:           .res    1              ; ESC Y's row, from 0
 SDN:            .res    1              ; SDIO's sectors: 1, or RDRUN's count (L4)
 
 .segment "SYSBSS"
-CHRTBL:         .res    25             ; the character device table (CHRTPL's copy): DEVTBL's
+CHRTBL:         .res    33             ; the character device table (CHRTPL's copy): DEVTBL's
 .segment "BIOS"
 
 ; ---------------------------------------------------------------------------
@@ -219,7 +220,7 @@ AUXIST:         LDA     SCB_AIVEC + 1
 
 CONIN:          LDA     SCB_CIVEC + 1
 ANYIN:          STA     TMP            ; the first device in the vector with input
-                AND     #VEC_CRT | VEC_TTY
+                AND     #VEC_CRT | VEC_TTY | VEC_TTY2 ; the devices with input
                 BNE     @poll
                 LDA     #$1A           ; none has input (LPT alone, or none): ^Z
                 RTS
@@ -319,10 +320,10 @@ DOST:           PHX
                 RTS
 @go:            JMP     (OSTTAB,X)
 
-ISTTAB:         .word   CRTIST, TTYIST, NOIN
-INTAB:          .word   CRTIN, TTYIN, LPTIN
-OUTTAB:         .word   CRTOUT, TTYOUT, LPTOUT
-OSTTAB:         .word   READY, READY, READY
+ISTTAB:         .word   CRTIST, TTYIST, NOIN, TTY2IST
+INTAB:          .word   CRTIN, TTYIN, LPTIN, TTY2IN
+OUTTAB:         .word   CRTOUT, TTYOUT, LPTOUT, TTY2OUT
+OSTTAB:         .word   READY, READY, READY, READY
 
 READY:          LDA     #$FF
                 RTS
@@ -404,6 +405,63 @@ TTYPULL:        LDA     #RX_RTSHELD
                 PLP
                 PLY
 @on:            RTS
+; TTY2, COM2's ring (serial.s), as TTY's above.
+TTY2IST:        LDA     RXHEAD2
+                CMP     RXTAIL2
+                BNE     @ready
+                JSR     TTY2PULL
+                LDA     RXHEAD2
+                CMP     RXTAIL2
+                BNE     @ready
+                JMP     NOIN
+@ready:         JMP     READY
+TTY2IN:         JSR     TTY2IST
+                BEQ     TTY2IN
+                LDX     RXTAIL2
+                LDA     RXBUF2,X
+                INC     RXTAIL2        ; the consumer's index: no interrupt moves it
+                PHA
+                JSR     TTY2PULL
+                PLA
+                RTS
+; RTS raised if it is held and the ring's room is back to RX_HIGH; then
+; SRPULL2, with interrupts off, if COM2's data interrupt is off (the ring was
+; full, or a program's IER) or the ring is empty (bytes below the trigger
+; wait in the FIFO for the timeout, 4 character times: taken now instead).
+; Keeps Y.
+TTY2PULL:       LDA     #RX_RTSHELD
+                BIT     RXFLG2
+                BEQ     @pull
+                LDA     RXTAIL2        ; the room: tail - head - 1
+                CLC
+                SBC     RXHEAD2
+                CMP     #RX_HIGH
+                BCC     @pull
+                PHP
+                SEI
+                LDA     #RX_RTSHELD
+                TRB     RXFLG2
+                LDA     SERMCR2
+                ORA     #UART_MCR_RTS
+                STA     SERMCR2
+                STA     COM2 + UART_MCR
+                PLP
+@pull:          BIT     VIAL
+                BPL     @on            ; no serial card
+                LDA     COM2 + UART_IER
+                AND     #UART_IER_DATA
+                BEQ     @go
+                LDA     RXHEAD2
+                CMP     RXTAIL2
+                BNE     @on
+@go:            PHY
+                PHP
+                SEI
+                CALLRES SRPULL2
+                PLP
+                PLY
+@on:            RTS
+
 ; The screen's VT52 subset (crt.s) goes out on the serial line as ANSI, as a
 ; PC's terminal program and the WebUI's Terminal read it: ESC A-D, H, J and K
 ; as ESC [ and the same letter; ESC E (clear) as ESC [H ESC [2J; ESC Y row
@@ -536,7 +594,47 @@ TTYPUT:         PHA
 @one:           PLP
                 BRA     @ok
 
-DEVINI:         CMP     #DEV_CRT
+; TTY2, COM2: the same, raw (no VT52 to ANSI: a serial device, not the console's
+; screen). Uses A; keeps X and Y.
+TTY2OUT:
+TTYPUT2:        PHA
+                LDA     SERFLOW2
+                LSR     A
+                BCC     @free
+@cts:           LDA     COM2 + UART_MSR
+                AND     #UART_MSR_CTS
+                BEQ     @cts           ; the far end not ready: wait
+@free:          LDA     TXFREE2
+                BNE     @room
+@thre:          LDA     COM2 + UART_LSR
+                BIT     #UART_LSR_OE
+                BNE     @lost
+@ok:            AND     #UART_LSR_THRE
+                BEQ     @thre
+                LDA     #UART_FIFO
+                STA     TXFREE2
+@room:          DEC     TXFREE2
+                PLA
+                STA     COM2 + UART_THR
+                RTS
+@lost:          PHP
+                SEI
+                INC     RXLOST2
+                BNE     @one
+                INC     RXLOST2 + 1
+@one:           PLP
+                BRA     @ok
+
+DEVINI:         CMP     #DEV_TTY2
+                BNE     @crt
+                LDA     CHRTBL + DEV_TTY2 * 8 + 7 ; COM2 at TTY2's rate, 8-N-1, no flow control
+                STA     SERBAUD2
+                CALLRES SERLINE2
+                STZ     SERFLOW2
+                STZ     TXFREE2
+                CALLRES RXFLUSH2
+                RTS
+@crt:           CMP     #DEV_CRT
                 BNE     @tty
                 JMP     CRTINIT
 @tty:           CMP     #DEV_TTY
@@ -562,9 +660,10 @@ DEVTBL:         LDA     #<CHRTBL
 CHRTPL:         .byte   "CRT   ", $03, 0
                 .byte   "TTY   ", $0F, 15
                 .byte   "LPT   ", $02, 0
+                .byte   "TTY2  ", $0F, 15 ; COM2 (OODOS 0.23)
                 .byte   0
 CHRSIZE         = * - CHRTPL
-.assert CHRSIZE = 25, error, "CHRTBL's room in SYSBSS"
+.assert CHRSIZE = 33, error, "CHRTBL's room in SYSBSS"
 
 ; ---------------------------------------------------------------------------
 ; Drives
@@ -2296,6 +2395,8 @@ BINIT:          LDX     #2 * NTB - 1   ; every track buffer empty (6d's fourth r
                 LDA     #DEV_TTY
                 JSR     DEVINI
                 LDA     #DEV_LPT
+                JSR     DEVINI
+                LDA     #DEV_TTY2
                 JSR     DEVINI
                 JSR     UNITS
                 LDA     #<DPHM

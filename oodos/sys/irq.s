@@ -75,6 +75,7 @@
 .export HK, DHON, WBDMA
 .import DMAWARM                        ; video.s's (the media block)
 .import RXDEAF, RXFLUSH, SERLINE       ; serial.s's (block 62)
+.import RXDEAF2, RXFLUSH2, SERLINE2    ; and COM2's
 .import RNGOK, RNGNEW, RNGBYTE         ; bios.s's: 78's driver
 .export CLOCKS, EVON, FHON, THON, FHBUSY, FHSKIP
 .export FRAMES, EVBLK, SNAP, STKA, STKB, PADFRM, PADDUE, UCARD
@@ -593,6 +594,7 @@ DEAFEN:         LDA     #NB_RTC_TICK   ; the clock: TICK cleared, TIE off (SET 0
                 STA     DMA_STATUS     ; their counts cleared: none left to interrupt
 @acia:          JSR     RXDEAF         ; COM1's: OODOS's data interrupt on (off while the ring is
                                        ; full), its FCR and MCR as OODOS sets them (serial.s)
+                JSR     RXDEAF2        ; and COM2's
                 JSR     SHON           ; the window shadow on (every time: a program may have written it)
                 LDA     #NB_TB_MSIE    ; MSIE alone: a tick pending stays pending
                 STA     NB_TBCTL       ; the tick on (the bridge's timebase)
@@ -1178,6 +1180,8 @@ WBDMA:          STZ     NB_MIRCTL      ; no area: the mirror off, and no hook: n
                 STA     NB_WIN2
                 JSR     DEAFEN
                 JSR     SERLINE        ; COM1's line as CHRTBL has TTY (a program's or 85's undone)
+                JSR     SERLINE2       ; COM2's as it has TTY2
+                JSR     RXFLUSH2
                 JMP     RXFLUSH
 
 ; The event area's mirror (north bridge revision 4): DMA channel 7, in its own block, programmed whole to write the

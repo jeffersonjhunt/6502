@@ -62,7 +62,8 @@ LINEBUF         = $0B00                ; function 10's line, 255 bytes
 PREVBUF         = $0C00                ; the previous line
 SYS_CLEAR_END   = $0D00
 RXBUF           = $0D00                ; COM1's receive ring (serial.s): 256 bytes, 255 usable;
-RXSIZE          = 256                  ;   $0E00 kept for COM2's. Not cleared: its indices (SYSBSS) are
+RXBUF2          = $0E00                ; COM2's, the same
+RXSIZE          = 256                  ;   COM2's at RXBUF2. Not cleared: its indices (SYSBSS) are
 .assert RXBUF >= SYS_CLEAR_END && RXBUF + 2 * RXSIZE <= ALV_BASE, error, "the rings are outside what cold boot clears and the ALVs"
 
 ; The SCB's fields (CP/M 3's offsets: the Programmer's Guide, Appendix A)
@@ -113,10 +114,12 @@ SCB_LEN         = $64
 DEV_CRT         = 0
 DEV_TTY         = 1
 DEV_LPT         = 2
-DEV_COUNT       = 3
+DEV_TTY2        = 3                    ; COM2 (OODOS 0.23)
+DEV_COUNT       = 4
 VEC_CRT         = $80
 VEC_TTY         = $40
 VEC_LPT         = $20
+VEC_TTY2        = $10                  ; (OODOS 0.23)
 
 ; Drives
 DRV_M           = 12                   ; M:, the RAM disk

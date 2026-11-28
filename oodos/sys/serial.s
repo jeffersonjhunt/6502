@@ -1,7 +1,8 @@
 ; The serial line's receive buffer (hw/oodos.md, "OODOS: a receive buffer
 ; for the serial line"): a ring a port, filled by the dispatcher, emptied
 ; by the BIOS (TTYIST, TTYIN), and function 85, O_SERIAL, OOLIB's sixth
-; area. COM1 alone for now, on the serial card's TL16C552A (OODOS 0.23):
+; area. COM1 and COM2 (below, the same service), on the serial card's
+; TL16C552A (OODOS 0.23); COM1 here:
 ; its FIFOs on at the trigger of 8 bytes, so one interrupt takes 8 (or
 ; what a timeout finds, 4 character times after the last), its data
 ; interrupt alone enabled. Only RXPUT, SRPULL, RXFLUSH, RXDEAF and SERID6
@@ -36,6 +37,8 @@
 .importzp VIAL                         ; irq.s's: the serial card is fitted (its ID, at CLKINIT)
 .export SERID6, RXDEAF, SRPULL, RXFLUSH, F_SERIO
 .export RXHEAD, RXTAIL, RXLOST, RXFLG, SERMCR, SERFLOW, SERFCR, TXFREE, SERBAUD, SERLINE
+.export RXHEAD2, RXTAIL2, RXLOST2, RXFLG2, SERMCR2, SERFLOW2, SERFCR2, TXFREE2, SERBAUD2
+.export SERLINE2, SRPULL2, RXFLUSH2, RXDEAF2
 
 .segment "SYSBSS"
 RXHEAD:         .res    1              ; the next slot the interrupt writes
@@ -47,6 +50,15 @@ SERFLOW:        .res    1              ; bit 0: COM1's RTS/CTS flow control on (
 SERFCR:         .res    1              ; COM1's FCR as OODOS wrote it (FCR can't be read)
 TXFREE:         .res    1              ; COM1's transmit FIFO's free slots as TTYPUT counts them
 SERBAUD:        .res    1              ; COM1's baud rate code (CP/M 3's 1-15, CHRTBL's), for SERLINE
+RXHEAD2:        .res    1              ; COM2's, as COM1's above
+RXTAIL2:        .res    1
+RXLOST2:        .res    2
+RXFLG2:         .res    1
+SERMCR2:        .res    1
+SERFLOW2:       .res    1
+SERFCR2:        .res    1
+TXFREE2:        .res    1
+SERBAUD2:       .res    1
 
 .segment "RES2"
 
@@ -58,10 +70,10 @@ SERBAUD:        .res    1              ; COM1's baud rate code (CP/M 3's 1-15, C
 ; puts back an IER a program changed. Only with the serial card (the
 ; dispatcher sends ID 6 to DEAFEN without one). Interrupts off.
 SERID6:         BIT     RXFLG
-                BMI     @deaf          ; RX_STOPPED
+                BMI     @com2          ; RX_STOPPED: COM1 isn't interrupting
                 LDA     COM1 + UART_LSR
                 BIT     #UART_LSR_DR
-                BEQ     @deaf
+                BEQ     @com2
 @more:          JSR     RXPUT          ; carry set: the ring full, the rest left in the FIFO
                 BCS     @done
                 LDA     RXTAIL         ; the room: tail - head - 1, looked at each byte (a sender
@@ -75,7 +87,7 @@ SERID6:         BIT     RXFLG
 @done:          RTS
 @hold:          JSR     RXHOLD
                 BRA     @next
-@deaf:          JMP     DEAFEN
+@com2:          JMP     SERID62        ; COM2's, or DEAFEN
 
 ; The ring's room at RX_LOW or less: RTS dropped (RX_RTSHELD), if flow
 ; control is on and it isn't held already. Interrupts off.
@@ -234,6 +246,157 @@ RXDEAF:         BIT     VIAL
 @off:           STZ     COM1 + UART_IER
                 RTS
 
+;-----------------------------------------------------------------------------
+; COM2 (OODOS 0.23, OOLIB interface 22): the same service on the card's second
+; UART, its ring at RXBUF2 ($0E00) and its own state, counted in the event
+; area's EV_RXCNT2. CHRTBL's TTY2 (DEVICE AUX:=TTY2), and function 85's port
+; 1. Its flow control is off unless function 85 turns it on (COM2 has no
+; terminal of its own; a cable may have no RTS or CTS). SERID6 comes here
+; when COM1 has no byte for it.
+
+SERID62:        BIT     RXFLG2
+                BMI     @deaf          ; RX_STOPPED
+                LDA     COM2 + UART_LSR
+                BIT     #UART_LSR_DR
+                BEQ     @deaf
+@more:          JSR     RXPUT2         ; carry set: the ring full, the rest left in the FIFO
+                BCS     @done
+                LDA     RXTAIL2        ; the room: tail - head - 1, looked at each byte (a sender
+                CLC                    ;   faster than the line, as the emulator's waiting one is,
+                SBC     RXHEAD2        ;   could keep this loop going past it)
+                CMP     #RX_LOW + 1
+                BCC     @hold
+@next:          LDA     COM2 + UART_LSR ; (425 ns after RBR's read: a load and its wait take longer)
+                BIT     #UART_LSR_DR
+                BNE     @more
+@done:          RTS
+@hold:          JSR     RXHOLD2
+                BRA     @next
+@deaf:          JMP     DEAFEN
+
+RXHOLD2:        LDA     #RX_RTSHELD
+                BIT     RXFLG2
+                BNE     @done          ; held already
+                LDA     SERFLOW2
+                LSR     A
+                BCC     @done          ; no flow control
+                LDA     #RX_RTSHELD
+                TSB     RXFLG2
+                LDA     SERMCR2
+                AND     #<~UART_MCR_RTS
+                STA     SERMCR2
+                STA     COM2 + UART_MCR
+@done:          RTS
+
+RXPUT2:         LDY     RXHEAD2
+                INY
+                CPY     RXTAIL2
+                BEQ     @full
+                AND     #UART_LSR_OE   ; the chip lost one before this (LSR's read cleared it)
+                BEQ     @take
+                INC     RXLOST2
+                BNE     @take
+                INC     RXLOST2 + 1
+@take:          LDX     RXHEAD2
+                LDA     COM2 + UART_RBR
+                STA     RXBUF2,X
+                STY     RXHEAD2
+                LDA     EVON
+                BEQ     @done
+                LDX     NB_WIN1
+                LDA     EVBLK
+                STA     NB_WIN1
+                LDY     #EV_RXCNT2
+                LDA     (EVP),Y
+                INC     A
+                STA     (EVP),Y
+                STX     NB_WIN1
+@done:          CLC
+                RTS
+@full:          STZ     COM2 + UART_IER ; the data interrupt off (the only one OODOS enables)
+                LDA     #RX_STOPPED
+                TSB     RXFLG2
+                SEC
+                RTS
+
+SRPULL2:        LDA     #RX_STOPPED
+                TRB     RXFLG2
+                LDA     #UART_IER_DATA
+                STA     COM2 + UART_IER
+@more:          LDA     COM2 + UART_LSR
+                BIT     #UART_LSR_DR
+                BEQ     @none
+                JSR     RXPUT2
+                BCC     @more          ; until empty, or the ring full again
+                BRA     @room
+@none:          AND     #UART_LSR_OE
+                BEQ     @room
+                INC     RXLOST2
+                BNE     @room
+                INC     RXLOST2 + 1
+@room:          LDA     RXTAIL2
+                CLC
+                SBC     RXHEAD2
+                CMP     #RX_LOW + 1
+                BCS     @done
+                JMP     RXHOLD2
+@done:          RTS
+
+SERLINE2:       LDA     SERBAUD2
+                DEC     A              ; codes 1-15: 0-14
+                CMP     #15
+                BCC     @code
+                LDA     #14            ; 19,200
+@code:          ASL     A
+                TAX
+                LDA     #UART_LCR_DLAB
+                STA     COM2 + UART_LCR
+                LDA     BAUDDIV,X
+                STA     COM2 + UART_DLL
+                LDA     BAUDDIV + 1,X
+                STA     COM2 + UART_DLM
+                LDA     #UART_LCR_8N1
+                STA     COM2 + UART_LCR
+                RTS
+
+RXFLUSH2:       PHP
+                SEI
+                STZ     RXHEAD2
+                STZ     RXTAIL2
+                STZ     RXLOST2
+                STZ     RXLOST2 + 1
+                STZ     RXFLG2
+                LDA     #SER_FCR
+                STA     SERFCR2
+                ORA     #UART_FCR_RXRST
+                STA     COM2 + UART_FCR ; the receive FIFO emptied
+                LDA     #SER_MCR
+                STA     SERMCR2
+                STA     COM2 + UART_MCR
+                LDA     #UART_IER_DATA
+                STA     COM2 + UART_IER
+                LDA     COM2 + UART_LSR
+                PLP
+                RTS
+
+RXDEAF2:        BIT     VIAL
+                BPL     @done
+                LDA     SERFCR2
+                STA     COM2 + UART_FCR
+                LDA     SERMCR2
+                STA     COM2 + UART_MCR
+                BIT     RXFLG2
+                BMI     @off           ; RX_STOPPED
+                LDA     #UART_IER_DATA
+                STA     COM2 + UART_IER
+@more:          LDA     COM2 + UART_LSR
+                BIT     #UART_LSR_DR
+                BEQ     @done
+                JSR     RXPUT2
+                BCC     @more
+@done:          RTS
+@off:           STZ     COM2 + UART_IER
+                RTS
 ; ---------------------------------------------------------------------------
 ; Function 85, the serial line: X = 0, A the operation; else A/X a block, +0
 ; the operation, its parameters after (oodos.inc's SR_*). With no block,

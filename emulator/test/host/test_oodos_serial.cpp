@@ -466,6 +466,55 @@ TEST(the_warm_boot_puts_back_the_line_a_program_changed)
     CHECK_EQ(r.com().lcr(), 0x03);
 }
 
+// ---- U6: COM2 ---------------------------------------------------------------------------------------------
+
+TEST(com2_s_bytes_go_to_its_own_ring_and_count_at_plus_14)
+{
+    // U6: 50 bytes on COM2 while a program is busy with a layout 1 area open: into COM2's ring at $0E00, in order,
+    // counted at the area's +14 (EV_RXCNT2); COM1's ring and its +13 untouched. Must fail with COM2's service on
+    // COM1's index.
+    CcpRig r;
+    REQUIRE(r.ok);
+    const uint32_t evon = SYS_BLOCK_PHYS + sym("EVON");
+    const size_t from = start(r, "sertest.com", " R061");
+    for (int i = 0; i < 100 && !r.phys(evon); ++i)
+        r.run(1000);
+    const uint8_t h1 = rxhead(r), h2 = r.phys(SYS_BLOCK_PHYS + sym("RXHEAD2"));
+    const std::string data = pattern(50, 15);
+    r.com(1).send_paced(data);
+    for (int i = 0; i < 1000 && r.com(1).paced_waiting(); ++i)
+        r.run(1000);
+    r.run(6 * BYTE_CYCLES);
+    CHECK_EQ(static_cast<uint8_t>(r.phys(SYS_BLOCK_PHYS + sym("RXHEAD2")) - h2), 50);
+    bool same = true;
+    for (unsigned i = 0; i < 50; ++i)
+        same = same && r.phys(SYS_BLOCK_PHYS + 0x0E00 + static_cast<uint8_t>(h2 + i)) == static_cast<uint8_t>(data[i]);
+    CHECK(same);
+    CHECK_EQ(r.phys(AREA + EV_RXCNT2), 50);
+    CHECK_EQ(r.phys(AREA + EV_RXCNT), 0);
+    CHECK_EQ(rxhead(r), h1);
+    CHECK_EQ(r.com(1).overruns(), 0u);
+    CHECK_EQ(field(ran(r, from), "N").substr(0, 4), std::string("0000")); // AUX: is TTY's: COM1, nothing there
+}
+
+TEST(device_aux_tty2_makes_function_3_read_com2)
+{
+    // U6: DEVICE AUX:=TTY2 (CHRTBL's fourth device), then SERTEST reads AUX: by functions 7 and 3: COM2's 30 bytes
+    // come, in order, and none of COM1's 5. Must fail with TTY2's input wired to TTY's.
+    CcpRig r;
+    REQUIRE(r.ok);
+    r.put_util("device");
+    CHECK(r.cmd("m:device aux:=tty2").find("Invalid") == std::string::npos);
+    const std::string two = pattern(30, 16), one = pattern(5, 17);
+    const size_t from = start(r, "sertest.com", " R04");
+    r.com(1).send_paced(two);
+    r.com(0).send_paced(one);
+    const std::string o = ran(r, from);
+    CHECK_EQ(field(o, "N"), sums(two));
+    if (field(o, "N") != sums(two))
+        r.tail(600);
+}
+
 // ---- S3: the event area's EV_RXCNT and function 85 ------------------------------------------------------
 
 TEST(the_event_area_s_plus_13_counts_each_byte_from_0_at_the_open)

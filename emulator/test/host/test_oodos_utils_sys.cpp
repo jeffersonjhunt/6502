@@ -293,7 +293,7 @@ namespace
     std::vector<std::string> names_lines()
     {
         return {"Physical Devices:", "I=Input,O=Output,S=Serial,X=Xon-Xoff",
-                pad("CRT     NONE IO", 21) + pad("TTY    19200 IOS", 21) + "LPT     NONE O"};
+                pad("CRT     NONE IO", 21) + pad("TTY    19200 IOS", 21) + "LPT     NONE O", "TTY2   19200 IOS"};
     }
     /// The SCB's vector (0 CONIN: to 4 LST:), as a word.
     unsigned vector(SysRig &r, unsigned v) { return r.scbv(0x22 + 2 * v) | r.scbv(0x23 + 2 * v) << 8; }
@@ -682,7 +682,7 @@ TEST(device_shows_the_devices_and_assignments_and_takes_a_line)
     for (const std::string &l : values_lines(r))
         all.push_back(l);
     all.push_back("");
-    CHECK(all[5] == "CONIN:  = CRT TTY" && all[7] == "AUXIN:  = TTY" && all[9] == "LST:    = LPT"); // cold boot's
+    CHECK(all[6] == "CONIN:  = CRT TTY" && all[8] == "AUXIN:  = TTY" && all[10] == "LST:    = LPT"); // cold boot's
     size_t from = r.out.size();
     r.type("device\r");
     REQUIRE(r.until("Enter new assignment or hit RETURN: ", ms(5000), from));
@@ -765,7 +765,8 @@ TEST(device_assigns_a_logical_device_to_physical_ones_or_null)
     same(run(r, "device lst:=null x"), "End of line expected");
     CHECK_EQ(vector(r, 4), 0u);
     CHECK(!succeeded(r));
-    same(run(r, "device names x"), lines({names_lines()[0], names_lines()[1], names_lines()[2], "End of line expected"}));
+    same(run(r, "device names x"), lines({names_lines()[0], names_lines()[1], names_lines()[2], names_lines()[3],
+                                          "End of line expected"}));
     same(run(r, "device tty extra"), "TTY    19200 IOS\r\nEnd of line expected");
 }
 

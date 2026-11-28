@@ -16,7 +16,7 @@
 ;                           page set to 24 lines" (the SCB's $1A + 1, $1C)
 ;   DEVICE CONSOLE [COLUMNS=n, LINES=n]   set (1-256, 0-255), then shown
 ;
-; The devices are DEVTBL's (50), its 24 bytes copied by XMOVE and MOVE from
+; The devices are DEVTBL's (50), its 32 bytes copied by XMOVE and MOVE from
 ; bank 0; the vectors the SCB's $22-$2B (49), bit 15 the first device. The
 ; logical names: CONIN:, CONOUT:, AUXIN:, AUXOUT:, LST:, CON: and CONSOLE:
 ; (both console vectors), KEYBOARD (CONIN:), AUX: and AUXILIARY: (both
@@ -46,7 +46,7 @@ CMD_BREAK = UT_BREAK
 SCB_VECS  = $22                         ; CONIN, CONOUT, AUXIN, AUXOUT, LST
 SCB_WIDTH = $1A
 SCB_PAGE  = $1C
-NDEVMAX   = 3                           ; DEVTBL's 24 bytes: 3 entries of 8
+NDEVMAX   = 4                           ; DEVTBL's 32 bytes: 4 entries of 8 (TTY2 since OODOS 0.23)
 M_IN      = $05                         ; the input vectors' bits (CONIN, AUXIN)
 M_OUT     = $1A                         ; the output ones
 K_NAMES   = 1
