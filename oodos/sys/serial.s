@@ -181,8 +181,8 @@ SRPULL:         LDA     #RX_STOPPED
 ; COM1's line as CHRTBL has TTY: the divisor for SERBAUD's code (CP/M 3's,
 ; 1-15: 50 to 19,200 baud; anything else 19,200), 8 data bits, no parity,
 ; 1 stop bit. DEVINI's (CALLRES, SERBAUD set first) and the warm boot's
-; (WBDMA), which puts back a line a program or function 85 changed. Uses A
-; and X.
+; (WBDMA), which puts back a line a program or function 85 changed. DLAB
+; is held with interrupts off, as SR_SETLINE does. Uses A and X.
 SERLINE:        LDA     SERBAUD
                 DEC     A              ; codes 1-15: 0-14
                 CMP     #15
@@ -190,6 +190,8 @@ SERLINE:        LDA     SERBAUD
                 LDA     #14            ; 19,200
 @code:          ASL     A
                 TAX
+                PHP                    ; DLAB with interrupts off: an ID-6 pass
+                SEI                    ;   would read DLL for RBR
                 LDA     #UART_LCR_DLAB
                 STA     COM1 + UART_LCR
                 LDA     BAUDDIV,X
@@ -198,6 +200,7 @@ SERLINE:        LDA     SERBAUD
                 STA     COM1 + UART_DLM
                 LDA     #UART_LCR_8N1
                 STA     COM1 + UART_LCR
+                PLP
                 LDA     #1             ; RTS/CTS on (the owner's answer 2)
                 STA     SERFLOW
                 RTS
@@ -368,6 +371,8 @@ SERLINE2:       LDA     SERBAUD2
                 LDA     #14            ; 19,200
 @code:          ASL     A
                 TAX
+                PHP                    ; DLAB with interrupts off: an ID-6 pass
+                SEI                    ;   would read DLL for RBR
                 LDA     #UART_LCR_DLAB
                 STA     COM2 + UART_LCR
                 LDA     BAUDDIV,X
@@ -376,6 +381,7 @@ SERLINE2:       LDA     SERBAUD2
                 STA     COM2 + UART_DLM
                 LDA     #UART_LCR_8N1
                 STA     COM2 + UART_LCR
+                PLP
                 STZ     SERFLOW2       ; no flow control (85 turns it on)
                 RTS
 
