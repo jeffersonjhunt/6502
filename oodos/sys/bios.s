@@ -105,16 +105,15 @@
 .setcpu "65C02"
 .include "sys.inc"
 .include "oodos.inc"                    ; 78's RS_ names (RNGOK)
-.include "dmago.inc"
 .import WARM, COLD
 .import CRTINIT, CRTOUT
 .export CONST, CONIN, CONOUT, LIST, AUXOUT, AUXIN, HOME, SELDSK, SETTRK, SETSEC
 .export SETDMA, READ, WRITE, LISTST, SECTRN, CONOST, AUXIST, AUXOST, DEVTBL, DEVINI
 .export DRVTBL, MULTIO, FLUSH, MOVE, TIME, SELMEM, SETBNK, XMOVE
 .export RNGOK, RNGNEW, RNGBYTE
-.export HOLEON, BINIT, MFORMAT, DAYS2DATE, DMAGO, RDRUN, DRVRO, DRVCHG, SDMNT, UNITSAV, MEDIA, FORGET, FORGETD, VOUCH
+.export HOLEON, BINIT, MFORMAT, DAYS2DATE, RDRUN, DRVRO, DRVCHG, SDMNT, UNITSAV, MEDIA, FORGET, FORGETD, VOUCH
 .export RAWF, DRVAPL, MNTGEN           ; the BDOS's function 76 (6d)
-.export DSAVE, DLEFT, DPIECE           ; DMAGO's, for video.s's copy
+.import DMAGO                          ; move.s's, in block 62 (W3 in every BIOS call)
 .exportzp TMP, SPTR                    ; disk2.s's too
 .import D2DRV, D2TGT, D2FS, D2GOTF, D2BLK, D2LAST ; disk2.s's (block 30, through CALLDSK)
 .import CALLDSK                        ; irq.s's, in common memory
@@ -190,9 +189,6 @@ AK:             .res    1              ; its file's sector in the track; TRKLOAD
 UNITSAV:        .res    SD_DRIVES * 32 ; the units table as the last IDENTIFY gave it
 TESC:           .res    1              ; TTYOUT: 0, 1 after ESC, 2 after ESC Y, 3 after its row
 TROW:           .res    1              ; ESC Y's row, from 0
-DLEFT:          .res    2              ; DMAGO's bytes still to copy, less 1
-DSAVE:          .res    4              ; and SRCP's and DSTP's +1-2 as it was given them
-DPIECE:         .res    1              ; DMAGO's block's high byte: >DMA_CHUNK_W or >DMA_CHUNK_B
 SDN:            .res    1              ; SDIO's sectors: 1, or RDRUN's count (L4)
 
 .segment "BIOS"
@@ -1827,24 +1823,6 @@ PHYSOF:         LDA     SIDES + 1,X
                 RTS
 
 SYSWIN:         .byte   SYS_BLOCK, BDOS_BLOCK, BIOS_BLOCK, RES_BLOCK
-
-; DCOUNT bytes (0: 65,536) from SRCP to DSTP, physical, by DMA channel 3, in
-; block transfers of DMA_CHUNK_W bytes at most (words: SRCP and DSTP of one
-; parity) or DMA_CHUNK_B (bytes), 4,096 cycles either way (the piece rule,
-; sys.inc), each waited for: programmed
-; stopped in channel 3's own block (revision 3: no SELECT, so nothing is
-; saved, and an interrupt between blocks can't move what is set here; the
-; master enable stays on); each given up after about 0.1 s. The CPU waits through a block
-; transfer, 2 cycles a byte, and can take no interrupt in it: blocks under
-; a tick (7,159 cycles) let the tick due be taken between them, on time (the
-; bridge's counter loses nothing either way; before OODOS 0.16 the VIA's
-; timer 1 had one flag, and a tick would have been lost; the console's
-; scroll is 4,640 bytes). Between blocks a pending interrupt is taken, if the caller has
-; them on. A copy up over itself (crt.s's erase, a byte at a time) comes out
-; as one transfer's would: each block starts where the last ended. DCOUNT,
-; SRCP and DSTP are kept, as they were before the blocks: the addresses are
-; stepped for each block and put back after (DSAVE). Uses A, X, Y.
-                DMAGO_CODE DMAGO, DMA3W ; dmago.inc: video.s has the other copy
 
 ; ---------------------------------------------------------------------------
 ; TIME: the north bridge's clock (hw/design.md, "Real-time clock") and the

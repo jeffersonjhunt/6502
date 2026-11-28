@@ -9,10 +9,10 @@
 ;                     (bdos.s's T_DMAOP thunk maps the block and sets W2OWN)
 ;                     and every operation's parameters, read by PGET and
 ;                     PPUT, which run in W1 and put W2 back on W2OWN's block
-;                     before they return; the copies and fills by this
-;                     block's own DMAGO (MDMAGO, dmago.inc); CRTREGS through
-;                     CRTR62 (RES2); VBWORK, from the frame handler through
-;                     CALL61; VBQUIET, from the warm boot
+;                     before they return; the copies and fills by block
+;                     62's DMAGO (move.s: W3 is block 62 in every BDOS call);
+;                     CRTREGS through CRTR62 (RES2); VBWORK, from the frame
+;                     handler through CALL61; VBQUIET, from the warm boot
 ;   block 60 (BDOS)   DM_LOAD's file work (bdosfile.s's LOADGO, by bdos.s's
 ;                     LDGO60, which puts W2 back on block 61), which calls
 ;                     the BDOS's positioning and buffers: they move W2, so
@@ -74,11 +74,10 @@
 .include "sys.inc"
 .include "oodos.inc"
 .include "vmem.inc"
-.include "dmago.inc"
 .importzp PX, PP, T0, T1, T2, T3, T4, T5, SG ; the BDOS's (bdos.inc)
 .import RETFF, PGET, PPUT, SEGOK, OSWIN, AMAP
 .importzp SRCP, DSTP, DCOUNT           ; bios.s's
-.import DSAVE, DLEFT, DPIECE           ; bios.s's: DMAGO's (dmago.inc's copy here)
+.import DMAGO                          ; move.s's, block 62's
 .importzp EVP                          ; irq.s's
 .import EVON, EVBLK, CLOCKS
 .import MXS, MYS                       ; input.s's
@@ -371,7 +370,7 @@ DM_LOADX:       BLOCK
 @no:            JMP     RETFF
 
 ; +1-3 the source, +4-6 the destination, +7-8 the length (0: 65,536): by
-; DMAGO, 2 KB a block, interrupts taken between.
+; DMAGO, in its blocks (4 KB in words, 2 KB in bytes), interrupts taken between.
 DM_COPYX:       BLOCK
                 JSR     GETSG
                 LDX     #2
@@ -401,7 +400,7 @@ DM_COPYX:       BLOCK
                 BPL     @sg
                 JSR     SRCOK
                 BCS     @no
-                JSR     MDMAGO
+                JSR     DMAGO
                 JMP     DM00
 @no:            JMP     RETFF
 
@@ -438,7 +437,7 @@ DM_FILLX:       BLOCK
                 LDA     #1
                 STA     DCOUNT
                 STZ     DCOUNT + 1
-                JSR     MDMAGO          ; the first byte
+                JSR     DMAGO          ; the first byte
                 LDA     VLEN           ; the rest: length - 1 bytes, from the first to the second on
                 ORA     VLEN + 1
                 BEQ     @done
@@ -456,7 +455,7 @@ DM_FILLX:       BLOCK
                 INC     DSTP + 1
                 BNE     @go
                 INC     DSTP + 2
-@go:            JSR     MDMAGO
+@go:            JSR     DMAGO
 @done:          JMP     DM00
 @no:            JMP     RETFF
 
@@ -819,7 +818,7 @@ DM_VCOPYX:      BLOCK
                 DEX
                 BPL     @save
                 JSR     VBANKS
-                JSR     MDMAGO
+                JSR     DMAGO
                 LDX     #0
 @back:          PLA
                 STA     VIDEO_SLOT2,X
@@ -1356,12 +1355,6 @@ DMAWARM:        LDA     DMA_ID
 ; Each channel's CARD as OODOS leaves it, 0-6: the SD card, the video card's port, the sound card, then none.
 WARMCARD:       .byte   DMA_MOD_SD, DMA_WIDE | DMA_MOD_VIDEO, DMA_WIDE | DMA_MOD_SOUND, DMA_WIDE | DMA_NONE
                 .byte   DMA_NONE, DMA_NONE, DMA_NONE
-
-
-; DMAGO and DMA3W again, as bios.s's (dmago.inc, one source): this block's
-; copies call them without leaving it. The DMA campaign merges the two.
-.segment "MEDIA"
-                DMAGO_CODE MDMAGO, MDMA3W
 
 ; crt.s's CRTREGS (block 61) for DM_CONSOLE and DM_BANK8: from block 62's
 ; code window (RES2: W3 is block 62 in every BDOS call), W2 on block 61 for

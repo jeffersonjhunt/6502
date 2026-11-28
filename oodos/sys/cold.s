@@ -13,7 +13,8 @@
 
 .setcpu "65C02"
 .include "sys.inc"
-.import WARM, BINIT, MFORMAT, DAYS2DATE, UNKEEP, CALL62
+.import WARM, DAYS2DATE, UNKEEP, CALL62
+.import COLDCH                         ; move.s's: PUT's character, through the door
 .importzp TYEAR, TMONTH, TDATE
 .export COLD
 .exportzp ROMVER
@@ -60,10 +61,14 @@ COLD:           SEI
                 BNE     @scb
                 LDA     #BIOS_BLOCK    ; bank 0's W2 until the jump table says otherwise
                 STA     CALLW2
-                JSR     BINIT
+                LDY     #C62_BINIT     ; BINIT, MFORMAT and PUT through block 62's door (move.s's
+                LDX     #R62_COLD      ;   COLD62): what they call reaches DMAGO there, which this
+                JSR     CALL62         ;   block's W3 hides
                 LDA     #0
                 JSR     JT(BIOS::TIME)
-                JSR     MFORMAT
+                LDY     #C62_MFMT
+                LDX     #R62_COLD
+                JSR     CALL62
                 LDX     #0
 @name:          LDA     BANNER,X
                 BEQ     @date
@@ -108,8 +113,9 @@ COLD:           SEI
 @end:           JSR     NEWLINE
                 JSR     STATUS
                 JSR     UNKEEP         ; the loader's table: no RSX kept (its marks
-                LDX     #R62_CLK       ; are BSS, which nothing has cleared); then the clocks,
-                JSR     CALL62         ;   irq.s's CLKINIT, in block 62 (RES)
+                LDY     #C62_CLK       ; are BSS, which nothing has cleared); then the clocks,
+                LDX     #R62_COLD      ;   irq.s's CLKINIT, in block 62 (RES)
+                JSR     CALL62
                 JMP     WARM
 
 NEWLINE:        LDA     #$0D
@@ -459,8 +465,14 @@ CDMA:           .byte   "DMA", 0
 CPANEL:         .byte   "panel", 0
 
 
-PUT:            PHX
-                JSR     JT(BIOS::CONOUT)
+; A to the console, X and Y kept: through the door, as the console scrolls by DMAGO.
+PUT:            STA     COLDCH
+                PHX
+                PHY
+                LDY     #C62_PUT
+                LDX     #R62_COLD
+                JSR     CALL62
+                PLY
                 PLX
                 RTS
 
