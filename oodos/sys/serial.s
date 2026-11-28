@@ -1,10 +1,12 @@
 ; The serial line's receive buffer (hw/oodos.md, "OODOS: a receive buffer
 ; for the serial line"): a ring a port, filled by the dispatcher, emptied
 ; by the BIOS (TTYIST, TTYIN), and function 85, O_SERIAL, OOLIB's sixth
-; area. COM1 alone for now, on the serial card's TL16C552A (OODOS 0.23),
-; driven as a 16450 would be: the FIFOs on, the trigger 1 byte, the data
-; interrupt alone, no flow control. Only RXPUT, SRPULL, RXFLUSH, RXDEAF and
-; SERID6 (below) touch the chip.
+; area. COM1 alone for now, on the serial card's TL16C552A (OODOS 0.23):
+; its FIFOs on at the trigger of 8 bytes, so one interrupt takes 8 (or
+; what a timeout finds, 4 character times after the last), its data
+; interrupt alone enabled. Only RXPUT, SRPULL, RXFLUSH, RXDEAF and SERID6
+; (below), and the BIOS's TTYPUT, TTYPULL and the Disk II's field mask,
+; touch the chip.
 ;
 ; The ring: RXBUF's 256 bytes in the system block (sys.inc), 255 usable,
 ; head = tail empty. The producer (the interrupt, or SRPULL with interrupts
@@ -16,6 +18,14 @@
 ; overrun loses bytes, counted in RXLOST where its LSR's OE says so (at
 ; least one each). The warm boot and DEVINI empty the ring (RXFLUSH).
 ;
+; Flow control (SERFLOW bit 0, on by default: the owner's answer 2): the chip
+; has no automatic RTS/CTS, so RXPUT drops RTS when the ring's room falls to
+; RX_LOW (the sender's 16 and the FIFO's 16 still to come, and a margin) and
+; the BIOS's TTYPULL raises it again at RX_HIGH; the Disk II drops it for
+; each field it reads or writes with interrupts off (12-16 ms, more than a
+; FIFO holds at 19,200); and TTYPUT sends only while CTS is asserted.
+; SERMCR is COM1's MCR as OODOS means it now (RTS by RX_RTSHELD).
+;
 ; Each arrival also counts in the event area's EV_RXCNT, if one is open.
 
 .setcpu "65C02"
@@ -25,36 +35,68 @@
 .importzp EVP, PX, T0, T1, T2, T3      ; the BDOS's (bdos.inc), for 85
 .importzp VIAL                         ; irq.s's: the serial card is fitted (its ID, at CLKINIT)
 .export SERID6, RXDEAF, SRPULL, RXFLUSH, F_SERIO
-.export RXHEAD, RXTAIL, RXLOST, RXFLG
+.export RXHEAD, RXTAIL, RXLOST, RXFLG, SERMCR, SERFLOW, SERFCR, TXFREE
 
 .segment "SYSBSS"
 RXHEAD:         .res    1              ; the next slot the interrupt writes
 RXTAIL:         .res    1              ; the next slot TTYIN reads
 RXLOST:         .res    2              ; overruns the chip flagged (OE seen), since the last flush
-RXFLG:          .res    1              ; RX_STOPPED: the ring full, COM1's data interrupt off
+RXFLG:          .res    1              ; RX_STOPPED: the ring full, COM1's data interrupt off; RX_RTSHELD
+SERMCR:         .res    1              ; COM1's MCR as OODOS has it (SER_MCR, RTS off while held)
+SERFLOW:        .res    1              ; bit 0: COM1's RTS/CTS flow control on (DEVINI sets it)
+SERFCR:         .res    1              ; COM1's FCR as OODOS wrote it (FCR can't be read)
+TXFREE:         .res    1              ; COM1's transmit FIFO's free slots as TTYPUT counts them
 
 .segment "RES2"
 
-; ID 6, not the tick alone (irq.s's DEAF62, R62_ID6): COM1's byte into the
-; ring, if COM1 has one (its data interrupt, at the trigger of 1 byte, is
-; then what is pending: another waiting interrupts again after the RTI); else
-; DEAFEN, as before, which also puts back an IER a program changed. With the
-; receiver stopped COM1 isn't interrupting (its data interrupt is off) and its
-; bytes stay in its FIFO. With no serial card there is nothing to read:
-; DEAFEN. Interrupts off.
-SERID6:         BIT     VIAL
-                BPL     @deaf          ; no serial card
-                LDA     RXFLG
-                BNE     @deaf
+; ID 6, not the tick alone (irq.s's DEAF62, R62_ID6, for INTSTAT's UART and
+; LPT bits): COM1's bytes into the ring while its LSR says DR (the trigger's
+; 8, or what the timeout found), then RTS dropped if the ring's room is down
+; to RX_LOW (RXHOLD). No byte waiting, or the receiver stopped (its data
+; interrupt is off, so this isn't it), is another source: DEAFEN, which also
+; puts back an IER a program changed. Only with the serial card (the
+; dispatcher sends ID 6 to DEAFEN without one). Interrupts off.
+SERID6:         BIT     RXFLG
+                BMI     @deaf          ; RX_STOPPED
                 LDA     COM1 + UART_LSR
                 BIT     #UART_LSR_DR
-                BNE     RXPUT
+                BEQ     @deaf
+@more:          JSR     RXPUT          ; carry set: the ring full, the rest left in the FIFO
+                BCS     @done
+                LDA     RXTAIL         ; the room: tail - head - 1, looked at each byte (a sender
+                CLC                    ;   faster than the line, as the emulator's waiting one is,
+                SBC     RXHEAD         ;   could keep this loop going past it)
+                CMP     #RX_LOW + 1
+                BCC     @hold
+@next:          LDA     COM1 + UART_LSR ; (425 ns after RBR's read: a load and its wait take longer)
+                BIT     #UART_LSR_DR
+                BNE     @more
+@done:          RTS
+@hold:          JSR     RXHOLD
+                BRA     @next
 @deaf:          JMP     DEAFEN
 
-; COM1's byte into the ring, A its LSR as read with DR set; or, the ring
-; full, the byte left in the FIFO, the data interrupt off, RX_STOPPED. The
-; event area's EV_RXCNT counts it (W1 on the area's block and back, as TICK
-; writes EV_MS). Interrupts off; W0 the system block. Uses A, X and Y.
+; The ring's room at RX_LOW or less: RTS dropped (RX_RTSHELD), if flow
+; control is on and it isn't held already. Interrupts off.
+RXHOLD:         LDA     #RX_RTSHELD
+                BIT     RXFLG
+                BNE     @done          ; held already
+                LDA     SERFLOW
+                LSR     A
+                BCC     @done          ; no flow control
+                LDA     #RX_RTSHELD
+                TSB     RXFLG
+                LDA     SERMCR
+                AND     #<~UART_MCR_RTS
+                STA     SERMCR
+                STA     COM1 + UART_MCR
+@done:          RTS
+
+; COM1's byte into the ring, A its LSR as read with DR set, carry clear; or,
+; the ring full, the byte left in the FIFO, the data interrupt off,
+; RX_STOPPED, carry set. The event area's EV_RXCNT counts it (W1 on the
+; area's block and back, as TICK writes EV_MS). Interrupts off; W0 the
+; system block. Uses A, X and Y.
 RXPUT:          LDY     RXHEAD
                 INY
                 CPY     RXTAIL
@@ -78,33 +120,48 @@ RXPUT:          LDY     RXHEAD
                 INC     A
                 STA     (EVP),Y
                 STX     NB_WIN1
-@done:          RTS
+@done:          CLC
+                RTS
 @full:          STZ     COM1 + UART_IER ; the data interrupt off (the only one OODOS enables)
                 LDA     #RX_STOPPED
-                STA     RXFLG
+                TSB     RXFLG
+                SEC
                 RTS
 
 ; The receiver started again: not stopped, its interrupt on, then the bytes
-; the FIFO holds taken while the ring has room (they raise nothing that
-; isn't served here). From TTYIST and TTYIN (bios.s), with room in the
-; ring; interrupts off.
-SRPULL:         STZ     RXFLG
+; the FIFO holds taken while the ring has room, at most 16 (they raise nothing
+; that isn't served here). An OE seen with no byte is counted too. From
+; TTYIST and TTYIN (bios.s's TTYPULL), and function 85; interrupts off.
+SRPULL:         LDA     #RX_STOPPED
+                TRB     RXFLG
                 LDA     #UART_IER_DATA
                 STA     COM1 + UART_IER
 @more:          LDA     COM1 + UART_LSR
                 BIT     #UART_LSR_DR
-                BEQ     @done
+                BEQ     @none
                 JSR     RXPUT
-                LDA     RXFLG
-                BEQ     @more
+                BCC     @more          ; until empty, or the ring full again
+                BRA     @room
+@none:          AND     #UART_LSR_OE
+                BEQ     @room
+                INC     RXLOST
+                BNE     @room
+                INC     RXLOST + 1
+@room:          LDA     RXTAIL
+                CLC
+                SBC     RXHEAD
+                CMP     #RX_LOW + 1
+                BCS     @done
+                JMP     RXHOLD
 @done:          RTS
 
-; The ring emptied, RXLOST 0, the receiver on, and what the chip held
-; dropped: the warm boot's (WBDMA, after DEAFEN), DEVINI's and SR_FLUSH's.
-; The FIFO's receive reset empties it whole, so a byte that comes during the
-; flush is either dropped with it or arrives after, to be taken as new: no
-; read leaves an interrupt behind (the 16550's sources are states, not a
-; flag set apart from the data). LSR read last: an OE from before cleared.
+; The ring emptied, RXLOST 0, the receiver on, RTS raised, and what the chip
+; held dropped: the warm boot's (WBDMA, after DEAFEN), DEVINI's and
+; SR_FLUSH's. The FIFO's receive reset empties it whole, so a byte that
+; comes during the flush is either dropped with it or arrives after, to be
+; taken as new: no read leaves an interrupt behind (the 16550's sources are
+; states, not a flag set apart from the data). LSR read last: an OE from
+; before cleared.
 RXFLUSH:        PHP
                 SEI
                 STZ     RXHEAD
@@ -112,8 +169,13 @@ RXFLUSH:        PHP
                 STZ     RXLOST
                 STZ     RXLOST + 1
                 STZ     RXFLG
-                LDA     #UART_FCR_ON | UART_FCR_RXRST
-                STA     COM1 + UART_FCR ; the receive FIFO emptied (the trigger 1 byte)
+                LDA     #SER_FCR
+                STA     SERFCR
+                ORA     #UART_FCR_RXRST
+                STA     COM1 + UART_FCR ; the receive FIFO emptied
+                LDA     #SER_MCR
+                STA     SERMCR
+                STA     COM1 + UART_MCR
                 LDA     #UART_IER_DATA
                 STA     COM1 + UART_IER
                 LDA     COM1 + UART_LSR
@@ -121,27 +183,25 @@ RXFLUSH:        PHP
                 RTS
 
 ; DEAFEN's part (irq.s): COM1 as OODOS has it, a program's changes undone:
-; IER the data interrupt alone (none while RX_STOPPED), MCR DTR, RTS and
-; OUT2 (no loopback), FCR the FIFOs on at the trigger 1 byte (a write that
-; keeps them: only a change of bit 0 empties them); and bytes it holds
-; taken, since nothing might raise them again. With no serial card,
-; nothing.
+; IER the data interrupt alone (none while RX_STOPPED), MCR SERMCR (DTR,
+; OUT2, RTS unless held; no loopback), FCR SERFCR (a write that keeps the
+; FIFOs: only a change of bit 0 empties them); and bytes it holds taken,
+; since nothing might raise them again. With no serial card, nothing.
 RXDEAF:         BIT     VIAL
                 BPL     @done
-                LDA     #UART_FCR_ON
+                LDA     SERFCR
                 STA     COM1 + UART_FCR
-                LDA     #UART_MCR_DTR | UART_MCR_RTS | UART_MCR_OUT2
+                LDA     SERMCR
                 STA     COM1 + UART_MCR
-                LDA     RXFLG
-                BNE     @off
+                BIT     RXFLG
+                BMI     @off           ; RX_STOPPED
                 LDA     #UART_IER_DATA
                 STA     COM1 + UART_IER
 @more:          LDA     COM1 + UART_LSR
                 BIT     #UART_LSR_DR
                 BEQ     @done
                 JSR     RXPUT
-                LDA     RXFLG
-                BEQ     @more
+                BCC     @more
 @done:          RTS
 @off:           STZ     COM1 + UART_IER
                 RTS
@@ -198,6 +258,7 @@ SRSTAT:         PHP
                 LDA     RXLOST + 1
                 STA     T2
                 LDA     RXFLG
+                AND     #RX_STOPPED
                 BEQ     @flags
                 LDA     #SF_STOPPED
 @flags:         STA     T3

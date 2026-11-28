@@ -170,10 +170,21 @@ DISPATCH:       PHY
                 AND     #NB_IRQ_VIA
                 BNE     @novia
                 BIT     VIAL
-                BMI     @isvia
-                JSR     DEAF62         ; no serial card: SERID6 finds none, so DEAFEN
-                BRA     @novia         ; then the video card's, as with one
-@isvia:         JSR     VIASRV
+                BPL     @nocard
+                LDA     SER_INTSTAT    ; which of the card's parts
+                BIT     #SER_INT_VIA
+                BNE     @via
+                JSR     DEAF62         ; a UART's or the LPT's: COM1's bytes (SERID6), or DEAFEN
+                BRA     @novia
+@nocard:        LDX     #R62_DEAF      ; ID 6 with no serial card: a stray
+                JSR     CALL62
+                BRA     @novia
+@via:           PHA
+                JSR     VIASRV
+                PLA
+                AND     #SER_INT_COM1 | SER_INT_COM2 | SER_INT_LPT
+                BEQ     @novia
+                JSR     DEAF62
 @novia:         LDA     NB_IRQH
                 AND     #NB_IRQ_VIDEO
                 BNE     @novideo
@@ -201,16 +212,14 @@ IRQEND:         RTI                    ; (test_oodos_input times the dispatcher 
 ; The VIA (cold boot found the serial card: VIAL): OODOS enables none of its
 ; interrupts (the tick is the bridge's), so any flag enabled is a stray:
 ; turned off, its flag cleared. A program's timer 1 is polled only, so this
-; never reads T1CL. Nothing at all: the card's COM1, on the same ID: its
-; bytes into the ring (SERID6), or DEAFEN.
+; never reads T1CL. (INTSTAT's bit 3 says the VIA is interrupting.)
 VIASRV:         LDA     VIA_IFR
                 AND     VIA_IER
                 AND     #<~VIA_IER_SET
                 BEQ     @none
                 STA     VIA_IER        ; bit 7 clear: these off
                 STA     VIA_IFR        ; and their flags
-                RTS
-@none:          ; fall through
+@none:          RTS
 
 ; ID 6's other source, the card's COM1 (serial.s's SERID6, which DEAFENs if
 ; it isn't COM1), in block 62's code window, whatever W3 has; CALL62,

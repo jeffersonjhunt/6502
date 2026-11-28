@@ -79,7 +79,16 @@ namespace
     struct Passes
     {
         std::map<unsigned, unsigned> bytes; ///< cycles, and how many passes took them
+        std::vector<std::pair<unsigned, unsigned>> takes; ///< each pass that took bytes alone: the bytes, its cycles
         unsigned longest{0};
+        /// The cycles a byte over the passes that took bytes alone.
+        double per_byte() const
+        {
+            uint64_t b = 0, c = 0;
+            for (const auto &[k, n] : takes)
+                b += k, c += n;
+            return b ? static_cast<double>(c) / static_cast<double>(b) : 0;
+        }
         unsigned max_byte() const { return bytes.empty() ? 0 : bytes.rbegin()->first; }
         unsigned n() const
         {
@@ -122,8 +131,11 @@ namespace
             {
                 const unsigned c = static_cast<unsigned>(r.cpu->cycles() + 6 - c0);
                 out.longest = std::max(out.longest, c);
-                if (rxhead(r) == static_cast<uint8_t>(head + 1) && r.phys(frames) == f && ms_count(r) == m && !ticked)
+                const unsigned k = static_cast<uint8_t>(rxhead(r) - head);
+                if (k == 1 && r.phys(frames) == f && ms_count(r) == m && !ticked)
                     ++out.bytes[c];
+                if (k >= 1 && r.phys(frames) == f && ms_count(r) == m && !ticked)
+                    out.takes.push_back({k, c});
                 in = false;
             }
         };
@@ -172,22 +184,32 @@ TEST(a_paced_burst_while_a_program_is_busy_arrives_whole_and_in_order)
     CHECK_EQ(r.com().overruns(), 0u);
 }
 
-TEST(a_paste_longer_than_the_ring_by_the_waiting_sender_arrives_whole)
+TEST(a_paste_longer_than_the_ring_by_the_waiting_sender_arrives_whole_through_rts)
 {
     // T2: 600 bytes by the waiting sender (each offered until the chip takes it, as the console and the
-    // WebUI's Terminal send) into a program busy for about 0.9 s: the ring fills, the last bytes wait in the
-    // FIFO with its data interrupt off, the sender waits, and reading pulls the rest through: 600 in order,
-    // none dropped at full.
+    // WebUI's Terminal send, which wait while RTS is low or the FIFO is full) into a program busy for about
+    // 0.9 s: the ring's room falls to RX_LOW, RTS drops and the sender waits, so the ring never fills (no
+    // RX_STOPPED); reading raises RTS again at RX_HIGH, and all 600 come in order, none dropped. Must fail with
+    // RX_LOW 0 (RTS held only when the ring is full: the ring stops).
     CcpRig r;
     REQUIRE(r.ok);
     const std::string data = pattern(600, 1);
+    const uint32_t flg = SYS_BLOCK_PHYS + sym("RXFLG");
+    bool held = false, stopped = false;
     const size_t from = start(r, "sertest.com", " R14");
     for (const char c : data)
         for (int i = 0; i < 100'000 && !r.com().receive(static_cast<uint8_t>(c)); ++i)
+        {
+            held = held || !r.com().rts();
+            stopped = stopped || (r.phys(flg) & 0x80);
             r.run(200);
+        }
     const std::string o = ran(r, from);
     CHECK_EQ(field(o, "N"), sums(data));
     CHECK_EQ(field(o, "S7"), std::string("00"));
+    CHECK(held);
+    CHECK(!stopped);
+    CHECK(r.com().rts()); // raised again once read
 }
 
 TEST(a_paced_stream_past_a_full_ring_keeps_its_first_271_and_the_chip_overruns_the_rest)
@@ -203,6 +225,47 @@ TEST(a_paced_stream_past_a_full_ring_keeps_its_first_271_and_the_chip_overruns_t
     const std::string o = ran(r, from);
     CHECK_EQ(field(o, "N"), sums(data.substr(0, 271)));
     CHECK_EQ(r.com().overruns(), 129u);
+}
+
+TEST(a_burst_s_tail_below_the_trigger_comes_by_the_timeout_with_no_bdos_call)
+{
+    // U4: 203 bytes at 19,200 into a program busy (no BDOS call) with a layout-2 area open: the FIFO's trigger of 8
+    // takes 200 of them, and the last 3, below it, come by the character timeout (4 character times later), as
+    // data, not a stray: all 203 in the ring while the program is still busy, and no DEAFEN (the USB card's events
+    // for the area stay on). Must fail with SERID6 serving IIR's data ($04) alone.
+    CcpRig r;
+    REQUIRE(r.ok);
+    const std::string data = pattern(203, 14);
+    const size_t from = start(r, "sertest.com", " R062");
+    const uint32_t evon = SYS_BLOCK_PHYS + sym("EVON");
+    for (int i = 0; i < 100 && !r.phys(evon); ++i)
+        r.run(1000);
+    const uint8_t head0 = rxhead(r);
+    r.com().send_paced(data);
+    for (int i = 0; i < 1000 && r.com().paced_waiting(); ++i)
+        r.run(1000);
+    r.run(6 * BYTE_CYCLES); // the timeout's 4 character times, and some
+    CHECK_EQ(static_cast<uint8_t>(rxhead(r) - head0), 203);
+    CHECK_EQ(r.com().rx_count(), 0u);
+    CHECK_EQ(r.machine->bus().peek(0xC5B0), 0x0F); // USB_IEN: no DEAFEN
+    CHECK(r.out.find("\r\nN ", from) == std::string::npos); // still busy
+    CHECK_EQ(field(ran(r, from), "N"), sums(data));
+}
+
+TEST(output_waits_while_the_far_end_holds_cts_low)
+{
+    // U4: RTS/CTS on COM1 (the owner's answer 2): with CTS low TTYPUT sends nothing; the prompt a program's end
+    // prints comes once CTS rises. Must fail with TTYPUT not looking at CTS.
+    CcpRig r;
+    REQUIRE(r.ok);
+    const size_t from = start(r, "sertest.com", " Z04"); // busy about 185 ms, then the warm boot's prompt
+    r.run(ms(20));
+    r.com().set_cts(false);
+    const size_t held = r.out.size();
+    r.run(ms(600));
+    CHECK_EQ(r.out.size(), held);
+    r.com().set_cts(true);
+    CHECK(r.until("\r\nA>", ms(500), from));
 }
 
 TEST(a_paced_stream_costs_the_tick_nothing)
@@ -245,12 +308,15 @@ TEST(a_paced_stream_costs_the_tick_nothing)
     CHECK_EQ(r.com().overruns(), 0u);
 }
 
-TEST(a_byte_costs_the_dispatcher_320_cycles_at_most_and_no_pass_reaches_a_character_time)
+TEST(a_stream_costs_the_dispatcher_111_cycles_a_byte_or_141_with_an_area_and_no_pass_reaches_a_character_time)
 {
-    // T6: the dispatcher's pass for a byte alone (no tick, no frame with it), the interrupt's 7 and the RTI
-    // included, with no event area and with a layout 1 area (EV_RXCNT written through W1): at most 320
-    // cycles, the plan's gate. And no pass of any kind through the stream is as long as a character time
-    // (3,729 at 19,200): the FIFO would cover a few, but the ring's service shouldn't need it.
+    // T6 (OODOS 0.23, the FIFO at the trigger of 8): the dispatcher's passes that took bytes and nothing else (no
+    // tick, no frame), the interrupt's 7 and the RTI included, over a paced stream of 200 bytes, with no event area
+    // and with a layout 1 area (EV_RXCNT written through W1): their cycles over the bytes they took, at most the
+    // record's figure + 4 (a record: the figures it was set from are printed). And no pass of any kind through the
+    // stream is as long as a character time (3,729 at 19,200).
+    const double ceiling[2] = {111.2, 141.2}; // set 2026-11-28 (U4) at 107.2 and 137.2, + 4
+    int i = 0;
     for (const char *tail : {" R06", " R061"})
     {
         CcpRig r;
@@ -258,12 +324,44 @@ TEST(a_byte_costs_the_dispatcher_320_cycles_at_most_and_no_pass_reaches_a_charac
         const size_t from = start(r, "sertest.com", tail);
         r.com().send_paced(pattern(200, 5));
         const Passes p = time_passes(r, [&] { return r.com().paced_waiting() == 0; }, ms(400));
-        p.print(tail);
-        CHECK(p.n() >= 150);
-        CHECK(p.max_byte() <= 320);
+        unsigned bytes = 0;
+        for (const auto &[k, c] : p.takes)
+            bytes += k;
+        std::printf("  %s: %.1f cycles a byte over %zu passes taking %u bytes; longest pass %u\n", tail, p.per_byte(),
+                    p.takes.size(), bytes, p.longest);
+        CHECK(bytes >= 150);
+        CHECK(p.per_byte() <= ceiling[i++]);
         CHECK(p.longest < BYTE_CYCLES);
         ran(r, from);
         CHECK_EQ(r.com().overruns(), 0u);
+    }
+}
+
+TEST(a_lone_key_costs_the_dispatcher_320_cycles_at_most)
+{
+    // T6b: a byte alone, below the trigger, comes by the timeout 4 character times later: that pass, with no event
+    // area and with a layout 1 area, at most 320 cycles (the plan's gate since the ring) and the record's figure + 4.
+    const unsigned ceiling[2] = {288u, 318u}; // set 2026-11-28 (U4) at 284 and 314, + 4
+    int i = 0;
+    for (const char *tail : {" R04", " R041"})
+    {
+        CcpRig r;
+        REQUIRE(r.ok);
+        const size_t from = start(r, "sertest.com", tail);
+        r.run(ms(20));
+        Passes p;
+        for (int k = 0; k < 5; ++k) // five lone keys, 20 ms apart
+        {
+            r.com().send_paced("k");
+            const Passes q = time_passes(r, [] { return false; }, ms(20));
+            for (const auto &[c, n] : q.bytes)
+                p.bytes[c] += n;
+        }
+        p.print(tail);
+        CHECK(p.n() >= 4);
+        CHECK(p.max_byte() <= 320);
+        CHECK(p.max_byte() <= ceiling[i++]);
+        ran(r, from);
     }
 }
 

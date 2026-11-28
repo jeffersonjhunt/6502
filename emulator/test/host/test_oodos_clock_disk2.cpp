@@ -106,6 +106,40 @@ TEST(a_disk_ii_read_with_an_event_area_open_reads_right)
     CHECK_EQ(field(o, "KREAD"), std::string("00 00")); // read back as written, the mirror running
 }
 
+TEST(a_paced_stream_during_a_disk_ii_read_loses_nothing_rts_holding_it_over_each_field)
+{
+    // U4: 200 bytes at 19,200 from a sender that honours RTS, begun as the driver masks its first field (a sector
+    // with interrupts off, 12-16 ms, more than COM1's 16-byte FIFO holds at 19,200: 23 bytes): D2MASK drops RTS for
+    // each field and D2UNM raises it, so all 200 are sent and none overruns COM1's FIFO, and the file reads right
+    // (what came is the console's, PIP's break check dropping it, then the warm boot's flush). Must fail with
+    // D2MASK leaving RTS up (bytes lost while the interrupts are off).
+    Dr r;
+    REQUIRE(r.ok);
+    const uint16_t d2mask = sym("D2MASK");
+    bool masked = false, held = false;
+    r.watch = [&](uint16_t pc) {
+        masked = masked || (pc == d2mask && r.nb(2) == 30);
+        held = held || (masked && !r.com().rts());
+    };
+    const size_t from = r.out.size();
+    r.type("pip m:=o:pattern.bin\r");
+    for (int i = 0; i < 20000 && !masked; ++i)
+        r.run(1000);
+    if (!masked)
+        r.tail();
+    REQUIRE(masked);
+    std::string data;
+    for (unsigned i = 0; i < 200; ++i)
+        data += static_cast<char>('A' + i % 26); // no ^C, which PIP's break check would take for one
+    r.com().send_paced(data, 0, true);
+    CHECK(r.until("\r\nA>", ms(20000), from));
+    r.watch = nullptr;
+    CHECK_EQ(r.com().paced_waiting(), 0u);
+    CHECK_EQ(r.com().overruns(), 0u);
+    CHECK(held);
+    CHECK(m_data(r, 0, "PATTERN BIN") == records(gen(20000, 5))); // and read right
+}
+
 int main()
 {
     if (!std::ifstream(P6).good())

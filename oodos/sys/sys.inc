@@ -183,6 +183,7 @@ C62_CLK         = 0                    ;     CLKINIT, the clocks
 C62_BINIT       = 2                    ;     BINIT (its screen cleared by DMAGO)
 C62_MFMT        = 4                    ;     MFORMAT (M:'s directory, by COPY and DMAGO)
 C62_PUT         = 6                    ;     COLDCH to the console (its scroll by DMAGO)
+R62_DEAF        = 8                    ;   DEAFEN: ID 6 with no serial card (irq.s)
 DRV_HEAD        = $8000                ; a driver block's head in W2: JMP (its table,X) (CALL61, CALLDSK)
 D2_INIT         = 0                    ; irq.s's CALLDSK: disk2.s's D2TAB, D2INIT (block 30)
 D2_START        = 2                    ;   D2START, drive D2DRV
@@ -201,8 +202,13 @@ R61_BELL        = 12                   ;   SBELL: the console's bell (crt.s's BE
 R61_HKON        = 14                   ;   a debug build's HKON and HOOKCOST: a hook's cycles
 R61_HKCOST      = 16                   ;   counted (irq.s)
 
-; The serial line (serial.s): RXFLG's
-RX_STOPPED      = $01                  ; RXFLG: the ring full, COM1's data interrupt off
+; The serial line (serial.s): RXFLG's, and the ring's flow control
+RX_STOPPED      = $80                  ; RXFLG: the ring full, COM1's data interrupt off (bit 7: BIT tests it)
+RX_RTSHELD      = $02                  ; RXFLG: RTS held low, the ring's room at RX_LOW or less
+RX_LOW          = 48                   ; room at which RTS drops: the sender's FIFO, ours, a margin
+RX_HIGH         = 128                  ; room at which it rises again
+SER_FCR         = UART_FCR_ON | UART_FCR_T8 ; COM1's FCR under OODOS: the FIFOs on, the trigger 8 bytes
+SER_MCR         = UART_MCR_DTR | UART_MCR_RTS | UART_MCR_OUT2 ; COM1's MCR, RTS not held
 
 ; Block 62's routine `target` from block 60 or 61 (the BDOS's or the BIOS's
 ; code: not W3), with W3 on block 62 for the call and back after. Uses A.

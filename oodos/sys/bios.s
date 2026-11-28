@@ -120,7 +120,8 @@
 .exportzp TYEAR, TMONTH, TDATE, SRCP, DSTP, DCOUNT
 .exportzp DMABANK, CURBANK, XPEND      ; WARM resets them
 .export TESC                           ; and TTYOUT's escape state
-.import RXHEAD, RXTAIL, RXLOST, SRPULL, RXFLUSH  ; serial.s's
+.import RXHEAD, RXTAIL, RXLOST, RXFLG, SERMCR, SERFLOW, TXFREE, SRPULL, RXFLUSH  ; serial.s's
+.importzp VIAL                         ; irq.s's: the serial card is fitted
 
 DPB_LEN         = 17
 DPH_LEN         = 25
@@ -364,11 +365,37 @@ TTYIN:          JSR     TTYIST
                 JSR     TTYPULL
                 PLA
                 RTS
-; SRPULL if COM1's data interrupt is off, with interrupts off. Keeps Y.
-TTYPULL:        LDA     COM1 + UART_IER
+; RTS raised if it is held and the ring's room is back to RX_HIGH; then
+; SRPULL, with interrupts off, if COM1's data interrupt is off (the ring was
+; full, or a program's IER) or the ring is empty (bytes below the trigger
+; wait in the FIFO for the timeout, 4 character times: taken now instead).
+; Keeps Y.
+TTYPULL:        LDA     #RX_RTSHELD
+                BIT     RXFLG
+                BEQ     @pull
+                LDA     RXTAIL         ; the room: tail - head - 1
+                CLC
+                SBC     RXHEAD
+                CMP     #RX_HIGH
+                BCC     @pull
+                PHP
+                SEI
+                LDA     #RX_RTSHELD
+                TRB     RXFLG
+                LDA     SERMCR
+                ORA     #UART_MCR_RTS
+                STA     SERMCR
+                STA     COM1 + UART_MCR
+                PLP
+@pull:          BIT     VIAL
+                BPL     @on            ; no serial card
+                LDA     COM1 + UART_IER
                 AND     #UART_IER_DATA
+                BEQ     @go
+                LDA     RXHEAD
+                CMP     RXTAIL
                 BNE     @on
-                PHY
+@go:            PHY
                 PHP
                 SEI
                 CALLRES SRPULL
@@ -471,18 +498,31 @@ TTYDEC:         LDX     #'0' - 1       ; the tens
 @units:         PLA
                 ; fall through
 
-; COM1's transmit FIFO empty (LSR's THRE), then the character into it, as
-; the ROM's ECHO does: a few cycles while the line keeps up, a character's
-; time (3,729 cycles at 19,200) when it doesn't. Reading LSR clears its OE,
-; so an overrun seen here is counted in RXLOST, as RXPUT counts one (with
-; interrupts off: the dispatcher's RXPUT counts there too). Uses A; keeps X
-; and Y.
+; The character into COM1's transmit FIFO: while flow control is on, once CTS
+; is asserted; then at once while TXFREE counts a free slot, else once LSR's
+; THRE says the FIFO is empty (16 free again). So a line of text goes out at
+; the line's rate with the CPU free for 16 characters at a time. Reading LSR
+; clears its OE, so an overrun seen here is counted in RXLOST, as RXPUT
+; counts one (with interrupts off: the dispatcher's RXPUT counts there too).
+; (It runs before CLKINIT has looked for the card: the cold boot's greeting.)
+; Uses A; keeps X and Y.
 TTYPUT:         PHA
+                LDA     SERFLOW
+                LSR     A
+                BCC     @free
+@cts:           LDA     COM1 + UART_MSR
+                AND     #UART_MSR_CTS
+                BEQ     @cts           ; the far end not ready: wait
+@free:          LDA     TXFREE
+                BNE     @room
 @thre:          LDA     COM1 + UART_LSR
                 BIT     #UART_LSR_OE
                 BNE     @lost
 @ok:            AND     #UART_LSR_THRE
                 BEQ     @thre
+                LDA     #UART_FIFO
+                STA     TXFREE
+@room:          DEC     TXFREE
                 PLA
                 STA     COM1 + UART_THR
                 RTS
@@ -506,10 +546,11 @@ DEVINI:         CMP     #DEV_CRT
                 STZ     COM1 + UART_DLM
                 LDA     #UART_LCR_8N1
                 STA     COM1 + UART_LCR
-                LDA     #UART_MCR_DTR | UART_MCR_RTS | UART_MCR_OUT2
-                STA     COM1 + UART_MCR
+                LDA     #1             ; RTS/CTS on (the owner's answer 2)
+                STA     SERFLOW
+                STZ     TXFREE         ; THRE is looked at before the first byte
                 CALLRES RXFLUSH        ; the FIFOs on and the receive one emptied, the ring empty,
-@done:          RTS                    ;   the data interrupt on
+@done:          RTS                    ;   MCR DTR, RTS and OUT2, the data interrupt on
 
 DEVTBL:         LDA     #<CHRTBL
                 LDX     #>CHRTBL

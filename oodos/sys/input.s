@@ -88,7 +88,8 @@ IRQY:           .res    1              ; IRQOTH's: IRQH's bits that aren't stray
 R62:            JMP     (R62TAB,X)
 R62TAB:         .word   SERID6, IRQOTH, L2TICK ; (SERID6: serial.s's)
                 .word   COLD62         ; move.s's, cold boot's door
-.assert R62_ID6 = 0 && R62_OTHER = 2 && R62_TICK = 4 && R62_COLD = 6, error, "R62TAB is in sys.inc's R62_* order"
+                .word   DEAFEN         ; ID 6 with no serial card (irq.s)
+.assert R62_ID6 = 0 && R62_OTHER = 2 && R62_TICK = 4 && R62_COLD = 6 && R62_DEAF = 8, error, "R62TAB is in sys.inc's R62_* order"
 
 BITS:           .byte   $01, $02, $04, $08, $10, $20, $40, $80
 

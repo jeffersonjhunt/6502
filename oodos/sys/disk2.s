@@ -103,6 +103,7 @@
         .endif
 .endmacro
 .importzp TMP, SPTR
+.import SERMCR, SERFLOW                ; serial.s's: COM1's MCR and flow control
 .export D2DRV, D2TGT, D2FS, D2GOTF     ; the BIOS's: CALLDSK's arguments, and an answer
 .export D2WRIT, D2DMAS                 ; common.s's NMI: a write cut short
 .export D2BLK                          ; the BIOS's: the buffer's block, for W1
@@ -527,11 +528,19 @@ ADDR:           JSR     D2UNM          ; on while it looks
                 SEC
                 RTS
 
-; Interrupts off for a field, if they aren't already.
+; Interrupts off for a field, if they aren't already; and COM1's RTS
+; dropped while flow control is on, so the far end stops before its bytes
+; outrun the FIFO (16 bytes, 8.3 ms at 19,200; a field is 12-16 ms).
 D2MASK:         LDA     D2MSK
                 BNE     @on
                 SEI
                 INC     D2MSK
+                LDA     SERFLOW
+                LSR     A
+                BCC     @on
+                LDA     SERMCR
+                AND     #<~UART_MCR_RTS
+                STA     COM1 + UART_MCR
 @on:            RTS
 
 ; Interrupts back on after a field, if the caller had them on (the event
@@ -540,6 +549,8 @@ D2MASK:         LDA     D2MSK
 D2UNM:          LDA     D2MSK
                 BEQ     @off
                 STZ     D2MSK
+                LDA     SERMCR         ; COM1's RTS as the ring has it
+                STA     COM1 + UART_MCR
                 LDA     D2CP
                 AND     #$04           ; I: the caller's
                 BNE     @off

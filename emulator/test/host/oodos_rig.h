@@ -408,9 +408,12 @@ namespace oodos_rig
                      : static_cast<unsigned char>(c) < 32 ? "^" + std::string(1, static_cast<char>(c + 64)) : std::string(1, c);
             std::printf("  the serial line's end:\n       %s\n", t.c_str());
         }
+        /// Where the serial line's output stood when type() last began: what came after it answers those keys.
+        size_t typed_at{0};
         /// Keys on the serial line, each offered until taken and echoed.
         void type(const std::string &keys)
         {
+            typed_at = out.size();
             for (const char k : keys)
             {
                 for (int i = 0; i < 2000 && !console->key(static_cast<uint8_t>(k)); ++i)
@@ -919,11 +922,12 @@ namespace oodos_rig
                 watch = before;
                 return hit || inside();
             }
-            /// After a ^C at the prompt (a warm boot): wait for the next prompt.
+            /// After a ^C at the prompt (a warm boot): wait for the next prompt, after where the output stood when
+            /// the ^C was typed (it can be out before type() returns: since OODOS 0.23 the console's output doesn't
+            /// hold the CPU a character time each, so a test-method change from "after type() returned").
             bool reprompt(const std::string &prompt = "A>", uint64_t budget = ms(3000))
             {
-                const size_t from = out.size();
-                return until(prompt, budget, from);
+                return until(prompt, budget, typed_at);
             }
 
             /// Type `line` and wait for a CR LF and `prompt` after its echo. @return all from the echo on
