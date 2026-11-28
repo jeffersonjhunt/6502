@@ -857,7 +857,8 @@ TEST(the_warm_boot_stops_a_programs_channel_5_copy_and_clears_its_count)
     CHECK_EQ(dma.peek_channel(5, DmaController::CARD), DmaController::CARD_NONE);
     for (unsigned n = 4; n < 7; ++n)
         CHECK_EQ(dma.peek_channel(n, DmaController::CTRL) & DmaController::ENABLE, 0);
-    CHECK_EQ(dma.peek(DmaController::IEN) & 0x20, 0);           // its interrupt off
+    CHECK_EQ(dma.peek(DmaController::IEN) & 0x20, 0);           // its interrupt off (already, by the dispatcher's DEAFEN
+                                                                // at channel 5's terminal count: not the warm boot's proof)
     CHECK_EQ(dma.peek_channel(7, DmaController::CTRL), DmaController::ENABLE); // the mirror's, left armed
     CHECK_EQ(dma.peek_channel(7, DmaController::CARD), 0x0D);
     CHECK_EQ(dma.peek(DmaController::CONTROL), control);  // as the program left it

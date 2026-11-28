@@ -6321,6 +6321,13 @@ touches the DMA registers). The ROM is BIOS 0.24 ([diag.md](diag.md#the-rom-bios
 - **The piece rule** (`sys.inc`: `PIECE_MASKED` 2,048 cycles, `PIECE_UNMASKED` 4,096), each size asserted: DMAGO 4 KB
   at one parity (words), 2 KB otherwise (DPIECE, chosen at entry); the port's pieces 4 KB in words, 2 KB for a fill
   (PPIECE); `DM_VCOPY`'s, masked, 2 KB at one parity, 1 KB otherwise; channel 2's 8 KB.
+- **What the bounds count** (review r1, the owner's disposition: docs only). The figures are for a piece that starts
+  at an even address. One that starts at an odd address takes one transfer more: a port piece 2,049 cycles masked,
+  a DMAGO block 4,098, a sound piece 4,097. Channel 2's pieces start with interrupts masked (from SNDIRQ, and under
+  SEI in DMALOAD), so the CPU is held for the whole piece; that is no worse than before WIDE.
+- **Cold boot's first screen clear** (CRTINIT's CLEAR, `crt.s`) runs before the warm boot's DMAWARM has put WIDE on
+  channel 3, so its 4,798-byte fill moves as bytes and its first piece is 8,192 cycles, over the 4,096 bound. Nothing
+  is waiting on the CPU then: the clocks and the mirror haven't started (review r1, docs only).
 
 ### Memory (`make -C oodos/sys sizes`) ###
 

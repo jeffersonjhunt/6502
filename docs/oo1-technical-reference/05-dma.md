@@ -191,7 +191,8 @@ module) still runs when REQ starts it: card to memory writes `$FF`, the floating
 
 OODOS's BIOS reads the SD card on channel 0 and copies M:, the RAM disk, on channel 3
 ([hw/oodos.md, "BIOS"](../../hw/oodos.md#bios)). Its pieces are sized by cycles, not bytes (the piece rule, OODOS
-0.21): a piece with interrupts on holds the CPU 4,096 cycles at most, one with them masked 2,048. Its copies on
+0.21): a piece with interrupts on holds the CPU 4,096 cycles at most, one with them masked 2,048 (one more cycle
+for a piece that starts at an odd address). Its copies on
 channel 3 (CARD `$18`, WIDE) go 4 KB at a time in words, or 2 KB in bytes when the two addresses' parities differ,
 4,096 cycles each with the CPU held, under the north bridge's tick (7,159 cycles), so a tick due is taken between the
 blocks, on time, and the millisecond mirror is never a tick late.
