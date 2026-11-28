@@ -2213,3 +2213,22 @@ revision 3"](design.md#sound-card-revision-3), stage 10 itself [above](#plan2-ca
 - **Room:** ROM block 31 5,007 bytes free before, 8,479 after (the players went; QUIET shrank to one write; the
   sender, BEEP and STOPALL came); block 22 682 before, 1,219 after (D22ZP 67 to 63); block 21 7,891 to 7,713. DIAG
   with BIOS 0.21: a quick run 60.3 s, a full run 171.6 s.
+
+## The ROM BIOS 0.23: north bridge revision 4 ##
+
+Status: **built** (2026-11-27: feat/nb-rev4's R1, R3 and R8). The bridge is [design.md, "The north bridge, revision
+4"](design.md#the-north-bridge-revision-4), its tests [hw/testing.md](testing.md#north-bridge-revision-4s-tests).
+
+- **The revision.** Stage 7 (`diag22.s`) takes `$D4` exactly; another revision SKIPs, not known to this build.
+  `hwname.s` knows `$D4` (`HW_NB_ID4`), and revision 3's `$D3` is gone from the ROM.
+- **Break** (QUIET; the diagnostics' QUIETM): MIRCTL `$40` (the mirror off, MLATE cleared), TBDIV 1 and SHCTL 0, as
+  any reset leaves them, beside TBCTL's `$C0`.
+- **NB13, the mirror and the divider** (after NB12), interrupts off: TBDIV reads 1; at n = 3, 10 ± 1 MSF in 30 ms;
+  at 0, none in 5 ms; DMA channel 7 by SELECT (MODE `$42`, COUNT 4, CARD `$0D`) on a tested block's first four bytes
+  with MIRE on: 3 ms on, MS0-MS3 within 1 and MLATE clear; with MIRE off, written no more. With no revision 2 DMA
+  controller the mirror's half SKIPs. Everything is put back whatever the outcome.
+- **NB14, the window shadow** (after NB13), interrupts off: SHBLK, SHW0 and SHW1H read back two patterns (SHW1H bits
+  3-0), SHCTL's SHE reads back set and clear; SHEXIT puts SHW0 (a tested block) in W0 a moment and SHW1H in WIN1H.
+  The vector fetch itself is left to the bench with the CPLD (the owner's answer 5, 2026-11-27).
+- A good run reports 34 tests passed (golden/romdiag.txt).
+

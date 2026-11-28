@@ -27,7 +27,7 @@ yet, [docs/tools/unwritten.txt](docs/tools/unwritten.txt) says so; go to hw/ and
 - **A program is a `.COM` (or `.PRL`) file on the card, not ROM.** It starts with `OODOS_HEADER`, runs at `$0300`,
   and ends with `JMP WBOOT`. Its zero page is `$00-$EF`; `$F0-$FF` is the RSXs'.
 - **Don't take over what OODOS owns:** interrupts and the vectors, the DMA channels, the north bridge's windows,
-  its common hole (HOLE), its timebase (TBCTL, MS0-MS3, TBSUB, MSS) and its random number registers (RNGST, RNGCNT,
+  its common hole (HOLE), its timebase (TBCTL, MS0-MS3, TBSUB, MSS, and revision 4's MIRCTL, TBDIVL-TBDIVH and the shadow's SHCTL-SHEXIT) and its random number registers (RNGST, RNGCNT,
   RNGDATA, `$19-$1B`: a program asks function 78), the sound card (revision 3, the only one OODOS drives: drive it
   through function 82 only), the VIA's IER and IFR, and its ACR but for
   timer 1's mode bits (7-6), and the serial line's receive (the 6551's CMD and its interrupt, its STATUS and DATA;

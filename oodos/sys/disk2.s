@@ -107,7 +107,6 @@
 .export D2WRIT, D2DMAS                 ; common.s's NMI: a write cut short
 .export D2BLK                          ; the BIOS's: the buffer's block, for W1
 .export D2LAST                         ; the BIOS's MEDIA: a stalled clock
-.import EVDIRTY                        ; irq.s's: the event area's counter written whole
 
 STEP_MS         = 3
 SETTLE_MS       = 15
@@ -535,14 +534,12 @@ D2MASK:         LDA     D2MSK
                 INC     D2MSK
 @on:            RTS
 
-; Interrupts back on after a field, if the caller had them on, the event
-; area's counter to be written whole. Keeps nothing but D2BUFH's and the
-; drive's state.
+; Interrupts back on after a field, if the caller had them on (the event
+; area's counter is the bridge's mirror, written all through). Keeps nothing
+; but D2BUFH's and the drive's state.
 D2UNM:          LDA     D2MSK
                 BEQ     @off
                 STZ     D2MSK
-                LDA     #1             ; the event area's counter written whole at the next tick (the
-                STA     EVDIRTY        ; bridge counted every millisecond meanwhile: N10)
                 LDA     D2CP
                 AND     #$04           ; I: the caller's
                 BNE     @off

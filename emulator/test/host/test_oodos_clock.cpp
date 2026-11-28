@@ -17,6 +17,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -104,11 +105,11 @@ TEST(function_80_says_oolib_s_version_and_72_keeps_its_10_bytes)
     CcpRig r;
     REQUIRE(r.ok);
     const std::string o = r.go("l1test.com", " I");
-    CHECK_EQ(field(o, "INFO"), std::string("13 2F"));        // interface 19 (51, 82 and 83 kept off blocks 58-63), frame and timing, input, sound, DMA, serial
-    CHECK_EQ(field(o, "INFOB"), std::string("132F0702"));    // both clocks and FC_T1 (a VIA), layouts to 2
+    CHECK_EQ(field(o, "INFO"), std::string("14 2F"));        // interface 20 (north bridge revision 4's mirror), frame and timing, input, sound, DMA, serial
+    CHECK_EQ(field(o, "INFOB"), std::string("142F0702"));    // both clocks and FC_T1 (a VIA), layouts to 2
     const std::string v = field(o, "VER");
     CHECK_EQ(v.size(), size_t{24});
-    CHECK_EQ(v.substr(0, 4), std::string("0013"));            // OODOS 0.19 (question 15)
+    CHECK_EQ(v.substr(0, 4), std::string("0014"));            // OODOS 0.20 (question 15)
     CHECK_EQ(v.substr(20), std::string("EEEE"));              // 10 bytes, as on main: 11 and 12 untouched
 }
 
@@ -397,7 +398,7 @@ TEST(an_interrupt_oodos_doesnt_answer_is_turned_off)
     REQUIRE(r.ok);
     Span s(r);
     const std::string o = r.go("l1test.com", " E");
-    CHECK_EQ(field(o, "ALIVE"), std::string("13 2F")); // FT_INFO answers: OOLIB 19, frame and timing, input, sound, DMA and serial
+    CHECK_EQ(field(o, "ALIVE"), std::string("14 2F")); // FT_INFO answers: OOLIB 20, frame and timing, input, sound, DMA and serial
     CHECK_EQ(field(o, "VIEN VIER"), std::string("01 80")); // vertical blank alone; none of the VIA's (N9: the tick is the bridge's)
     CHECK_EQ(r.machine->bus().peek(VIA_IER), 0x80);
     s.check("through it", 1);
@@ -464,8 +465,8 @@ TEST(without_the_via_the_6551_s_interrupt_is_served_and_its_key_kept)
 
 TEST(the_tick_is_the_bridge_s)
 {
-    // O1 (hw/design.md, "The north bridge, revision 3", N9). At the prompt the tick is north bridge revision 3's: TBCTL's MSIE
-    // set; the VIA has no interrupt of OODOS's on (IER $80: none), ACR $00, and timer 1's latch is as the test
+    // O1 (hw/design.md, "The north bridge, revision 3", N9). At the prompt the tick is the north bridge's: TBCTL's MSIE
+    // set, and (revision 4) TBDIV 0 and MIRCTL 0, so with no hook and no area no tick interrupts at all; the VIA has no interrupt of OODOS's on (IER $80: none), ACR $00, and timer 1's latch is as the test
     // left it before the cold boot ($1234: OODOS loads it no more); FT_INFO's clocks have FC_MS, and the
     // millisecond counter follows emulated time. Must fail with CLKINIT still loading timer 1.
     before_boot() = [](Rig &b) {
@@ -477,6 +478,8 @@ TEST(the_tick_is_the_bridge_s)
     REQUIRE(r.ok);
     r.run(ms(100));
     CHECK(r.bridge().tbctl() & BackplaneBridge::TB_MSIE);
+    CHECK_EQ(r.bridge().tbdiv(), 0); // revision 4: no hook, no area, no MSF (CLKINIT; the warm boot's WBDMA)
+    CHECK_EQ(r.bridge().mirctl(), 0);
     CHECK_EQ(r.machine->bus().peek(VIA_IER), 0x80);
     CHECK_EQ(r.machine->bus().peek(VIA_ACR), 0x00);
     CHECK_EQ(r.machine->bus().peek(VIA_T1LL) | r.machine->bus().peek(VIA_T1LH) << 8, 0x1234);
@@ -509,8 +512,9 @@ TEST(timer_1_is_the_program_s)
 
 TEST(the_tick_and_another_card_together)
 {
-    // Flag 5 (N9): the tick and the video card's vertical blank pending at once: L1TEST G holds interrupts off for
-    // about 20 ms (SEI, a spin, CLI), so both are waiting at its CLI. The dispatcher's long way serves both: TICK
+    // Flag 5 (N9): the tick and the video card's vertical blank pending at once: L1TEST GH (revision 4: with a tick
+    // hook every ms, since the bridge interrupts only for a hook or a layout-2 area) holds interrupts off for about
+    // 20 ms (SEI, a spin, CLI), so both are waiting at its CLI. The dispatcher's long way serves both: TICK
     // runs, the frame counts, and nothing is DEAFENed (the tick's IRQH bit 5 isn't taken for "any other card"), so
     // MSIE stays on. Must fail with bit 5 left unmasked in both the dispatcher's other-card test and IRQOTH's (it then
     // reaches R62_OTHER, which DEAFENs). Either mask alone, or the long way's JSR TICK alone, costs only a pass: the
@@ -539,7 +543,7 @@ TEST(the_tick_and_another_card_together)
             deafs += pc == deafen;
         }
     };
-    start(r, "l1test.com", " G");
+    start(r, "l1test.com", " GH");
     for (int i = 0; i < 100 && !(after && r.cpu->cycles() >= until); ++i)
         r.run(ms(5));
     const uint32_t frames = frame_count(r) - f0;
@@ -554,8 +558,8 @@ TEST(the_tick_and_another_card_together)
 
 TEST(ft_count_is_never_torn)
 {
-    // O2 (N10). An event area open, so the tick's handler reads MS0 itself (a new latch); L1TEST F calls FT_COUNT in a
-    // loop. At each call's SNAPIT the counter is put just before a carry into MS1 (set_ms), and the loop's own
+    // O2 (N10). A layout-2 event area open (L1TEST F2; revision 4: with layout 1 there is no tick interrupt), so the
+    // tick's handler reads MS0 itself each ms (a new latch: PADDUE's compare); L1TEST F calls FT_COUNT in a loop. At each call's SNAPIT the counter is put just before a carry into MS1 (set_ms), and the loop's own
     // period sweeps where in the copy the tick lands. Every result is whole: at least the count at the call and
     // at most the count after, never MS0 from one latch and MS1-MS3 from the handler's. Must fail with SNAPIT's
     // interrupts-off removed, or with MS1 read before MS0.
@@ -586,7 +590,7 @@ TEST(ft_count_is_never_torn)
             in = counting = false;
         }
     };
-    r.go("l1test.com", " F", ms(30'000));
+    r.go("l1test.com", " F2", ms(30'000));
     r.watch = nullptr;
     std::printf("  %u FT_COUNTs, %u with the tick inside SNAPIT's copy or around it\n", calls, landed);
     CHECK(calls >= 39'000);
@@ -594,103 +598,184 @@ TEST(ft_count_is_never_torn)
     CHECK_EQ(torn, 0u);
 }
 
-TEST(the_area_s_counter_is_whole_after_ticks_run_together)
+TEST(ev_ms_follows_ms_through_a_masked_hold_across_a_carry)
 {
-    // O3 (N10). An event area open (L1TEST GS); as GS turns interrupts off for 3 ms, from its second pass on, the
-    // counter is put 2 ms before a carry into MS3, so ticks run together across the carry (OVR). The pass that
-    // takes them, at the CLI, leaves the area's EV_MS whole, all four bytes, not the low byte alone. A pass whose
-    // hold a vertical blank fell in is left out: the frame's pass writes the area whole itself (EVALL). Must fail
-    // with OVR's test removed from TICK's area path.
+    // Revision 4: the area's EV_MS is the bridge's mirror (DMA channel 7, programmed at FT_OPEN), written each tick
+    // whatever the CPU's interrupt flag. L1TEST GS holds interrupts off for 3 ms a pass; from its second hold on,
+    // the counter is put 2 ms before a carry into MS3 (the area has it from the next tick's write, inside 2 ms).
+    // From then on, all through each hold and after it, EV_MS is MS or one behind (the tick landed, its write still
+    // to come), all four bytes. (It replaces the_area_s_counter_is_whole_
+    // after_ticks_run_together and a_late_tick_is_neither_lost_nor_left_flagged, whose path, TICK's area copy and
+    // its OVR long way, is gone.) Must fail with MIRON's address leaving out EV_MS.
     CcpRig r;
     REQUIRE(r.ok);
     const uint32_t area = l1("area");
-    const uint16_t tick = sym("TICK"), gsei = l1("GSEI"), gcli = l1("GCLI");
-    bool held = false, released = false;
-    unsigned holds = 0, checked = 0, wrong = 0;
-    uint32_t f0 = 0;
+    const uint16_t gsei = l1("GSEI");
+    const uint32_t evon = SYS_BLOCK_PHYS + sym("EVON");
+    unsigned holds = 0, checked = 0, wrong = 0, carries = 0;
+    bool jumped = false; // the test's set_ms, which no tick has mirrored yet
+    uint64_t at = 0;
     r.watch = [&](uint16_t pc) {
         if (pc == gsei && ++holds >= 2)
         {
             r.bridge().set_ms((r.bridge().ms() | 0x00FFFFFF) - 1);
-            f0 = frame_count(r);
-            held = true;
+            ++carries;
+            jumped = true;
+            at = r.cpu->cycles();
         }
-        else if (pc == gcli && held)
-            released = true; // the merged pass ran at the CLI, just before
-        else if (pc == tick && released)
+        if (holds >= 2 && r.phys(evon) != 0) // (not after GS's FT_CLOSE)
         {
-            const uint32_t got = word32(r, area + EV_MS), want = r.bridge().ms() - 1;
-            if (frame_count(r) == f0) // no frame in the hold
+            const uint32_t got = word32(r, area + EV_MS), now = r.bridge().ms();
+            if (jumped && now - got <= 1)
+                jumped = false; // the next tick's write: from here, every instruction
+            if (jumped)
             {
-                ++checked;
-                if (got != want && wrong++ < 3)
-                    std::printf("  the area's EV_MS $%08X, the bridge's $%08X before this tick\n", got, want);
+                if (r.cpu->cycles() - at > ms(2) && wrong++ < 3) // a tick and its write: well inside 2 ms
+                    std::printf("  2 ms after the jump the area's EV_MS is still $%08X\n", got);
+                return;
             }
-            held = released = false;
+            ++checked;
+            if (now - got > 1 && wrong++ < 3)
+                std::printf("  the area's EV_MS $%08X, the bridge's $%08X\n", got, now);
         }
     };
     start(r, "l1test.com", " GS");
     for (int i = 0; i < 100 && holds < 9; ++i)
         r.run(ms(5));
     r.watch = nullptr;
-    std::printf("  %u holds across a carry with no frame in them, %u not whole after\n", checked, wrong);
-    CHECK(checked >= 3);
+    std::printf("  %u holds across a carry, %u instructions checked, %u off\n", carries, checked, wrong);
+    CHECK(carries >= 6);
+    CHECK(checked > 10'000);
     CHECK_EQ(wrong, 0u);
 }
 
-TEST(a_late_tick_is_neither_lost_nor_left_flagged)
+TEST(a_closed_area_is_written_no_more)
 {
-    // Review r1's C1 (with T2). An event area open (L1TEST F). The tick that carries MS0 from $FF to $00 is served
-    // late, and the next tick lands inside TICK's area path, between its read of TBCTL and its acknowledge
-    // (bridge().inject_tick() there, as one lands: MS on one, MSF, and OVR since MSF is still set). The acknowledge
-    // clears only what TICK saw, so OVR stays, and the next tick writes the area whole: at the tick after that,
-    // EV_MS is the bridge's count, all four bytes, and OVR is clear again. Must fail with the acknowledge clearing
-    // OVR whatever it saw (the area 256 ms behind), or with the OVR path's acknowledge leaving OVR set (every later
-    // tick then takes the long way).
+    // Revision 4: once the area is closed the mirror writes it no more, and MIRCTL is 0: by FT_CLOSE (L1TEST A, in the
+    // 300 ms after its CLOSE), by JMP WBOOT (ZW), by ^C (ZC) and by Break (ZN). Each 100 ms after, EV_MS as it
+    // was. Must fail with FT_CLOSEX's MIROFF removed (the area written on after FT_CLOSE).
+    auto still = [](CcpRig &r, uint32_t at, const char *how) {
+        const uint32_t was = word32(r, at + EV_MS);
+        r.run(ms(100));
+        const uint32_t now = word32(r, at + EV_MS);
+        std::printf("  %s: MIRCTL $%02X; EV_MS %u, then %u\n", how, r.bridge().mirctl(), was, now);
+        CHECK_EQ(r.bridge().mirctl(), 0);
+        CHECK_EQ(now, was);
+    };
+    {
+        CcpRig r;
+        REQUIRE(r.ok);
+        const size_t from = start(r, "l1test.com", " A");
+        REQUIRE(r.until("CLOSE", ms(3000), from));
+        REQUIRE(r.until("\r", ms(500), r.out.find("CLOSE", from)));
+        still(r, l1("area"), "FT_CLOSE");
+        CHECK(r.until("\r\nA>", ms(3000), from));
+    }
+    {
+        CcpRig r;
+        REQUIRE(r.ok);
+        const size_t from = start(r, "l1test.com", " ZW");
+        REQUIRE(r.until("\r\nA>", ms(3000), from));
+        still(r, l1("area"), "JMP WBOOT");
+    }
+    {
+        CcpRig r;
+        REQUIRE(r.ok);
+        const size_t from = start(r, "l1test.com", " ZC");
+        REQUIRE(r.calls(CcpRig::C_READSTR_FN));
+        const uint32_t m0 = word32(r, l1("area") + EV_MS);
+        r.run(ms(50));
+        CHECK(word32(r, l1("area") + EV_MS) >= m0 + 49); // open: written meanwhile
+        r.type("\x03");
+        REQUIRE(r.until("\r\nA>", ms(2000), from));
+        still(r, l1("area"), "^C");
+    }
+    {
+        CcpRig r;
+        REQUIRE(r.ok);
+        start(r, "l1test.com", " ZN");
+        r.run(ms(100));
+        REQUIRE(r.bridge().mirctl() & BackplaneBridge::MIR_MIRE);
+        const size_t from = r.out.size();
+        r.cpu->nmi();
+        REQUIRE(r.until("\\\r", ms(1000), from));
+        still(r, l1("area"), "Break");
+    }
+}
+
+TEST(a_tick_hook_every_5_ms_runs_every_5_ms)
+{
+    // Revision 4: with no layout-2 area the bridge's divider is the hook's period (TBDIV 5), each MSF the hook due;
+    // with one (Y2) TBDIV is 1 and TICK counts the hook down itself. Either way about 200 calls in FT_DELAY's
+    // 1,000 ms. Must fail with TICK's no-area path counting the hook down as layout 2's does (every 25 ms).
+    for (const char *tail : {" Y", " Y2"})
+    {
+        CcpRig r;
+        REQUIRE(r.ok);
+        const std::string o = r.go("l1test.com", tail, ms(3000));
+        const std::vector<uint8_t> n = hexbytes(field(o, "YN"));
+        REQUIRE(n.size() == 2);
+        const unsigned calls = n[0] | n[1] << 8;
+        std::printf("  %s: %u calls in 1,000 ms\n", tail, calls);
+        CHECK(calls >= 199 && calls <= 202);
+        CHECK_EQ(r.bridge().tbdiv(), 0); // the warm boot after
+    }
+}
+
+TEST(a_tick_hook_keeps_its_rate_while_the_frame_hook_changes)
+{
+    // Review r1's F1: setting or clearing the frame hook (function 80's every hook exit goes through TBSET) mustn't
+    // restart the tick hook's period. L1TEST V: a tick hook every 20 ms, then the frame hook set and cleared at
+    // every frame for 60 frames, without and with (V2) a layout-2 area: the tick hook is called at its rate, the
+    // ms over 20 within 2. Must fail with TBSET writing TBDIVH whatever it held (the count restarted every frame, so
+    // a 20 ms hook never comes due under 16.7 ms frames).
+    for (const char *tail : {" V", " V2"})
+    {
+        CcpRig r;
+        REQUIRE(r.ok);
+        const std::string o = r.go("l1test.com", tail, ms(4000));
+        const std::string d = field(o, "VMS"), n = field(o, "VN");
+        REQUIRE(d.size() == 5 && n.size() == 5);
+        const unsigned took = hx(d.substr(3, 2) + d.substr(0, 2)), calls = hx(n.substr(3, 2) + n.substr(0, 2));
+        std::printf("  %s: %u tick hook calls in %u ms (%u at 20 ms)\n", tail, calls, took, took / 20);
+        CHECK(took >= 900);
+        CHECK(calls + 2 >= took / 20 && calls <= took / 20 + 2);
+    }
+}
+
+TEST(a_layout_1_area_in_a_layout_2_one_s_place_calls_no_hook_early)
+{
+    // Review r1's F2: FT_OPEN over a layout-2 area sets the divider for no area while it is still masked, so the
+    // fill that follows (interrupts on) runs at the tick hook's period, not layout 2's TBDIV 1, where TICK's no-area
+    // path would take each MSF as the hook due. L1TEST U: a 1,000 ms tick hook with a layout-2 area, then a 143-byte
+    // layout-1 area in its place, 520 ms in all: no call. Must fail with TBSET only after the fill.
     CcpRig r;
     REQUIRE(r.ok);
-    const uint32_t area = l1("area");
-    const uint16_t tick = sym("TICK");
-    uint16_t ack = 0; // the instruction after TICK's BIT NB_TBCTL ($2C $A8 $C6) in its area path
-    for (uint16_t p = tick; p < tick + 32 && !ack; ++p)
-        if (r.machine->bus().peek(p) == 0x2C && r.machine->bus().peek(static_cast<uint16_t>(p + 1)) == 0xA8 &&
-            r.machine->bus().peek(static_cast<uint16_t>(p + 2)) == 0xC6)
-            ack = static_cast<uint16_t>(p + 3);
-    REQUIRE(ack != 0);
-    int phase = 0;
-    unsigned after = 0;
-    uint32_t got = 0, want = 0;
-    uint8_t tb = 0;
-    r.watch = [&](uint16_t pc) {
-        if (phase == 0 && pc == tick && r.phys(SYS_BLOCK_PHYS + sym("EVON")) != 0) // the area open
-        {
-            r.bridge().set_ms(r.bridge().ms() | 0xFF); // the next tick is the carry's
-            phase = 1;
-        }
-        else if (phase == 1 && pc == tick && (r.bridge().ms() & 0xFF) == 0)
-            phase = 2; // the carry's tick, in TICK
-        else if (phase == 2 && pc == ack)
-        {
-            r.bridge().inject_tick(); // the next tick, inside the window
-            phase = 3;
-        }
-        else if (phase == 3 && pc == tick && ++after == 2)
-        {
-            got = word32(r, area + EV_MS);
-            want = r.bridge().ms() - 1; // what the last tick wrote
-            tb = r.bridge().tbctl();
-            phase = 4;
-        }
-    };
-    start(r, "l1test.com", " F");
-    r.run(ms(100));
-    for (int i = 0; i < 100 && phase < 4; ++i)
-        r.run(ms(5));
-    r.watch = nullptr;
-    REQUIRE(phase == 4);
-    std::printf("  two ticks after: the area's EV_MS $%08X, the bridge's $%08X; TBCTL $%02X\n", got, want, tb);
-    CHECK_EQ(got, want);
-    CHECK_EQ(tb & 0x40, 0); // OVR clear: the ticks go back to the short way
+    const std::string o = r.go("l1test.com", " U", ms(3000));
+    std::printf("  UN %s\n", field(o, "UN").c_str());
+    CHECK_EQ(field(o, "UN"), std::string("00 00"));
+}
+
+TEST(ft_delay_returns_on_time_with_no_video_card)
+{
+    // Revision 4: with no hook and no area there is no tick interrupt, and with no video card no frame either, so
+    // FT_DELAY polls the bridge's counter (no WAI): L1TEST D's 1,000 ms end on time. Must fail with the WAI kept
+    // (nothing wakes it).
+    std::string text = read_text(EMU_MACHINE_DIR "/backplane.machine"), fewer;
+    std::istringstream lines(text);
+    for (std::string l; std::getline(lines, l);)
+        if (l.rfind("video", 0) != 0)
+            fewer += l + "\n";
+    CcpRig r({}, fewer);
+    REQUIRE(r.ok);
+    REQUIRE(r.machine->video_card() == nullptr);
+    const std::string o = r.go("l1test.com", " D", ms(3000));
+    const long d0 = static_cast<long>(hx(field(o, "D0").substr(3, 2) + field(o, "D0").substr(0, 2)));
+    const long d1 = static_cast<long>(hx(field(o, "D1").substr(3, 2) + field(o, "D1").substr(0, 2)));
+    const long took = (d1 - d0 + 65536) % 65536;
+    std::printf("  DELAY %s: %ld ms from D0 to D1\n", field(o, "DELAY").c_str(), took);
+    CHECK_EQ(field(o, "DELAY"), std::string("00 00"));
+    CHECK(took >= 1000 && took <= 1040); // and D0's and DELAY's lines printed in between, as wait_for_frames...'s
 }
 
 TEST(a_hook_runs_with_the_win1h_its_program_had_and_the_bdos_gets_win1h_0_back)

@@ -202,7 +202,7 @@ TEST(dm_info_ft_info_and_the_w1_map)
     CcpRig r;
     REQUIRE(r.ok);
     open(r, "X");
-    CHECK_EQ(command(r, 'F', "F"), std::string("13 2F")); // interface 19, areas frame, input, sound, DMA, serial
+    CHECK_EQ(command(r, 'F', "F"), std::string("14 2F")); // interface 20, areas frame, input, sound, DMA, serial
     CHECK_EQ(f83op(r, DM_INFO), std::string("20 04"));       // 2 MB of card memory, 4 slots
     // +1 32, +2 4 slots, +3 4 pages, +4 no pointer, +5-12 the map: block 1, block 33 (aperture slot 1's window,
     // the program's card bank) and 36-47 (banks 9-B), not 32, 34 or 35 (slots 0, 2 and 3's: OODOS's card banks,
@@ -699,16 +699,16 @@ TEST(the_frame_costs_and_the_latest_a_slot_ends)
     time_interrupts(r, none, ms(300));
     Costs::print("no area, a frame", none.frame);
     Costs::print("no area, a tick", none.tick);
-    // The bridge's tick: 143 (142 at N10; 162 with timer 1's). The frame: 231 (215 before N9: the long way's test of
-    // IRQH bit 5, the tick, added).
-    CHECK(!none.tick.empty() && Costs::mode(none.tick) <= 143u + 4);
-    CHECK(!none.frame.empty() && Costs::mode(none.frame) <= 231u + 4);
+    // No tick (north bridge revision 4: no hook, no area, no MSF; it was 143). The frame: 231 (215 before N9: the long
+    // way's test of IRQH bit 5, the tick, added).
+    CHECK(none.tick.empty());
+    CHECK(!none.frame.empty() && Costs::mode(none.frame) <= 192u + 4u); // 192 measured (R9, the window shadow); 232 at R4; 231 at revision 3
     open(r, "2");
     Costs area2;
     time_interrupts(r, area2, ms(200));
     Costs::print("layout 2, no slot, a frame", area2.frame);
-    // 447 (412 before N9: the tick's test on the long way and IRQOTH's, N9 and N10)
-    CHECK(!area2.frame.empty() && Costs::mode(area2.frame) <= 447u + 4);
+    // 447 at revision 3 (412 before N9: the tick's test on the long way and IRQOTH's, N9 and N10)
+    CHECK(!area2.frame.empty() && Costs::mode(area2.frame) <= 326u + 4u); // 326 measured (R9); 367 at R4
     const std::vector<uint8_t> src = noise(512, 4);
     r.poke(0x10000, src);
     CHECK_EQ(f83(r, vbset(0, 0x10000, 0x90000, 512)), std::string("00 00"));
@@ -1072,7 +1072,7 @@ TEST(the_warm_boot_puts_the_console_back_by_wboot_ctrl_c_and_break)
         CHECK_EQ(vreg(r, V_L0), 0x80);
         CHECK_EQ(vreg2(r, V_L0 + 1), 0x20u);
         CHECK_EQ(vreg2(r, V_SLOT0 + 2), 40u); // the program's slot left as it is: it goes on
-        CHECK_EQ(command(r, 'F', "F"), std::string("13 2F"));
+        CHECK_EQ(command(r, 'F', "F"), std::string("14 2F"));
     }
 }
 
@@ -1084,7 +1084,7 @@ TEST(with_map_0_the_console_and_dm_vcopy_use_the_aperture_at_e00000_and_leave_ba
     // copies right, and bank 8's RAM keeps its pattern.
     CcpRig r;
     REQUIRE(r.ok);
-    REQUIRE(r.bridge().id() == 0xD3);
+    REQUIRE(r.bridge().id() == 0xD4);
     open(r, "X");
     const std::vector<uint8_t> ram = noise(0x10000, 7);
     r.machine->bus().write(0xC6A5, 0); // MAP: AP8 clear
@@ -1156,7 +1156,7 @@ TEST(dm_bank8_makes_bank_8_the_programs_ram_and_gives_slot_1_at_e04000)
     // untouched.
     CcpRig r;
     REQUIRE(r.ok);
-    REQUIRE(r.bridge().id() == 0xD3);
+    REQUIRE(r.bridge().id() == 0xD4);
     open(r, "X");
     REQUIRE(r.bridge().map() == 1);
     put_bus(r, 0x80000, std::vector<uint8_t>(0x100, 0x11));

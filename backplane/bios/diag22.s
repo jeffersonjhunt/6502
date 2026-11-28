@@ -190,7 +190,7 @@ STAGE7:
                 lda     #7
                 jsr     SBEGIN
                 ldx     #$D
-                lda     #3             ; ID $D3, revision 3; another SKIPs, not known to this build
+                lda     #4             ; ID $D4, revision 4; another SKIPs, not known to this build
                 jsr     CARDIS
                 bcc     @card
                 rts
@@ -204,6 +204,8 @@ STAGE7:
                 jsr     NB9
                 jsr     NB10
                 jsr     NB12
+                jsr     NB13
+                jsr     NB14
                 lda     #DR_PASS
                 jmp     CEND
 
@@ -846,6 +848,282 @@ NB12:
 @badro:         TD      "A WRITE WITH RO SET CHANGED THE BLOCK"
                 rts
 @none:          TS      "NO TESTED BLOCK"
+                rts
+
+; NB13, the tick hook's divider and the millisecond mirror (hw/design.md, "The north bridge, revision 4"). With
+; interrupts off throughout: TBDIV reads 1, as any reset leaves it (MSF at every tick); at n = 3 MSF comes 10 +/- 1
+; times in 30 ms, and at 0 not once in 5 ms. Then DMA channel 7, by SELECT, on a tested block's first four bytes
+; (MODE $42, to memory, block, AUTO; COUNT 4; CARD $0D, the bridge) with MIRE on: 3 ms on, the four bytes are MS0-MS3
+; within 1 and MLATE is clear; with MIRE off they are written no more in 3 ms. Whatever the outcome: TBDIV 1, MIRCTL 0,
+; channel 7 stopped with MODE 0, CARD none and its terminal count cleared, CONTROL (in Y) and W1 as they were.
+NB13:
+                TB      "NB13 THE MIRROR AND THE DIVIDER"
+                php
+                sei
+                lda     NB_TBDIVL
+                cmp     #1
+                bne     @not1
+                lda     NB_TBDIVH
+                beq     @n3
+@not1:          jsr     DIVONE
+                plp
+                TD      "TBDIV: NOT 1"
+                rts
+@n3:            lda     #3
+                sta     NB_TBDIVL
+                stz     NB_TBDIVH      ; n = 3, its count from here
+                lda     #NB_TB_MSF | NB_TB_OVR
+                sta     NB_TBCTL
+                stz     T_REV
+                lda     #30
+                jsr     MSFCNT
+                lda     T_REV
+                cmp     #9
+                jcc     @few
+                cmp     #11 + 1
+                jcs     @few
+                stz     NB_TBDIVL      ; n = 0: never
+                stz     NB_TBDIVH
+                lda     #NB_TB_MSF | NB_TB_OVR
+                sta     NB_TBCTL
+                stz     T_REV
+                lda     #5
+                jsr     MSFCNT
+                jsr     DIVONE
+                lda     T_REV
+                jeq     @dma
+                plp
+                TD      "TBDIV 0: MSF SET"
+                rts
+@few:           jsr     DIVONE
+                plp
+                TD      "TBDIV 3: NOT 10 +/- 1 MSF IN 30 MS"
+                rts
+@dma:           lda     DMA_ID
+                cmp     #DMA_ID_V2
+                beq     @blk
+                plp
+                TS      "NO DMA CONTROLLER: THE MIRROR UNTESTED"
+                rts
+@blk:           lda     #$FF
+@b:             jsr     GOODBLK
+                jcs     @none
+                cmp     DG_W0
+                beq     @b
+                sta     DG_BLK
+                sta     NB_WIN1
+                lda     #$FF           ; no count yet
+                sta     $4000
+                sta     $4001
+                sta     $4002
+                sta     $4003
+                ldy     DMA_CONTROL    ; kept in Y, put back whole
+                tya
+                and     #<~DMA_SEL
+                ora     #DMA_MASTER | DMA_SEL7
+                sta     DMA_CONTROL
+                lda     #DMA_CH7
+                sta     DMA_ABORT
+                stz     DMA_ADDR       ; the block x $4000: A14-A21
+                lda     DG_BLK
+                ror     a
+                ror     a
+                ror     a
+                and     #$C0
+                sta     DMA_ADDR + 1
+                lda     DG_BLK
+                lsr     a
+                lsr     a
+                sta     DMA_ADDR + 2
+                lda     #4
+                sta     DMA_COUNT
+                stz     DMA_COUNT + 1
+                lda     #DMA_MIRROR
+                sta     DMA_MODE
+                lda     #DMA_MOD_NB
+                sta     DMA_CARD
+                lda     #DMA_ENABLE
+                sta     DMA_CTRL
+                lda     #NB_MIR_MIRE | NB_MIR_MLATE ; MLATE cleared, MIRE on
+                sta     NB_MIRCTL
+                lda     #3
+                jsr     MSFCNT
+                jsr     MSREAD         ; MS now, less the four bytes: 0 or 1
+                sec                    ; (unrolled: a CPX would take the carry)
+                lda     T_MS
+                sbc     $4000
+                sta     T_MSB
+                lda     T_MS + 1
+                sbc     $4001
+                sta     T_MSB + 1
+                lda     T_MS + 2
+                sbc     $4002
+                sta     T_MSB + 2
+                lda     T_MS + 3
+                sbc     $4003
+                sta     T_MSB + 3
+                lda     T_MSB + 1
+                ora     T_MSB + 2
+                ora     T_MSB + 3
+                jne     @badms
+                lda     T_MSB
+                cmp     #2
+                jcs     @badms
+                lda     NB_MIRCTL
+                and     #NB_MIR_MLATE
+                jne     @late
+                stz     NB_MIRCTL      ; MIRE off
+                stz     $4000
+                stz     $4001
+                stz     $4002
+                stz     $4003
+                lda     #3
+                jsr     MSFCNT
+                lda     $4000
+                ora     $4001
+                ora     $4002
+                ora     $4003
+                jne     @still
+                jsr     MIRDONE
+                plp
+                jmp     TPASS
+@none:          plp
+                TS      "NO TESTED BLOCK"
+                rts
+@badms:         jsr     MIRDONE
+                plp
+                TD      "MS0-MS3 NOT IN MEMORY WITHIN 1"
+                rts
+@late:          jsr     MIRDONE
+                plp
+                TD      "MIRCTL: MLATE SET"
+                rts
+@still:         jsr     MIRDONE
+                plp
+                TD      "MIRE OFF: STILL WRITTEN"
+                rts
+
+; NB14, the window shadow (hw/design.md, "The north bridge, revision 4"; the vector fetch itself is the bench's, with
+; the CPLD: the owner's answer 5). With interrupts off: SHBLK, SHW0 and SHW1H read back $5A and $A5 (SHW1H bits 3-0),
+; SHCTL's SHE reads back set and clear (its BRK bit, read-only, left out); then SHEXIT with SHW0 a tested block
+; and SHW1H 5 puts the block in W0 a moment (W0's own back from Y at once, as NB2 does) and 5 in WIN1H. Whatever
+; the outcome SHCTL, SHBLK, SHW0 and SHW1H are 0 and WIN1H 0 at the end.
+NB14:
+                TB      "NB14 THE WINDOW SHADOW AND SHEXIT"
+                php
+                sei
+                lda     #$5A
+                sta     T_REV
+@pat:           lda     T_REV
+                sta     NB_SHBLK
+                sta     NB_SHW0
+                sta     NB_SHW1H
+                cmp     NB_SHBLK
+                jne     @rb
+                cmp     NB_SHW0
+                jne     @rb
+                and     #$0F
+                cmp     NB_SHW1H
+                jne     @rb
+                lda     T_REV
+                eor     #$FF
+                sta     T_REV
+                cmp     #$5A
+                bne     @pat
+                lda     #NB_SH_SHE
+                sta     NB_SHCTL
+                lda     NB_SHCTL
+                and     #<~NB_SH_BRK
+                cmp     #NB_SH_SHE
+                jne     @rb
+                stz     NB_SHCTL
+                lda     NB_SHCTL
+                and     #<~NB_SH_BRK
+                jne     @rb
+                lda     #$FF
+@b:             jsr     GOODBLK
+                jcs     @none
+                cmp     DG_W0
+                beq     @b
+                sta     DG_BLK
+                sta     NB_SHW0
+                lda     #5
+                sta     NB_SHW1H
+                ldy     DG_W0          ; W0's own, in Y: no zero page or stack while W0 has the block
+                stz     NB_SHEXIT
+                ldx     NB_WIN0
+                sty     NB_WIN0
+                lda     NB_WIN1H
+                stz     NB_WIN1H
+                cpx     DG_BLK
+                bne     @w0
+                cmp     #5
+                bne     @w1h
+                jsr     SHDONE
+                plp
+                jmp     TPASS
+@rb:            jsr     SHDONE
+                plp
+                TD      "SHCTL, SHBLK, SHW0 OR SHW1H DIDN'T READ BACK"
+                rts
+@w0:            jsr     SHDONE
+                plp
+                TD      "SHEXIT DIDN'T PUT SHW0 IN W0"
+                rts
+@w1h:           jsr     SHDONE
+                plp
+                TD      "SHEXIT DIDN'T PUT SHW1H IN WIN1H"
+                rts
+@none:          jsr     SHDONE
+                plp
+                TS      "NO TESTED BLOCK"
+                rts
+
+; The shadow's registers to 0, as reset leaves them, and WIN1H 0. A.
+SHDONE:         stz     NB_SHCTL
+                stz     NB_SHBLK
+                stz     NB_SHW0
+                stz     NB_SHW1H
+                stz     NB_WIN1H
+                rts
+
+; TBDIV back to 1, as reset leaves it; MSF and OVR cleared. A.
+DIVONE:         lda     #1
+                sta     NB_TBDIVL
+                stz     NB_TBDIVH
+                lda     #NB_TB_MSF | NB_TB_OVR
+                sta     NB_TBCTL
+                rts
+
+; Channel 7 and the mirror put back: MIRCTL 0, the channel stopped, MODE 0, CARD none, its terminal count cleared,
+; CONTROL from Y (SELECT with it), W1 on block 1. A.
+MIRDONE:        stz     NB_MIRCTL
+                lda     #DMA_CH7
+                sta     DMA_ABORT
+                stz     DMA_MODE
+                lda     #DMA_NONE
+                sta     DMA_CARD
+                lda     #DMA_CH7
+                sta     DMA_STATUS
+                sty     DMA_CONTROL
+                lda     #1
+                sta     NB_WIN1
+                rts
+
+; A ms on by MS0, each MSF seen counted in T_REV and cleared. A and X.
+MSFCNT:         sta     T_SEC1
+                lda     NB_MS0
+                sta     T_SEC0
+@w:             lda     NB_TBCTL
+                bpl     @ms
+                inc     T_REV
+                lda     #NB_TB_MSF | NB_TB_OVR
+                sta     NB_TBCTL
+@ms:            lda     NB_MS0
+                sec
+                sbc     T_SEC0
+                cmp     T_SEC1
+                bcc     @w
                 rts
 
 ; MSF set within 1.1 ms: 716 passes of 11 cycles (204, then 256 twice), carry clear; else carry set. A, X, Y.

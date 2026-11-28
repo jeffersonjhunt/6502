@@ -813,7 +813,7 @@ TEST(a_layout_1_or_2_program_that_claims_nothing_is_unaffected)
     Costs::print("a tick", costs.tick);
     // The bridge's tick, a layout-2 area: 241 (N16), checked as a ceiling, that plus 4 (a page crossing or two: code
     // moving in common memory moves it a cycle; the owner, 2026-11-26).
-    CHECK(!costs.tick.empty() && Costs::mode(costs.tick) <= 241u + 4);
+    CHECK(!costs.tick.empty() && Costs::mode(costs.tick) <= 153u + 4); // 153 measured (R9, the window shadow); 194 at R4; 241 before
     for (unsigned i = 96; i < 128; ++i)
         CHECK_EQ(area(r, i), 0); // the sound part: 0, as L2 reserved it
     CHECK_EQ(reg(r, SoundCard3::IEN), SoundCard3::INT_EVT); // the card's events: on whenever OODOS drives it
@@ -1263,7 +1263,7 @@ TEST(acceptance_44_1_khz_16_bit_stereo_raw_pcm_from_b_with_no_underrun)
     CHECK(costs.dma.begin()->first < 1000);
     // A layout-2 area's tick, the stream costing it nothing: 241 with or without it, checked as a ceiling, that plus 4
     // (a page crossing or two, as above).
-    CHECK(!costs.tick.empty() && Costs::mode(costs.tick) <= 241u + 4);
+    CHECK(!costs.tick.empty() && Costs::mode(costs.tick) <= 153u + 4); // 153 measured (R9, the window shadow); 194 at R4; 241 before
 }
 
 TEST(acceptance_an_mp3_from_b_plays_as_minimp3_decodes_it)
@@ -2492,12 +2492,12 @@ TEST(sn_status_s_block_is_its_own_reply_s_with_the_frame_s_between)
 
 TEST(the_interface_is_18)
 {
-    // OOLIB's interface pin: function 80's FT_INFO (L3TEST's F) answers interface 19 and its areas, $2F: frame and
+    // OOLIB's interface pin: function 80's FT_INFO (L3TEST's F) answers interface 20 and its areas, $2F: frame and
     // timing, input, sound, DMA and the serial line.
     CcpRig r;
     REQUIRE(r.ok);
     open(r, "2");
-    CHECK_EQ(command(r, 'F', "F"), std::string("13 2F"));
+    CHECK_EQ(command(r, 'F', "F"), std::string("14 2F"));
 }
 
 int main() { return run_all(); }

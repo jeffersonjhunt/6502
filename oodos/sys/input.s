@@ -107,7 +107,7 @@ WBQUIET:
 .endif
                 LDX     #R61_QUIET     ; the sound card quiet, channel 2 stopped, the claims
                 JSR     CALL61         ; released (sound.s's SNDQUIET), before DEAFEN
-                JSR     WBDMA          ; DMA channels 4-7 stopped and every CARD back, then DEAFEN (irq.s)
+                JSR     WBDMA          ; DMA channels 4-6 stopped and every CARD back (7's the mirror's), then DEAFEN (irq.s)
                 LDX     #R61_WARM      ; the vertical-blank slots freed, the pointer off, the
                 JSR     CALL61         ; console's screen shown again (video.s's VBQUIET, L4)
                 LDA     UCARD

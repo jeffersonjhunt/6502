@@ -1597,7 +1597,9 @@ TEST(a_frame_hook_that_maps_slot_1_leaves_the_interrupted_code_its_own_w1)
     CHECK_EQ(gx(r, '8').substr(6), std::string("00"));
     gx(r, 'w');
     mark_w1(r);
-    const uint16_t irq = sym("IRQ"), rti1 = static_cast<uint16_t>(irq + 12), rti2 = sym("IRQEND");
+    // (Test-method change, stage 2: at IRQ the bridge's shadow has switched WIN1H already, so the interrupted one is
+    // read from SHW1H; the no-card way out's RTI is IRQRTI's, after its SHEXIT.)
+    const uint16_t irq = sym("IRQ"), rti1 = static_cast<uint16_t>(sym("IRQRTI") + 3), rti2 = sym("IRQEND");
     const uint16_t callhook = sym("CALLHOOK"), hkback = sym("HKBACK"), fhook = at("FHOOK");
     unsigned depth = 0, in_crt = 0, in_prog = 0, other = 0, wrong = 0;
     bool leaving = false, hooked = false, in_hook = false;
@@ -1616,7 +1618,7 @@ TEST(a_frame_hook_that_maps_slot_1_leaves_the_interrupted_code_its_own_w1)
         if (pc == irq)
         {
             if (depth++ == 0)
-                h_in = r.bridge().winh(1), w_in = r.nb(1);
+                h_in = r.bridge().shw1h(), w_in = r.nb(1);
         }
         else if (pc == rti1 || pc == rti2)
             leaving = true;

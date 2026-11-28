@@ -3,18 +3,24 @@
 ; event area, the frame and tick hooks, and function 80 (frame and timing).
 ;
 ; The dispatcher is the IRQ vector's (block 62's $FFFE, VEC). It runs in any
-; window state: a program, the CCP, the BDOS or the BIOS interrupted. It
-; puts W0 on the system block, so its state is there, but keeps S as it
+; window state: a program, the CCP, the BDOS or the BIOS interrupted. The
+; north bridge (revision 4's window shadow, SHCTL's SHE, set by CLKINIT and
+; DEAFEN) puts W0 on the system block and WIN1H to 0 as it fetches the
+; vector, keeping what it found in SHW0 and SHW1H, and the dispatcher's
+; exit (SHEXIT, just before its RTI) puts them back; S is kept as it
 ; was: when the BDOS was running W0 was the system block already and the
 ; dispatcher stacks under it; when anything else was, the system's stack is
 ; empty (the BDOS stub starts it afresh at each call), so the same S points
 ; into free stack there. It reads IRQL and IRQH and answers each card:
 ;
-;   the bridge (ID D)  the 1 kHz tick (north bridge revision 3: TBCTL's
-;                      MSF; the counter is the bridge's): the event area's
-;                      copy, the tick hook; with a layout-2 area open, the
-;                      sticks and the paddles (input.s's L2TICK, when
-;                      something changed or is due)
+;   the bridge (ID D)  the tick hook's interrupt (north bridge revision 4:
+;                      TBCTL's MSF at every n-th tick, TBDIV's n the hook's
+;                      period; the counter is the bridge's, and so is the
+;                      event area's copy of it, which DMA channel 7 writes
+;                      each tick, the mirror); with a layout-2 area open,
+;                      every tick (TBDIV 1): the sticks and the paddles
+;                      (input.s's L2TICK, when something changed or is
+;                      due), then the hook by its own count
 ;   video (ID 9)       vertical blank: the frame counter, the event area,
 ;                      the frame hook
 ;   the 6551 (ID 6)    a byte on the serial line, into its ring (serial.s's
@@ -26,9 +32,9 @@
 ;                      /IRQ low for ever
 ;
 ; It touches no BDOS state, only its own (here) and the windows, which it
-; puts back as they were. WIN1H too (B7): it runs with WIN1H 0, and puts back
-; what it read (0 is never written). The event area is the
-; program's memory: W1 is put on its block for the writes and back after.
+; puts back as they were (W0 and WIN1H by SHEXIT). The event area is the
+; program's memory: W1 is put on its block for the writes and back after
+; (the frame counter's and layout 2's; EV_MS is the mirror's).
 ; A hook gets its own WIN1H (HK_W1H, the program's when it set the hook).
 ;
 ; The hooks (question 3): a routine of the program's, called with the
@@ -70,7 +76,7 @@
 .import DMAWARM                        ; video.s's (the media block)
 .import RXDEAF, RXFLUSH                ; serial.s's (block 62)
 .import RNGOK, RNGNEW, RNGBYTE         ; bios.s's: 78's driver
-.export CLOCKS, EVDIRTY, EVON, FHON, THON, FHBUSY, FHSKIP
+.export CLOCKS, EVON, FHON, THON, FHBUSY, FHSKIP
 .export FRAMES, EVBLK, SNAP, STKA, STKB, PADFRM, PADDUE, UCARD
 .exportzp EVP, VIAL
 .ifdef OOLIB_DEBUG
@@ -88,14 +94,14 @@ VIAL:           .res    1              ; IRQL for the VIA alone, <~NB_IRQ_VIA, i
 .segment "SYSBSS"
 CLOCKS:         .res    1              ; CLK_FRAME, CLK_MS, CLK_T1: the clocks cold boot started
 FRAMES:         .res    4              ; the frame counter (the millisecond counter is the bridge's: MS0-MS3)
-IW0:            .res    1              ; W0 as the interrupt found it ($SYS_BLOCK: the BDOS's)
+FHSW0:          .res    1              ; SHW0 and SHW1H while the frame hook runs, interrupts on:
+FHSW1H:         .res    1              ;   an interrupt inside it takes the shadow for its own
 EVON:           .res    1              ; 1: the event area open
 EVBLK:          .res    1              ; its block
-EVDIRTY:        .res    1              ; 1: write all its counters at the next tick, not the low byte
 FHBUSY:         .res    1              ; 1 while the frame hook runs
 FHSKIP:         .res    2              ; vertical blanks it was still running at
-THPER:          .res    2              ; the tick hook every n ms
-THCNT:          .res    2              ; ms to its next call
+THPER:          .res    2              ; the tick hook every n ms (TBDIV's n, but with a layout-2 area)
+THCNT:          .res    2              ; ms to its next call, with a layout-2 area (TBDIV 1)
 HK:             .res    3 * HK_LEN     ; the hooks: the frame hook's at HF, the tick hook's at HT,
                                        ;   the ES5503's at HD
 SNAP:           .res    8              ; MS0-MS3 and FRAMES at one moment, for function 80; 81's event
@@ -121,52 +127,42 @@ THMAX           = HK + HT + HK_MAX
 
 
 ; ---------------------------------------------------------------------------
-; The entry, in common memory. BRK is the monitor, as before (NMI). The RTI
-; at IRQ + 12 is the way out when no card is interrupting at all.
+; The entry, in common memory, W0 already the system's (the bridge's shadow),
+; so A, X and Y go on the system's stack page, S as it was. BRK is the monitor,
+; as before (NMI): SHCTL's BRK bit says the entry was one (B in the P it
+; pushed). IRQRTI is the way out when no card is interrupting at all: the
+; windows back (SHEXIT), then RTI on the interrupted W0's stack.
 
 .segment "COMMON"
 
 IRQ:            PHA
-                PHX
-                TSX
-                LDA     $0103,X        ; the P the interrupt pushed
-                AND     #$10           ; B: a BRK
+                LDA     NB_SHCTL
+                AND     #NB_SH_BRK     ; the entry a BRK
                 BNE     IRQBRK
+                PHX
                 BRA     DISPATCH
-IRQRTI:         RTI
-.assert IRQRTI = IRQ + 12, error, "IRQ's RTI moved (test_oodos_sys's an_irq_that_isnt_brk_returns)"
-IRQBRK:         JMP     NMI
+IRQRTI:         STZ     NB_SHEXIT      ; W0 and WIN1H back
+                RTI
+.assert IRQRTI = IRQ + 11, error, "IRQ's way out moved (test_oodos_sys's an_irq_that_isnt_brk_returns)"
+IRQBRK:         PLA
+                JMP     NMI            ; (it puts W0 on the system block itself: no SHEXIT)
 
-DISPATCH:       LDA     NB_WIN0
-                LDX     #SYS_BLOCK
-                STX     NB_WIN0        ; the system's state, and its stack page: S as it was
-                PHA                    ; the interrupted W0
-                STA     IW0
-                PHY
-                LDA     NB_WIN1H       ; and its WIN1H (B7), 0 while the dispatcher runs: cleared
-                PHA                    ; only when it isn't 0
-                BEQ     @w1h
-                STZ     NB_WIN1H
-@w1h:           LDA     NB_IRQL
+DISPATCH:       PHY
+                LDA     NB_IRQL
                 INC     A
                 BNE     @more          ; a card in IDs 0-7
                 LDA     NB_IRQH
                 CMP     #<~NB_IRQ_NB
                 BNE     @more          ; not the bridge's tick alone
-; The tick alone (north bridge revision 3's MSF, IRQH bit 5; the bridge has no
-; other interrupt): no flag to check.
+; The tick alone (the north bridge's MSF, IRQH bit 5; the bridge has no other
+; interrupt): no flag to check.
                 JSR     TICK
                 BRA     @out
 @more:          LDA     NB_IRQL
                 AND     NB_IRQH
                 INC     A
                 BNE     @some
-                PLA                    ; no card interrupting: nothing to answer; WIN1H back
-                BEQ     @none
-                STA     NB_WIN1H
-@none:          PLY
-                PLA
-                STA     NB_WIN0
+                PLY                    ; no card interrupting: nothing to answer
                 PLX
                 PLA
                 BRA     IRQRTI
@@ -196,14 +192,10 @@ DISPATCH:       LDA     NB_WIN0
                 BEQ     @out
 @deaf:          LDX     #R62_OTHER     ; the USB card's events (a layout-2 area), or DEAFEN
                 JSR     CALL62
-@out:           PLA                    ; the interrupted WIN1H, as it was read
-                BEQ     @back
-                STA     NB_WIN1H
-@back:          PLY
-                PLA
-                STA     NB_WIN0        ; the interrupted stack page, under the same S
+@out:           PLY
                 PLX
                 PLA
+                STZ     NB_SHEXIT      ; the interrupted W0 and WIN1H: its stack page, under the same S
 IRQEND:         RTI                    ; (test_oodos_input times the dispatcher to here)
 
 ; The VIA (cold boot found one: VIAL): OODOS enables none of its interrupts
@@ -233,39 +225,21 @@ CALL62:         LDA     NB_WIN3
                 STA     NB_WIN3
                 RTS
 
-; A millisecond: the bridge's MSF acknowledged (its first write; the counter is the bridge's), the event area's
-; copy (its low byte, or all of it after a carry or a catch-up), the sticks
-; and the paddles with a layout-2 area open, the tick hook if it is due.
-; With no area open the path is L1's, cycle for cycle (test_oodos_input's
-; tick cost); a layout-1 area's is 4 cycles shorter (W1 kept in X, not on
-; the stack). Layout 2 compares the sticks with STKA and STKB and the frame
-; and ms counters with PADFRM and PADDUE inline, and goes to block 62
-; (L2TICK) only when one differs: a stick moved, a frame began (PTRIG), or
-; the paddles are due. With no frames (no video card) PADDUE is passed
-; every 128 ms with no PTRIG sent: L2TICK is entered then, a harmless
-; no-op (PADARM clear), and puts it 128 ms on again.
-TICK:           LDA     EVON
-                BNE     @ev
-                LDA     #NB_TB_MSF | NB_TB_MSIE ; MSF cleared, MSIE kept, OVR left: the acknowledge, the
-                STA     NB_TBCTL       ; handler's first write (no area: the counter is the bridge's)
-                BRA     @hook
-@ev:            BIT     NB_TBCTL       ; OVR in V: ticks ran together, perhaps across a carry
-                BVS     @ovr
-                LDA     #NB_TB_MSF | NB_TB_MSIE ; only what was seen: an OVR a tick sets from here on
-                STA     NB_TBCTL       ; stays, for the next tick to take whole (review r1, C1)
-                LDA     EVDIRTY
-                BNE     @all
-                LDX     NB_WIN1
-                LDA     EVBLK
-                STA     NB_WIN1
-                LDY     #EV_MS
-                LDA     NB_MS0         ; the area's low byte from the bridge's (a load: it latches)
-                STA     (EVP),Y
-                STX     NB_WIN1
-                BEQ     @all           ; 0: the low byte went round, the rest with it
-@l2:            BIT     EVON
+; The bridge's MSF acknowledged (its first write). It comes only when there is work: with no layout-2 area, TBDIV
+; is the tick hook's period, so each MSF is the hook due (THOOK); with one, TBDIV is 1, a tick each millisecond:
+; the sticks and the frame and ms counters compared with STKA, STKB, PADFRM and PADDUE inline, block 62 (L2TICK)
+; entered only when one differs (a stick moved, a frame began: PTRIG, the paddles due), then the hook by its own
+; count, THCNT. With no frames (no video card) PADDUE is passed every 128 ms with no PTRIG sent: L2TICK is entered
+; then, a harmless no-op (PADARM clear), and puts it 128 ms on again. The event area's EV_MS is the bridge's to
+; write (the mirror, MIRON), not this handler's.
+TICK:           LDA     #NB_TB_MSF | NB_TB_MSIE ; MSF cleared, MSIE kept, OVR left: the acknowledge
+                STA     NB_TBCTL
+                BIT     EVON
                 BMI     @in
-@hook:          LDA     THON
+                LDA     THON           ; the hook due
+                BNE     THOOK
+                RTS
+@hook:          LDA     THON           ; layout 2's: the hook by its own count
                 BEQ     @done
                 LDA     THCNT
                 BNE     @dec
@@ -275,10 +249,6 @@ TICK:           LDA     EVON
                 ORA     THCNT + 1
                 BEQ     THOOK
 @done:          RTS
-@ovr:           LDA     #NB_TB_MSF | NB_TB_OVR | NB_TB_MSIE ; OVR seen: cleared with MSF
-                STA     NB_TBCTL
-@all:           JSR     EVALL
-                BRA     @l2
 @in:            BIT     VIAL           ; a layout-2 area: anything to do? (the sticks: a VIA's ports)
                 BPL     @frm
                 LDA     VIA_ORA_NH
@@ -301,7 +271,7 @@ TICK:           LDA     EVON
                 BRA     @hook
 .assert EVON_L2 = $80, error, "TICK tests layout 2 by EVON's bit 7"
 
-; The tick hook, due again in THPER ms; called with interrupts off.
+; The tick hook, due again in THPER ms (THCNT's, with a layout-2 area); called with interrupts off.
 THOOK:          LDA     THPER
                 STA     THCNT
                 LDA     THPER + 1
@@ -322,7 +292,7 @@ CALLHOOK:       LDA     NB_WIN1
                 TSX
                 TXA
                 STA     HK + HK_S,Y
-                LDA     IW0
+                LDA     NB_SHW0        ; W0 as the interrupt found it (the shadow's)
                 CMP     #SYS_BLOCK
                 BNE     @s             ; not the BDOS: S as it is
                 CPX     ST_S
@@ -416,7 +386,7 @@ VIDSRV:         LDA     VIDEO_ISR
                 INC     FRAMES + 3
 @ev:            LDA     EVON
                 BEQ     @hook
-                JSR     EVALL
+                JSR     EVFRM
                 LDA     VBON           ; the vertical-blank copies and the pointer (video.s's
                 BEQ     @snd           ; VBWORK, block 61), first: they have the blank's time
                 LDX     #R61_VB
@@ -438,28 +408,30 @@ VIDSRV:         LDA     VIDEO_ISR
 @done:          RTS
 
 ; The frame hook, with interrupts on while it runs: nothing nests in it but
-; the tick's handler and its hook (FHBUSY).
+; the tick's handler and its hook (FHBUSY). The shadow has no depth, so an
+; interrupt inside the hook takes SHW0 and SHW1H for its own: they are kept
+; in FHSW0 and FHSW1H and put back after (interrupts off again: FHRET's SEI).
 FHOOK:          INC     FHBUSY
+                LDA     NB_SHW0
+                STA     FHSW0
+                LDA     NB_SHW1H
+                STA     FHSW1H
                 LDY     #HF
                 JSR     CALLHOOK
+                LDA     FHSW0
+                STA     NB_SHW0
+                LDA     FHSW1H
+                STA     NB_SHW1H
                 STZ     FHBUSY
                 RTS
 
-; The event area's counters, all eight bytes, through W1: the bridge's MS0-MS3
-; upward from MS0 (its read latches the other three), then FRAMES. In a
-; handler, or with interrupts off.
-EVALL:          LDA     NB_WIN1
+; The event area's frame counter, its four bytes, through W1 (EV_MS is the mirror's). In a handler, or with
+; interrupts off.
+EVFRM:          LDA     NB_WIN1
                 PHA
                 LDA     EVBLK
                 STA     NB_WIN1
-                LDY     #EV_MS
-                LDX     #0
-@ms:            LDA     NB_MS0,X       ; MS0 first
-                STA     (EVP),Y
-                INY
-                INX
-                CPX     #4
-                BNE     @ms
+                LDY     #EV_FRAMES
                 LDX     #0
 @fr:            LDA     FRAMES,X
                 STA     (EVP),Y
@@ -469,9 +441,7 @@ EVALL:          LDA     NB_WIN1
                 BNE     @fr
                 PLA
                 STA     NB_WIN1
-                STZ     EVDIRTY
                 RTS
-.assert EV_FRAMES = EV_MS + 4, error, "EVALL writes the counters as one run"
 
 ; CALL61, sound.s's R61 routine X in the media block (58), W2 borrowed for it
 ; and put back byte for byte, as CALL62 borrows W3, the routine's A
@@ -643,6 +613,7 @@ DEAFEN:         LDA     #NB_RTC_TICK   ; the clock: TICK cleared, TIE off (SET 0
 .assert DMA_SEL7 = 14 && DMA_SEL2 = 4 && DMA_SEL = $0E, error, "DEAFEN's X is SELECT's field, 2 x the channel"
 @acia:          JSR     RXDEAF         ; the stand-in 6551's: OODOS's receiver interrupt on (off
                                        ; while the ring is full), its transmitter's off (serial.s)
+                JSR     SHON           ; the window shadow on (every time: a program may have written it)
                 LDA     #NB_TB_MSIE    ; MSIE alone: a tick pending stays pending
                 STA     NB_TBCTL       ; the tick on (the bridge's timebase)
                 BIT     VIAL
@@ -669,6 +640,8 @@ CLKOFF:         STZ     USB_IEN
                 TSB     ACIA_CMD
                 LDA     #NB_TB_MSF | NB_TB_OVR
                 STA     NB_TBCTL       ; the tick off
+                STZ     NB_MIRCTL      ; and the mirror
+                STZ     NB_SHCTL       ; and the window shadow: the ROM's IRQ is its own
                 LDA     CLOCKS
                 AND     #CLK_FRAME
                 BEQ     @done
@@ -695,8 +668,11 @@ CLKINIT:        STZ     CLOCKS
                 STA     VIAL           ; VIASRV, and the sticks' ports, from here
                 LDA     #CLK_T1        ; FC_T1: timer 1 the program's (interface 17)
                 TSB     CLOCKS
-@tick:          LDA     #NB_TB_MSF | NB_TB_OVR | NB_TB_MSIE
-                STA     NB_TBCTL       ; the tick: north bridge revision 3's, MSIE on
+@tick:          JSR     SHON           ; the window shadow, before the first interrupt
+                STZ     NB_TBDIVL      ; no MSF until a hook or a layout-2 area wants one (TBSET)
+                STZ     NB_TBDIVH
+                LDA     #NB_TB_MSF | NB_TB_OVR | NB_TB_MSIE
+                STA     NB_TBCTL       ; the tick hook's interrupt: north bridge revision 4's, MSIE on
                 LDA     #CLK_MS
                 TSB     CLOCKS         ; always: the bridge has the tick
 @video:         LDA     VIDEO_ID       ; revision 2 only (hw/video-rev2.md): CLK_FRAME says
@@ -833,10 +809,13 @@ FT_OPENX:       LDX     PX
                 CMP     #PROG_LIMIT    ; banks 0-5, RAM: not the system's, M:, video memory or flash
                 BCS     @no0
                 PHP                    ; any area before closed, its input first,
-                SEI                    ; with no interrupt between the two
+                SEI                    ; with no interrupt between the two, and its mirror
                 STZ     USB_IEN
                 STZ     EVON
+                STZ     NB_MIRCTL
                 PHA
+                JSR     TBSET          ; and the divider for no area, still masked: a layout-2 area's TBDIV 1
+                                       ; would call the tick hook each ms through the fill (review r1, F2)
                 JSR     SIEN60         ; the sound card's interrupt as OODOS has it (sound.s)
                 PLA
                 PLP
@@ -890,8 +869,12 @@ FT_OPENX:       LDX     PX
                 INY
                 CPY     T2
                 BNE     @fill
+                PHP                    ; FRAMES again, masked: a frame since SNAPIT would leave the
+                SEI                    ; area's copy a frame behind until the next (EVDIRTY's old job)
+                JSR     EVFRM
+                PLP
+                JSR     MIRON          ; EV_MS the bridge's from the next tick (channel 7)
                 LDA     #1
-                STA     EVDIRTY        ; the next tick writes it all, ticks meanwhile too
                 LDX     T5
                 CPX     #EV_LAYOUT2
                 BEQ     @l2
@@ -899,6 +882,7 @@ FT_OPENX:       LDX     PX
                 BRA     @ok
 @l2:            JSR     L2OPEN         ; layout 2's input, and EVON (input.s)
 @ok:            JSR     SIEN60         ; the sound card's interrupt as OODOS has it
+                JSR     TBSET          ; the divider for this layout
                 LDA     #0
                 TAX
                 RTS
@@ -920,7 +904,9 @@ FT_CLOSEX:      PHP                    ; a layout-2 area's input off, then the a
                 SEI                    ; with no interrupt between the two
                 STZ     USB_IEN
                 STZ     EVON
+                JSR     MIROFF         ; its mirror: written no more
                 JSR     SIEN60         ; and the sound card's as OODOS has it (sound.s)
+                JSR     TBSET          ; the divider with no area, before interrupts come back (F2)
                 PLP
                 LDA     #0
                 TAX
@@ -1030,7 +1016,7 @@ FT_CLOCKX:      LDX     PX
                 RTS
 @no:            JMP     RETFF
 
-; +1-2 milliseconds from now, by the bridge's counter (it can't stop: N10).
+; +1-2 milliseconds from now, by the bridge's counter (it can't stop: N10), polled.
 FT_DELAYX:      LDX     PX
                 BEQ     @no
                 JSR     PGET
@@ -1054,8 +1040,7 @@ FT_DELAYX:      LDX     PX
                 BNE     @done
                 CPX     T0
                 BCS     @done
-@more:          WAI
-                BRA     @wait
+@more:          BRA     @wait          ; (no WAI: with no hook and no area there is no tick to wake it)
 @done:          LDA     #0
                 TAX
                 RTS
@@ -1142,10 +1127,12 @@ SETHOOK:        LDA     T0
                 STA     HK + HK_W1H,Y
                 LDA     #1
                 STA     HK + HK_ON,Y   ; set last: the dispatcher reads it first
-SETOK:          LDA     #0
+SETOK:          JSR     TBSET          ; the divider as the hooks now want it (FT_THOOK's every exit)
+                LDA     #0
                 TAX
                 RTS
-SETNO:          JMP     RETFF
+SETNO:          JSR     TBSET
+                JMP     RETFF
 
 ; +1-2 the most cycles a frame hook took, +3-4 a tick hook, +5-6 the
 ; vertical blanks a frame hook was still running at, since the warm boot.
@@ -1191,14 +1178,18 @@ FT_COSTSX:      LDX     PX
 @no:            JMP     RETFF
 
 ; The warm boot's in place of DEAFEN (input.s's WBQUIET; B5): the DMA
-; controller's channels 4-7 stopped and every CARD put back (video.s's
+; controller's channels 4-6 stopped and every CARD put back but channel 7's,
+; the mirror's (video.s's
 ; DMAWARM, in the media block, through W2 as CALL61 maps it, without a CALL61 entry
 ; so that nothing in block 61 moves), then DEAFEN, then the serial line's
 ; ring emptied (serial.s's RXFLUSH: what a sender still streaming sent the
 ; program isn't the CCP's). In RES2, so that nothing in RES moves:
 ; WBQUIET's JSR is the same length.
 .segment "RES2"
-WBDMA:          LDA     NB_WIN2
+WBDMA:          STZ     NB_MIRCTL      ; no area: the mirror off, and no hook: no MSF
+                STZ     NB_TBDIVL
+                STZ     NB_TBDIVH
+                LDA     NB_WIN2
                 PHA
                 LDA     #MEDIA_BLOCK
                 STA     NB_WIN2
@@ -1207,3 +1198,105 @@ WBDMA:          LDA     NB_WIN2
                 STA     NB_WIN2
                 JSR     DEAFEN
                 JMP     RXFLUSH
+
+; The event area's mirror (north bridge revision 4): DMA channel 7, through SELECT, programmed whole to write the
+; bridge's MS0-MS3 to the area's EV_MS at each tick (MODE $42: to memory, block, AUTO; COUNT 4; CARD $0D, the bridge's
+; internal line), then MIRE on (MLATE cleared). The address: EVBLK x $4000 + the area's offset in its window (EVP's
+; low 14 bits) + EV_MS, which FT_OPEN keeps inside the window. CONTROL is saved and put back (the SELECT rule), with
+; the master enable on: the mirror is a channel. Interrupts off; A and X.
+MIRON:          PHP
+                SEI
+                STZ     NB_MIRCTL      ; off while the channel changes
+                LDA     DMA_CONTROL
+                PHA
+                AND     #<~DMA_SEL
+                ORA     #DMA_SEL7
+                STA     DMA_CONTROL
+                LDA     #DMA_CH7
+                STA     DMA_ABORT
+                LDA     EVBLK          ; A14-A15: the block's bits 1-0 (the carry falls in bit 5, masked)
+                ROR     A
+                ROR     A
+                ROR     A
+                AND     #$C0
+                PHA
+                CLC
+                LDA     EVP
+                ADC     #EV_MS
+                STA     DMA_ADDR
+                LDA     EVP + 1        ; A8-A13: the offset's
+                ADC     #0
+                AND     #$3F
+                TSX
+                ORA     $0101,X
+                STA     DMA_ADDR + 1
+                PLA
+                LDA     EVBLK          ; A16-A21
+                LSR     A
+                LSR     A
+                STA     DMA_ADDR + 2
+                LDA     #4
+                STA     DMA_COUNT
+                STZ     DMA_COUNT + 1
+                LDA     #DMA_MIRROR
+                STA     DMA_MODE
+                LDA     #DMA_MOD_NB
+                STA     DMA_CARD
+                LDA     #DMA_ENABLE
+                STA     DMA_CTRL
+                PLA
+                ORA     #DMA_MASTER
+                STA     DMA_CONTROL    ; CONTROL as it was, SELECT with it, the master on
+                LDA     #NB_MIR_MIRE | NB_MIR_MLATE
+                STA     NB_MIRCTL      ; each tick from here
+                PLP
+                RTS
+
+; The window shadow on (north bridge revision 4): an IRQ's or BRK's vector fetch puts W0 on the system block
+; (SHBLK) and WIN1H to 0, keeping them in SHW0 and SHW1H for the dispatcher's SHEXIT. A.
+SHON:           LDA     #SYS_BLOCK
+                STA     NB_SHBLK
+                LDA     #NB_SH_SHE
+                STA     NB_SHCTL
+                RTS
+
+; The mirror off: no request from the next tick, so a closed area is written no more. Channel 7 stays armed,
+; idle (MIRON programs it afresh).
+MIROFF:         STZ     NB_MIRCTL
+                RTS
+
+; The tick hook's divider as OODOS wants it: 1 with a layout-2 area open (its software tick; the hook by THCNT),
+; else the hook's period while one is set (THPER), else 0: no tick interrupt at all. Written only when it changes
+; (TBDIVL/TBDIVH read back the period): the TBDIVH write restarts the bridge's count, so a call that changes
+; nothing (a frame hook set or cleared, an area reopened) must not restart the tick hook's period (review r1, F1).
+; When it does change, an MSF the old period left pending is dropped (it isn't the new period's hook due) and, with
+; a layout-2 area, THCNT starts again at THPER. Interrupts off around it; A, X and Y.
+TBSET:          PHP
+                SEI
+                LDX     #0
+                LDY     #0
+                BIT     EVON
+                BMI     @two
+                LDA     THON
+                BEQ     @set
+                LDX     THPER
+                LDY     THPER + 1
+                BRA     @set
+@two:           INX
+@set:           CPX     NB_TBDIVL
+                BNE     @new
+                CPY     NB_TBDIVH
+                BEQ     @same          ; the period it has: its count runs on
+@new:           BIT     EVON
+                BPL     @div
+                LDA     THPER          ; layout 2: the hook's own count from the start
+                STA     THCNT
+                LDA     THPER + 1
+                STA     THCNT + 1
+@div:           STX     NB_TBDIVL
+                STY     NB_TBDIVH      ; the count restarts at the new period
+                LDA     #NB_TB_MSF | NB_TB_MSIE ; an MSF the old period left pending dropped, MSIE kept
+                STA     NB_TBCTL
+@same:          PLP
+                RTS
+.assert EVON_L2 = $80, error, "TBSET tests layout 2 by EVON's bit 7"

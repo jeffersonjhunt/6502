@@ -21,7 +21,7 @@ that returns without doing that is entered again at once.
 | video | VIDEO_IEN | vertical blank, a chosen line, a sprite collision |
 | sound | SOUND_IEN | an event waiting, a transfer done, CMD's room back, the firmware up (SOUND_ISR says which) |
 | USB | USB_IEN | a key, the mouse, the game port, a device |
-| north bridge | TBCTL's MSIE | the 1 kHz tick |
+| north bridge | TBCTL's MSIE | the tick: every n-th, TBDIV's n (revision 4) |
 | console | CONSOLE_IEN | a key on the panel |
 
 **/NMI** has two sources: the USB keyboard's Pause/Break, with KBCFG's bit 7 set ([below](#pausebreak)), and the
@@ -131,20 +131,25 @@ I flag clear: programs, the CCP, and the BDOS during its calls. Its IRQ vector p
 ([chapter 11](11-north-bridge-and-rtc.md#the-common-hole)), and a vector pull reads the hole whatever VEC holds, so
 the handler is there whatever block a program or a far call has in W3.
 
-- **The dispatcher** (`oodos/sys/irq.s`) tells BRK from an IRQ as the BIOS does (BRK still enters the monitor),
-  saves A, X, Y and W0, puts W0 on OODOS's system block (31) without moving S, and reads IRQL and IRQH once each.
-  It touches nothing of the BDOS's, and puts back every window it changes.
-- **What OODOS turns on:** the north bridge's 1 kHz tick (TBCTL's MSIE, IRQH bit 5;
-  [chapter 11](11-north-bridge-and-rtc.md#the-timebase)), whose counter is OODOS's millisecond counter; the video
+- **The dispatcher** (`oodos/sys/irq.s`) starts with W0 on OODOS's system block (31) and WIN1H 0 already: since
+  OODOS 0.20 the north bridge's [window shadow](11-north-bridge-and-rtc.md#the-window-shadow) switches them at the
+  vector fetch. It tells BRK from an IRQ by SHCTL's BRK bit (BRK still enters the monitor), saves A, X and Y on the
+  system block's stack page without moving S, reads IRQL and IRQH once each, and ends with one write to SHEXIT,
+  which puts the interrupted W0 and WIN1H back, then `RTI`. It touches nothing of the BDOS's, and puts back every
+  window it changes. The frame hook, which runs with interrupts on, has SHW0 and SHW1H kept around it.
+- **What OODOS turns on:** the north bridge's tick interrupt (TBCTL's MSIE, IRQH bit 5;
+  [chapter 11](11-north-bridge-and-rtc.md#the-timebase)), whose counter is OODOS's millisecond counter; since OODOS
+  0.20 (north bridge revision 4) its divider makes it interrupt only when there is work: at the tick hook's period,
+  or every tick while a layout-2 event area is open, and never with neither; an open event area's millisecond
+  counter is written by the bridge's mirror on DMA channel 7, not by a handler. The video
   card's vertical blank (VIDEO_IEN bit 0), for its frame counter; and, since OODOS 0.15, the 6551 stand-in's receive
   interrupt (ACIA_CMD `$09`), for the serial line's receive buffer
   ([hw/oodos.md, "The serial receive buffer"](../../hw/oodos.md#the-serial-receive-buffer)). An interrupt that is the
   tick alone (IRQL `$FF`, IRQH `$DF`) takes the fast path. ID 6 goes to the 6551's service: STATUS read (its IRQ
   cleared), and with RDRF set the byte into a 255-byte ring in OODOS's memory, 247 cycles a byte from the interrupt
   to its RTI; with the ring full the byte is left in the chip and the receive interrupt turned off, until the BIOS,
-  reading, takes it and turns it on again. The handlers acknowledge by writing TBCTL only the flags they saw (`$A0`,
-  MSF; `$E0`, MSF and OVR, when TICK read OVR set; MSIE kept), so a tick that lands meanwhile isn't lost, and by
-  writing 1 to VIDEO_ISR's bit 0. Cold boot finds the video card by its ID and the VIA by its IER, which
+  reading, takes it and turns it on again. The handlers acknowledge by writing TBCTL `$A0` (MSF; MSIE kept) and 1 to
+  VIDEO_ISR's bit 0. Cold boot finds the video card by its ID and the VIA by its IER, which
   reads bit 7 set (on a machine without one, `$C34E` is the 6551 stand-in's command register, `$0B`); OODOS 0.16
   turns every VIA interrupt off and leaves timer 1 to programs, polled
   ([chapter 9](09-serial-and-via.md)). Without the VIA the dispatcher leaves `$C340–$C34F` alone: they are the 6551's
@@ -158,9 +163,9 @@ the handler is there whatever block a program or a far call has in W3.
   the same at each program's end, keeping only OODOS's own, turns the VIA's interrupts off and puts ACR to 0, and
   turns the tick on again.
 - **Masked:** only while the BDOS's entry moves the windows and S (in and out), during the warm boot, and while the
-  Disk II driver reads or writes a sector's fields, whose bits the CPU times itself. The counter is the bridge's, so
-  nothing is lost: the ticks that came meanwhile are one interrupt, with TBCTL's OVR set, and the event area's
-  counter is written whole at the next.
+  Disk II driver reads or writes a sector's fields, whose bits the CPU times itself. The counter is the bridge's,
+  and so is the event area's copy of it (the mirror is DMA, which a masked CPU doesn't stop; the driver's writes
+  turn the DMA master off, so the mirror waits through a write's field), so nothing is lost.
 - **The USB card** (IRQH bit 3), since OOLIB's L2: only while a program has an event area of layout 2 open
   ([chapter 8](08-usb.md#under-oodos)). Its handler, and the joysticks' and paddles' sampling at the tick, are in
   block 62, behind a switch of W3 and back; only the switch and the tick's checks are in common memory. An
@@ -181,15 +186,16 @@ the handler is there whatever block a program or a far call has in W3.
   writes the pointer sprite's X and Y the same way, before
   the sound part and the frame hook. It is in the media block, reached as the sound card's handler is; with nothing set it
   costs the frame 7 cycles, and with no event area nothing ([chapter 6](06-video.md#under-oodos)).
-- **What it costs** (OODOS 0.16, measured): a tick is 142 cycles through the dispatcher, 2% of the CPU (162 with
-  OODOS 0.15's VIA tick); with a layout-1 area open 188, with layout 2 241 (the sticks compared), and twice a frame
-  more (the paddles started, then read: 378 and 684). A frame is 231 cycles, 447 with a layout-2 area. These include
-  the dispatcher's 17 cycles for WIN1H, read, saved and found 0. While a program that called OOLIB's `GX_BANK8` has
-  slot 1 in W1 (WIN1H `$0E`), the dispatcher clears WIN1H and puts it back, 10 cycles more on every interrupt.
+- **What it costs** (OODOS 0.20, measured): with no hook and no layout-2 area, no tick interrupt at all (142 cycles a
+  millisecond through OODOS 0.19, with layout 1 188); with a layout-2 area a tick is 153 (241 before), twice a frame
+  more (the paddles started, then read); the mirror takes 5 cycles of the bus a millisecond while an area is open. A
+  frame is 192 cycles, 326 with a layout-2 area (231 and 447 through OODOS 0.19). The window shadow took the
+  dispatcher's W0 and WIN1H bookkeeping, about 40 cycles an interrupt; a program with slot 1 in W1 (WIN1H `$0E`,
+  after OOLIB's `GX_BANK8`) costs nothing more.
 - **DMA:** the CPU is held through a memory-to-memory copy, so OODOS's copies on channel 3 go 2 KB at a time
-  (4,096 cycles, under a tick): the tick due is taken between them, on time. (Before OODOS 0.16 timer 1's one flag
-  made that a must; the bridge's counter loses nothing either way, but the hooks and the sticks keep their
-  timing.)
+  (4,096 cycles, under a tick): the tick due, and the mirror's write, are taken between them, on time. (Before OODOS
+  0.16 timer 1's one flag made that a must; the bridge's counter loses nothing either way, but the hooks, the
+  sticks and the area's copy keep their timing.)
 - **Leaving:** function 75's Apple II mode turns OODOS's interrupts off first; Break and function 75's monitor
   go through the BIOS's Break ([below](#pausebreak)), which turns off the tick (TBCTL `$C0`) and the video card's.
   Each way turns the common hole off before the ROM runs.
@@ -215,6 +221,7 @@ it at boot, if a USB card answers, so in native mode Break reaches the monitor. 
   abandoned, IEN cleared), since BIOS 0.21 ([chapter 7](07-sound.md#silencing-it));
 - the interrupt enables of the SD, video, sound, USB and console cards off, and the clock's TICK cleared;
 - the north bridge's tick off (`$C0` to TBCTL: MSF and OVR cleared, MSIE off), with no ID check, since BIOS 0.20;
+  and its mirror off (`$40` to MIRCTL: MLATE cleared) and its divider back to 1, since BIOS 0.23;
 - the VIA's interrupts off (`$7F` to VIA_IER), and a panel key's pending interrupt cleared (`$01` to
   CONSOLE_ISR), since BIOS 0.11;
 - the text screen set up again, found from the cards' ID bytes;

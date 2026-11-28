@@ -61,10 +61,11 @@ Status: **emulated**
 - **WAIT0–WAIT3** ([`$C68A`–`$C68D`](#reg-c68a)) are read/write storage, reserved for a turbo mode: since B2
   (*proposed*) they slow nothing. A slow card asks for wait states by /WAIT, which the bridge turns into RDY for the
   CPU ([chapter 5](05-dma.md#the-controller)). The ROM's diagnostics keep their options in WAIT3.
-- **ID** ([`$C6FF`](#reg-c6ff)) reads `$D3`: module D, revision 3, the bridge with
-  [the high window registers and MAP](#the-high-window-registers-and-map), [the timebase](#the-timebase),
-  [the random number chip](#the-random-number-chip) and [the common hole](#the-common-hole) (*proposed*,
-  emulated). Every block with registers has its ID byte at `+$7F` ([chapter 1](01-overview.md#slots-and-module-ids)).
+- **ID** ([`$C6FF`](#reg-c6ff)) reads `$D4`: module D, revision 4, the bridge with
+  [the high window registers and MAP](#the-high-window-registers-and-map), [the timebase](#the-timebase) and its
+  millisecond mirror and tick hook divider, [the random number chip](#the-random-number-chip) and
+  [the common hole](#the-common-hole) and [the window shadow](#the-window-shadow) (*proposed*, emulated). Revision
+  4 replaced revision 3 (`$D3`), which no build supports any more. Every block with registers has its ID byte at `+$7F` ([chapter 1](01-overview.md#slots-and-module-ids)).
 
 ### Turbo
 
@@ -174,15 +175,25 @@ emulator starts, and keeps it from then on:
 
 ## The timebase
 
-Status: **proposed** (north bridge revision 3, `$D3`; emulated)
+Status: **proposed** (north bridge revision 3, `$D3`, and revision 4's mirror and divider, `$D4`; emulated)
 
-Revision 3 gives the machine its 1 kHz tick and a millisecond counter of its own, from the master oscillator (OSC,
-14.31818 MHz), so the time base needs no card and no software counting.
+The bridge gives the machine its 1 kHz tick and a millisecond counter of its own, from the master oscillator (OSC,
+14.31818 MHz), so the time base needs no card and no software counting. Revision 4 adds a divider, so the tick
+interrupts only when software has work for it, and a mirror, which writes the counter into memory each tick by DMA.
 
 - **The tick.** The k-th tick comes at 157,500 k / 11 oscillator clocks (rounded down) after the counter starts: a
-  millisecond exactly over every 11, 7,159 native cycles or 7,160. Each sets [TBCTL](#reg-c6a8)'s MSF; with MSIE
-  set, MSF interrupts on [IRQH](#reg-c689) bit 5 (ID D). A tick that comes while MSF is still set sets OVR too, so
-  one interrupt can stand for several ticks. Writing 1 to MSF or OVR clears it.
+  millisecond exactly over every 11, 7,159 native cycles or 7,160.
+- **The divider** ([TBDIVL and TBDIVH](#reg-c6b0), revision 4). A down-counter on the tick: every n-th tick sets
+  [TBCTL](#reg-c6a8)'s MSF, and with n = 0 none does. With MSIE set, MSF interrupts on [IRQH](#reg-c689) bit 5 (ID
+  D). An MSF that comes while MSF is still set sets OVR too, so one interrupt can stand for several. Writing 1 to
+  MSF or OVR clears it. A TBDIVL write is held until the TBDIVH write, which loads n and starts the count afresh;
+  any reset puts n to 1, an MSF at every tick.
+- **The mirror** ([MIRCTL](#reg-c6af), revision 4). With MIRE set each tick raises a request to DMA channel 7 on a
+  line of its own inside the CPU card (no /DREQ, no poll): with channel 7 programmed to memory, block mode, COUNT 4
+  and CARD `$0D`, the controller takes it below channels 0–6 and the bridge gives MS0–MS3 fly-by, from a latch of
+  its own taken at the first byte (never MS0's), four bytes in five cycles. A request still waiting when the next
+  tick comes sets MLATE, and the one write then has the latest count. The channel is the DMA controller's: with its
+  master enable off (the Disk II driver's writes) the request waits.
 - **The counter.** [MS0–MS3](#reg-c6a9) count the ticks, 32 bits, from 0 at a hard reset (a /RESET pulse leaves
   them running). Reading MS0 latches MS1–MS3 and [TBSUB](#reg-c6ad), the native cycles into the millisecond, so
   MS0 first and the rest after give one moment. A handler's read of MS0 takes a new latch: outside a handler, read
@@ -192,12 +203,39 @@ Revision 3 gives the machine its 1 kHz tick and a millisecond counter of its own
   step with the chip: it is set by a second's read and clears when no edge has come for 1.1 s.
 - **Reads with side effects:** MS0 and SEC latch. Read each with a load (`LDA`, `LDX`, `LDY`), never a
   read-modify-write or a 16-bit read, which can read twice.
-- **Resets:** any reset clears MSF, OVR and MSIE, so no tick interrupts until software turns MSIE on. In Apple II
-  mode the registers are hidden and the counter runs on. The BIOS's Break writes `$C0` to TBCTL (both flags
-  cleared, MSIE off).
-- **Under OODOS** the timebase is OODOS's (AGENTS.md): its tick is MSF's interrupt, acknowledged with the flags it saw (`$A0`, or `$E0` after OVR),
-  and its millisecond counter is the bridge's. A program reads it through function 80
+- **Resets:** any reset clears MSF, OVR and MSIE, so no tick interrupts until software turns MSIE on, puts TBDIV
+  to 1 and MIRCTL to 0. In Apple II mode the registers are hidden, the counter runs on and there is no mirror
+  request. The BIOS's Break writes `$C0` to TBCTL (both flags cleared, MSIE off), MIRCTL `$40` (the mirror off,
+  MLATE cleared) and TBDIV 1, since BIOS 0.23.
+- **Under OODOS** the timebase is OODOS's (AGENTS.md): its millisecond counter is the bridge's, and so is an open
+  event area's copy of it, which the mirror writes (OODOS programs channel 7 at each `FT_OPEN`). The divider is the
+  tick hook's period, so MSF is the hook due; with a layout-2 area open it is 1, OODOS's 1 kHz software tick for
+  the joysticks; with neither, 0, and the bridge doesn't interrupt at all. Its acknowledge is `$A0` (MSF, MSIE
+  kept). A program reads the clocks through function 80
   ([the Programmer's Guide, chapter 8](../oodos-programmers-guide/08-game-services.md#the-clocks)).
+
+## The window shadow
+
+Status: **proposed** (north bridge revision 4, `$D4`; emulated)
+
+An interrupt handler that keeps its state in one RAM block has to put that block in W0 first, and put the
+interrupted code's W0 (and WIN1H) back at the end. Revision 4 does that switch in hardware.
+
+- **The entry.** With [SHCTL](#reg-c6b2)'s SHE set, the CPU's fetch of `$FFFE` while VPB is low, the vector of an
+  IRQ or a BRK, saves W0 in [SHW0](#reg-c6b4) and WIN1H in [SHW1H](#reg-c6b5), and puts [SHBLK](#reg-c6b3) in W0
+  and 0 in WIN1H. The vector bytes come through VEC as always. SHCTL's BRK bit catches B from the P the entry
+  pushed (the CPU's last write before the fetch; a bus master's cycles never count), so a handler tells a BRK from
+  an IRQ without reading the interrupted stack.
+- **The exit.** A write to [SHEXIT](#reg-c6b6) puts W0 and WIN1H back from SHW0 and SHW1H. A handler writes it just
+  before its `RTI`, which then pops the interrupted code's stack page.
+- **One level.** The fetches of `$FFFA` (NMI), `$FFFC` and `$FFFF` never act, so an NMI inside a handler leaves the
+  saved values alone; but a second IRQ or BRK entry overwrites them. A handler that runs with interrupts on keeps
+  SHW0 and SHW1H itself and writes them back before its exit.
+- **Resets:** every reset, the /RESET pulse included, puts SHCTL, SHBLK, SHW0 and SHW1H to 0. In Apple II mode a
+  fetch does nothing. The BIOS's Break writes SHCTL 0 (since BIOS 0.23).
+- **Under OODOS** the shadow is OODOS's (AGENTS.md): SHBLK is its system block (31) and SHE is set at cold boot
+  and by every warm boot, so its dispatcher starts on its own block and ends with one SHEXIT write
+  ([chapter 4](04-interrupts.md#under-oodos)).
 
 ## The random number chip
 
@@ -1451,8 +1489,8 @@ writing back what was read clears exactly the flags that were set and keeps MSIE
 
 | Bit | Name | Meaning |
 |---|---|---|
-| 7 | MSF | a tick has come since the last acknowledge |
-| 6 | OVR | a tick came while MSF was still set: one interrupt stands for two or more ticks |
+| 7 | MSF | the divider's n-th tick has come since the last acknowledge (every tick at n = 1, reset's) |
+| 6 | OVR | an MSF came while MSF was still set: one interrupt stands for two or more |
 | 5 | MSIE | MSF interrupts, on IRQH bit 5 (ID D) |
 | 4 | SYNC | read-only: [MSS](#reg-c69c) is in step with the DS3231's second |
 | 3–0 | | 0 |
@@ -1470,7 +1508,8 @@ it.
 
 The tick is 1 kHz from the master oscillator: the k-th comes 157,500 k / 11 oscillator clocks (rounded down) after
 the counter starts, so a period is 7,159 native cycles, or 7,160 twice in every 11 ms. SYNC clears when no edge
-has come from the chip for 1.1 s. Under OODOS the timebase is OODOS's: its tick acknowledges with the flags it saw, `$A0` (MSF), or `$E0` when it read OVR set. The bits' equates are `NB_TB_MSF`,
+has come from the chip for 1.1 s. Under OODOS the timebase is OODOS's: its handler acknowledges with `$A0` (MSF,
+MSIE kept). The bits' equates are `NB_TB_MSF`,
 `NB_TB_OVR`, `NB_TB_MSIE` and `NB_TB_SYNC`.
 
 <a id="reg-c6a9"></a>
@@ -1606,8 +1645,8 @@ R, from MS0's latch.
 
 #### Bits
 
-All: bits 7–0 of how far into the current millisecond the latch was taken, in native cycles, 0–7,159 (the
-oscillator clocks since the last tick, halved).
+All: bits 7–0 of how far into the current millisecond the latch was taken, in native cycles since the tick,
+0–7,159 (at 7.16 MHz the oscillator clocks since the tick, halved).
 
 #### Reset
 
@@ -1648,6 +1687,256 @@ As [TBSUBL](#reg-c6ad).
 
 **proposed**
 
+<a id="reg-c6af"></a>
+### $C6AF NB_MIRCTL: the millisecond mirror
+
+#### Equates
+
+`NB_MIRCTL`
+
+#### Module
+
+D, the north bridge (revision 4)
+
+#### Access
+
+R/W. MIRE takes the value written; writing 1 to MLATE clears it. Writing MIRE 0 drops a request still waiting.
+
+#### Bits
+
+| Bit | Name | Meaning |
+|---|---|---|
+| 7 | MIRE | each tick asks DMA channel 7 to write MS0–MS3 to memory ([the mirror](#the-timebase)) |
+| 6 | MLATE | a tick came while the last request was still waiting |
+| 5–0 | | 0 |
+
+#### Reset
+
+`$00` at every reset, the /RESET pulse included.
+
+#### Status
+
+**proposed**
+
+#### Notes
+
+Channel 7 is programmed as any channel is, through SELECT ([chapter 5](05-dma.md#the-controller)): ADDR the
+destination, COUNT 4, MODE `$42` (to memory, block, AUTO), CARD `$0D`, CTRL's ENABLE. The four bytes come from the
+mirror's own latch, taken at the first, so they are one moment's count and MS0's latch, the CPU's, is untouched;
+the byte with TC takes the request. Under OODOS the mirror is OODOS's: it writes an open event area's `EV_MS`.
+The bits' equates are `NB_MIR_MIRE` and `NB_MIR_MLATE`.
+
+<a id="reg-c6b0"></a>
+### $C6B0 NB_TBDIVL: the tick hook's divider, low byte
+
+#### Equates
+
+`NB_TBDIVL`
+
+#### Module
+
+D, the north bridge (revision 4)
+
+#### Access
+
+R/W. A write is held; it takes effect with the next [TBDIVH](#reg-c6b1) write. A read gives the period's low byte.
+
+#### Bits
+
+All: bits 7–0 of n, the ticks from one MSF to the next (0: no MSF).
+
+#### Reset
+
+1 (n = `$0001`: an MSF at every tick) at every reset.
+
+#### Status
+
+**proposed**
+
+<a id="reg-c6b1"></a>
+### $C6B1 NB_TBDIVH: the tick hook's divider, high byte
+
+#### Equates
+
+`NB_TBDIVH`
+
+#### Module
+
+D, the north bridge (revision 4)
+
+#### Access
+
+R/W. A write loads n from it and the held TBDIVL, and starts the count afresh: the next MSF is n ticks on.
+
+#### Bits
+
+All: bits 15–8 of n.
+
+#### Reset
+
+0 at every reset.
+
+#### Status
+
+**proposed**
+
+#### Notes
+
+Under OODOS the divider is OODOS's: the tick hook's period, 1 while a layout-2 event area is open, else 0.
+
+<a id="reg-c6b2"></a>
+### $C6B2 NB_SHCTL: the window shadow's control
+
+#### Equates
+
+`NB_SHCTL`
+
+#### Module
+
+D, the north bridge (revision 4)
+
+#### Access
+
+R/W. SHE takes the value written; BRK is read-only.
+
+#### Bits
+
+| Bit | Name | Meaning |
+|---|---|---|
+| 7 | SHE | an IRQ's or BRK's vector fetch saves W0 and WIN1H and switches W0 to SHBLK ([the window shadow](#the-window-shadow)) |
+| 6–5 | | 0 |
+| 4 | BRK | read-only: B in the P the last such entry pushed (1: a BRK) |
+| 3–0 | | 0 |
+
+#### Reset
+
+`$00` at every reset, the /RESET pulse included.
+
+#### Status
+
+**proposed**
+
+#### Notes
+
+The bits' equates are `NB_SH_SHE` and `NB_SH_BRK`. Under OODOS SHE is OODOS's, set at its cold boot and by every
+warm boot.
+
+<a id="reg-c6b3"></a>
+### $C6B3 NB_SHBLK: the block an interrupt's entry puts in W0
+
+#### Equates
+
+`NB_SHBLK`
+
+#### Module
+
+D, the north bridge (revision 4)
+
+#### Access
+
+R/W.
+
+#### Bits
+
+All: the W0 value (a window register's ROM, RO and block bits) the entry puts in place.
+
+#### Reset
+
+`$00` at every reset.
+
+#### Status
+
+**proposed**
+
+#### Notes
+
+OODOS's is `$1F`, its system block.
+
+<a id="reg-c6b4"></a>
+### $C6B4 NB_SHW0: W0 as the entry found it
+
+#### Equates
+
+`NB_SHW0`
+
+#### Module
+
+D, the north bridge (revision 4)
+
+#### Access
+
+R/W. The entry writes it; software may too (a handler that nests keeps and restores it).
+
+#### Bits
+
+All: W0 as it was at the entry's vector fetch.
+
+#### Reset
+
+`$00` at every reset.
+
+#### Status
+
+**proposed**
+
+<a id="reg-c6b5"></a>
+### $C6B5 NB_SHW1H: WIN1H as the entry found it
+
+#### Equates
+
+`NB_SHW1H`
+
+#### Module
+
+D, the north bridge (revision 4)
+
+#### Access
+
+R/W, bits 3–0; bits 7–4 read 0.
+
+#### Bits
+
+3–0: WIN1H as it was at the entry's vector fetch.
+
+#### Reset
+
+`$00` at every reset.
+
+#### Status
+
+**proposed**
+
+<a id="reg-c6b6"></a>
+### $C6B6 NB_SHEXIT: the window shadow's exit
+
+#### Equates
+
+`NB_SHEXIT`
+
+#### Module
+
+D, the north bridge (revision 4)
+
+#### Access
+
+W. Any value written puts W0 back from SHW0 and WIN1H from SHW1H. Reads `$FF`.
+
+#### Bits
+
+None: the write is a strobe.
+
+#### Reset
+
+None.
+
+#### Status
+
+**proposed**
+
+#### Notes
+
+A handler writes it (`STZ NB_SHEXIT`) just before its `RTI`.
+
 <a id="reg-c6ff"></a>
 ### $C6FF NB_ID: the north bridge's ID
 
@@ -1665,13 +1954,14 @@ R.
 
 #### Bits
 
-All: the type, module D, in bits 7–4, and the revision in bits 3–0: 3 (*proposed*), the bridge with
-[WIN0H–WIN3H, VECH and MAP](#the-high-window-registers-and-map), [the timebase](#the-timebase),
-[the random number chip](#the-random-number-chip) and [the common hole](#the-common-hole).
+All: the type, module D, in bits 7–4, and the revision in bits 3–0: 4 (*proposed*), the bridge with
+[WIN0H–WIN3H, VECH and MAP](#the-high-window-registers-and-map), [the timebase](#the-timebase) with its mirror and
+divider, [the random number chip](#the-random-number-chip), [the common hole](#the-common-hole) and
+[the window shadow](#the-window-shadow).
 
 #### Reset
 
-`$D3`.
+`$D4`.
 
 #### Status
 
@@ -1679,4 +1969,4 @@ All: the type, module D, in bits 7–4, and the revision in bits 3–0: 3 (*prop
 
 #### Notes
 
-`NB_ID_V3` (`$D3`) is the value. NB_ID is read as an ID byte, so a program reads it under SYSINFO's exception only (AGENTS.md).
+`NB_ID_V4` (`$D4`) is the value. NB_ID is read as an ID byte, so a program reads it under SYSINFO's exception only (AGENTS.md).

@@ -3,8 +3,8 @@ OO-1 SYSTEM INFORMATION
 SYSTEM
   CPU        W65C02S at 7.159 MHz
              #,###,### Hz by the clock chip, #,###,### Hz by the video frame
-  ROM BIOS   0.22
-  OODOS      0.19, its BIOS 0.2; OOLIB interface 19
+  ROM BIOS   0.23
+  OODOS      0.20, its BIOS 0.2; OOLIB interface 20
   OOUI.BNK   none on A:
   MEMORY     1,024 KB fitted: 960 KB of RAM and the video card's 64 KB aperture
              for programs: a 47K TPA, 320 KB in banks 1-5 (320 KB free)
@@ -21,7 +21,7 @@ CARDS
   $C500  --   sound: not found
   $C580  $B1  USB, game port and speaker    1
   $C600  $C1  Disk II controller            1
-  $C680  $D3  north bridge                  3
+  $C680  $D4  north bridge                  4
   $C700  $E1  console (front panel)         1
 
 VIDEO      2,048 KB of card memory (MEMSIZE 32); the program's 1,536 KB

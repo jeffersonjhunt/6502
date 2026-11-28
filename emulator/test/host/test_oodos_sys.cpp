@@ -74,7 +74,7 @@ TEST(oodos_sys_is_built_to_its_format)
     const SysFile s = SysFile::parse(f);
     CHECK_EQ(s.error, std::string());
     CHECK_EQ(s.major, 0);
-    CHECK_EQ(s.minor, 19); // 0.19: the subsystems step (the drivers, the CCP and cold boot in blocks of their own)
+    CHECK_EQ(s.minor, 20); // 0.20: north bridge revision 4 (the mirror, the divider)
     CHECK_EQ(s.entry, sym("COLD0")); // common memory's: the hole on, W3 on the CCP's block, then COLD (S5)
     CHECK(s.entry >= 0xC800);
     REQUIRE(s.segments.size() == 7u);
@@ -122,7 +122,7 @@ TEST(cold_boot_says_who_it_is_with_the_time_and_prompts)
 {
     Booted r;
     REQUIRE(r.ok);
-    CHECK(r.out.find("\r\nOODOS 0.19  2026-10-27 12:00:00\r\n" + boot_status() + "\r\nA>") != std::string::npos);
+    CHECK(r.out.find("\r\nOODOS 0.20  2026-10-27 12:00:00\r\n" + boot_status() + "\r\nA>") != std::string::npos);
     // Waiting for a line, in the BDOS: the system's windows.
     CHECK_EQ(r.nb(0), 31);
     CHECK_EQ(r.nb(1), 60);
@@ -137,7 +137,7 @@ TEST(cold_boot_says_who_it_is_with_the_time_and_prompts)
     CHECK_EQ(r.phys(0xBFFD), 0x4C);
     CHECK_EQ(r.phys(0xBFFE) | r.phys(0xBFFF) << 8, sym("STUB"));
     // The banner on the screen too, and the status under it.
-    CHECK_EQ(r.row(1), std::string("OODOS 0.19  2026-10-27 12:00:00"));
+    CHECK_EQ(r.row(1), std::string("OODOS 0.20  2026-10-27 12:00:00"));
     CHECK_EQ(r.row(2), "BIOS " + bios_version() + "   47K TPA");
     CHECK_EQ(r.row(3), std::string("A: 8M   B: 8M   M: 128K   O: 128K   P: 128K")); // O: and P:, the Disk II's, disk in or not (6c)
     CHECK_EQ(r.row(4), std::string("Cards: video, sound, SD, Disk II, USB keyboard, DMA, panel"));
@@ -438,7 +438,7 @@ TEST(farcall_maps_blocks_by_hand_nests_and_keeps_the_registers)
             t3 = now;
     };
     const std::string o = r.go("fartest.com");
-    CHECK_EQ(field(o, "OODOS"), "001300020004" "4001" + hex(far & 0xFF, 2) + hex(far >> 8, 2));
+    CHECK_EQ(field(o, "OODOS"), "001400020004" "4001" + hex(far & 0xFF, 2) + hex(far >> 8, 2));
     CHECK_EQ(field(o, "FARCALL"), hex(far, 4));
     // Block 20 got 11 22 33, P $CD (B and U pushed), in block 20; block 21's came back to it
     // with 20 in W3 again; 21 got 44 55 66 in block 21; the caller got 77 88 99, P $C3, in 62.
@@ -498,7 +498,7 @@ TEST(a_clock_past_2155_is_no_time)
     REQUIRE(r.mount(1, "/OODOS/A.IMG") == 0);
     r.set_time(2156, 3, 1, 10, 20, 30);
     REQUIRE(r.boot());
-    CHECK(r.out.find("\r\nOODOS 0.19  \r\nBIOS ") != std::string::npos); // no date, then the status
+    CHECK(r.out.find("\r\nOODOS 0.20  \r\nBIOS ") != std::string::npos); // no date, then the status
     std::string o = r.go("timetest.com");
     const std::string t = field(o, "TIME");
     CHECK_EQ(t.substr(t.size() - 2), std::string("FF"));
@@ -750,6 +750,7 @@ TEST(break_and_brk_reach_the_roms_monitor_with_w3_and_vec_on_block_63)
         r.type("C683\r");                                    // the monitor works: WIN3 as it reads it
         CHECK(r.until("C683: 7F", ms(1000), at));
         CHECK_EQ(r.nb(0x26), 0x00);                          // the common hole off (E5)
+        CHECK_EQ(r.nb(0x32) & 0x80, 0x00);                   // the window shadow off (the ROM's QUIET)
     }
     {
         Booted r;
@@ -759,11 +760,36 @@ TEST(break_and_brk_reach_the_roms_monitor_with_w3_and_vec_on_block_63)
         r.poke_com(brk);
         const size_t from = r.out.size();
         r.type("GO\r");
-        CHECK(r.until("\\\r", ms(1000), from));
+        CHECK(r.until("\\\r", ms(1000), from));           // BRK: by SHCTL's BRK bit (stage 2)
         CHECK_EQ(r.nb(3), ROM_BLOCK_RO);
         CHECK_EQ(r.nb(4), ROM_BLOCK_RO);
         CHECK_EQ(r.nb(0x26), 0x00);
+        CHECK_EQ(r.nb(0x32), 0x10);                          // the window shadow off; BRK (read-only) says the entry was one
     }
+}
+
+TEST(a_warm_boot_puts_the_window_shadow_back)
+{
+    // North bridge revision 4, stage 2: OODOS's dispatcher counts on the bridge's shadow (SHCTL's SHE, SHBLK the
+    // system block). A program that turns it off (against the rules) ends with the warm boot, whose DEAFEN puts it
+    // back: SHE set, SHBLK 31, and the interrupts after it run as before (the ticks of a later layout-2 program are
+    // served, the prompt answers). Must fail with DEAFEN's SHON removed.
+    Booted r;
+    REQUIRE(r.ok);
+    CHECK_EQ(r.nb(0x32) & 0x80, 0x80);
+    CHECK_EQ(r.nb(0x33), 0x1F);
+    // STZ NB_SHCTL; STZ NB_SHBLK; JMP WBOOT
+    std::vector<uint8_t> off = {0x4F, 0x4F, 0x44, 0x1A, 0, 3, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                                0x9C, 0xB2, 0xC6, 0x9C, 0xB3, 0xC6, 0x4C, 0x00, 0x02};
+    r.poke_com(off);
+    const size_t from = r.out.size();
+    r.type("GO\r");
+    CHECK(r.until("\r\nA>", ms(2000), from));
+    CHECK_EQ(r.nb(0x32) & 0x80, 0x80);
+    CHECK_EQ(r.nb(0x33), 0x1F);
+    const size_t m = r.out.size();
+    r.type("dir\r");
+    CHECK(r.until("\r\nA>", ms(2000), m));
 }
 
 namespace
@@ -823,7 +849,9 @@ TEST(an_irq_that_isnt_brk_returns)
 {
     Booted r;
     REQUIRE(r.ok);
-    const uint16_t irq = sym("IRQ");
+    // (Test-method change, stage 2: the way out is found by its label, IRQRTI, whose SHEXIT write comes before the
+    // RTI, not by an offset from IRQ.)
+    const uint16_t irq = sym("IRQ"), out = sym("IRQRTI");
     bool given = false, taken = false, returned = false;
     r.watch = [&](uint16_t pc) {
         if (!given && pc >= 0x0300 && pc < 0x0320 && !(r.cpu->regs().p & Cpu6502::FLAG_I) && r.nb(0) == 0)
@@ -832,11 +860,13 @@ TEST(an_irq_that_isnt_brk_returns)
             given = true;
             taken = r.cpu->regs().pc == irq;                 // through VEC, block 62's vector
         }
-        if (taken && pc == irq + 12)                         // its RTI
+        if (taken && pc == out)                              // its way out: SHEXIT, then RTI
             returned = true;
     };
     const std::string o = r.go("irqtest.com");
-    CHECK_EQ(r.phys(COMMON_PHYS + irq + 12 - 0xF800), 0x40);
+    CHECK_EQ(r.phys(COMMON_PHYS + out - 0xF800), 0x9C);      // STZ NB_SHEXIT
+    CHECK_EQ(r.phys(COMMON_PHYS + out + 1 - 0xF800) | r.phys(COMMON_PHYS + out + 2 - 0xF800) << 8, 0xC6B6);
+    CHECK_EQ(r.phys(COMMON_PHYS + out + 3 - 0xF800), 0x40);  // RTI
     CHECK(given);
     CHECK(taken);
     CHECK(returned);
@@ -874,7 +904,7 @@ TEST(a_warm_boot_resets_the_banks_and_function_50_wont_boot)
     CHECK_EQ(field(b, "BOOT"), std::string("FFFF"));
     CHECK_EQ(r.phys(0xC0000 + 33), 'K');
     size_t banners = 0;
-    for (size_t at = r.out.find("OODOS 0.19"); at != std::string::npos; at = r.out.find("OODOS 0.19", at + 1))
+    for (size_t at = r.out.find("OODOS 0.20"); at != std::string::npos; at = r.out.find("OODOS 0.20", at + 1))
         ++banners;
     CHECK_EQ(banners, size_t{1});
 }
@@ -3405,13 +3435,13 @@ TEST(break_reaches_the_monitor_with_win0h_left_set_or_w0_read_only)
     }
 }
 
-TEST(w1htest_runs_on_the_d3_bridge)
+TEST(w1htest_runs_on_the_d4_bridge)
 {
-    // N1, the sweep: on the $D3 bridge W1HTEST's W1HON writes WIN1H, and OODOS's stub keeps it across
+    // N1, the sweep: on the $D4 bridge W1HTEST's W1HON writes WIN1H, and OODOS's stub keeps it across
     // C_WRITESTR.
     Rig r(sd_image("oodos.sparse"), {});
     REQUIRE(r.ok);
-    CHECK_EQ(r.bridge().id(), 0xD3);
+    CHECK_EQ(r.bridge().id(), 0xD4);
     REQUIRE(r.mount(1, "/OODOS/A.IMG") == 0);
     REQUIRE(r.boot());
     mark_w1(r);
@@ -3514,7 +3544,7 @@ TEST(after_dm_bank8_oodos_itself_never_reaches_bank_8)
     // $08 bank or CRTOUT's block 32, would.) The warm boot sets AP8 again.
     Booted r;
     REQUIRE(r.ok);
-    REQUIRE(r.bridge().id() == 0xD3); // the default since N5
+    REQUIRE(r.bridge().id() == 0xD4); // revision 4, the only one
     Bank8Cycles seen(r);
     r.cpu->set_observer(&seen);
     r.machine->bus().set_dma_observer(&seen);

@@ -41,6 +41,15 @@ namespace gw_timing
               irq(static_cast<uint16_t>(rig.machine->bus().peek(0xFFFE) | rig.machine->bus().peek(0xFFFF) << 8))
         {
         }
+        /// A word on the interrupted code's stack page at `a` ($01xx), through the shadow's SHW0 when SHE is set.
+        uint16_t stacked(uint16_t a) const
+        {
+            const auto &b = r.bridge();
+            if (!(b.shctl() & 0x80))
+                return word(a);
+            const uint32_t at = static_cast<uint32_t>(b.shw0() & 0x3F) << 14 | static_cast<uint32_t>(b.winh(0)) << 20;
+            return static_cast<uint16_t>(r.phys(at + a) | r.phys(at + static_cast<uint16_t>(a + 1)) << 8);
+        }
         uint16_t word(uint16_t a) const
         {
             return static_cast<uint16_t>(r.machine->bus().peek(a) |
@@ -73,7 +82,9 @@ namespace gw_timing
                 in_irq = true;
                 ifrom = c - 7;
                 isp = s;
-                iret = word(static_cast<uint16_t>(0x102 + s)); // (P at S + 1, then the PC)
+                // (P at S + 1, then the PC), on the interrupted W0's stack page: with the bridge's shadow on, W0 is
+                // the system block's already at IRQ, so the page is read through SHW0 (a test-method change, stage 2)
+                iret = stacked(static_cast<uint16_t>(0x102 + s));
                 ++irqs;
                 return true;
             }

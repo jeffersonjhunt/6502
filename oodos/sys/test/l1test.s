@@ -48,18 +48,31 @@
 ;       ORed, close); KERR and the steps that failed (the first delete must
 ;       find no file, $FF, each later one the last pass's, 0-3); then the
 ;       last pass's file read back: KREAD, the open's A and the records that
-;       didn't read or weren't as written
-;   F   the event area open (layout 1, 32 bytes), then FT_COUNT (with its
-;       block) FCALLS times in a loop, nothing printed (test_oodos_clock's O2
-;       and O3 watch SNAP and the area); CLOSE; the warm boot
-;   G   the event area open, then 8 passes: interrupts off for about 20 ms
-;       (SEI at GSEI, a spin, CLI at GCLI; GS: about 3 ms), then 20 ms with
-;       them on; CLOSE;
+;       didn't read or weren't as written. KA: the event area open (layout 1)
+;       first, so the bridge's mirror (DMA channel 7) runs through the reads
+;   F   the event area open (layout 1, 32 bytes; F2: layout 2, 256 bytes,
+;       so the tick's handler runs each ms), then FT_COUNT (with its block)
+;       FCALLS times in a loop, nothing printed (test_oodos_clock's O2
+;       watches SNAP); CLOSE; the warm boot
+;   G   the event area open (GH: and a tick hook every ms, a bare RTS), then
+;       8 passes: interrupts off for about 20 ms (SEI at GSEI, a spin, CLI at
+;       GCLI; GS: about 3 ms), then 20 ms with them on; CLOSE;
 ;       the warm boot (ticks run together, OVR, a frame and a tick at once:
 ;       test_oodos_clock's O3 and the_tick_and_another_card_together)
 ;   C   FT_CLOCK (interface 17): with no block CNB aa xx (refused); then
 ;       CLOCK aa xx and its block's 8 bytes (CLK1), FT_DELAY of 250, the same
 ;       (CLOCK2, CLK2); the warm boot
+;   Z   the event area open (layout 1), left open: ZW the warm boot at once,
+;       ZC waits in function 10 (a ^C ends it), ZN loops (Break ends it)
+;   Y   a tick hook every 5 ms counting calls (Y2: with a layout-2 area
+;       open too), FT_DELAY of 1000, then YN nn nn (the calls, low byte
+;       first) and the warm boot
+;   U   a layout-2 area open, a tick hook every 1000 ms counting calls, 20 ms,
+;       then a layout-1 area of 143 bytes opened in its place, 500 ms more:
+;       UN nn nn (the calls: 0, none due yet) and the warm boot
+;   V   a tick hook every 20 ms counting calls (V2: with a layout-2 area),
+;       then 30 times: a frame hook set, FT_WAIT, the frame hook cleared,
+;       FT_WAIT; VMS mm mm (the ms that took) and VN nn nn (the calls)
 
         .setcpu "65C02"
         .include "oodos.inc"
@@ -85,6 +98,7 @@ t0:     .res    2
 spin:   .res    2
 sayx:   .res    1
 kx:     .res    1                       ; K's step, printing
+yn:     .res    2                       ; Y's hook calls
 
         .code
 start:  lda     BP_DMA + 1              ; the tail's first letter, after its space
@@ -134,6 +148,18 @@ start:  lda     BP_DMA + 1              ; the tail's first letter, after its spa
 :       cmp     #'C'
         bne     :+
         jmp     case_c
+:       cmp     #'Z'
+        bne     :+
+        jmp     case_z
+:       cmp     #'Y'
+        bne     :+
+        jmp     case_y
+:       cmp     #'V'
+        bne     :+
+        jmp     case_v
+:       cmp     #'U'
+        bne     :+
+        jmp     case_u
 :       jmp     WBOOT
 
 ; ---- small helpers ---------------------------------------------------------
@@ -494,6 +520,109 @@ bthook: ldx     #55
         bne     @l
         rts
 
+; ---- Z and Y ---------------------------------------------------------------
+
+case_z: CALL80  oblk
+        lda     mode2
+        cmp     #'C'
+        beq     @c
+        cmp     #'N'
+        beq     @n
+        jmp     WBOOT                   ; ZW
+@c:     lda     #<lbuf
+        ldx     #>lbuf
+        ldy     #C_READSTR
+        jsr     BDOS
+        jmp     WBOOT
+@n:     bra     @n
+
+case_y: stz     yn
+        stz     yn + 1
+        lda     mode2
+        cmp     #'2'
+        bne     :+
+        CALL80  o2blk
+:       CALL80  yhblk
+        lda     #<1000
+        ldx     #>1000
+        jsr     delay
+        lda     #FT_TICKHOOK            ; the hook off before the count is read
+        ldx     #0
+        jsr     f80
+        lda     yn
+        ldx     yn + 1
+        SAY     "YN"
+        jmp     WBOOT
+case_u: stz     yn
+        stz     yn + 1
+        CALL80  o2blk
+        CALL80  uhblk
+        lda     #<20
+        ldx     #>20
+        jsr     delay
+        CALL80  u1blk                   ; layout 1 in layout 2's place
+        lda     #<500
+        ldx     #>500
+        jsr     delay
+        lda     #FT_TICKHOOK
+        ldx     #0
+        jsr     f80
+        lda     yn
+        ldx     yn + 1
+        SAY     "UN"
+        jmp     WBOOT
+
+case_v: stz     yn
+        stz     yn + 1
+        lda     mode2
+        cmp     #'2'
+        bne     :+
+        CALL80  o2blk
+:       CALL80  vhblk
+        lda     #FT_COUNT
+        ldx     #0
+        jsr     f80
+        sta     kres
+        stx     kres + 1
+        lda     #30
+        sta     kx
+@l:     CALL80  vfblk                   ; the frame hook set
+        lda     #FT_WAIT
+        ldx     #0
+        jsr     f80
+        lda     #FT_FRAMEHOOK           ; and cleared
+        ldx     #0
+        jsr     f80
+        lda     #FT_WAIT
+        ldx     #0
+        jsr     f80
+        dec     kx
+        bne     @l
+        lda     #FT_COUNT
+        ldx     #0
+        jsr     f80
+        sec
+        sbc     kres
+        sta     kres + 2
+        txa
+        sbc     kres + 1
+        tax
+        lda     kres + 2
+        SAY     "VMS"
+        lda     #FT_TICKHOOK
+        ldx     #0
+        jsr     f80
+        lda     yn
+        ldx     yn + 1
+        SAY     "VN"
+        jmp     WBOOT
+
+yhook:  inc     yn
+        bne     :+
+        inc     yn + 1
+:       rts
+ghook:  rts
+
 ; ---- E ---------------------------------------------------------------------
 
 case_e: lda     #200                    ; the video card's line interrupt at line 200
@@ -548,7 +677,11 @@ case_r: lda     ACIA_CMD
         SAY     "CMD"
         jmp     WBOOT
 
-case_k: lda     #$FF                    ; errors come back, not said
+case_k: lda     mode2
+        cmp     #'A'
+        bne     :+
+        CALL80  oblk
+:       lda     #$FF                    ; errors come back, not said
         ldy     #F_ERRMODE
         jsr     BDOS
         lda     #<kbuf
@@ -677,8 +810,13 @@ case_k: lda     #$FF                    ; errors come back, not said
         SAY     "KREAD"
         jmp     WBOOT
 
-case_f: CALL80  oblk
-        lda     #<FCALLS
+case_f: lda     mode2
+        cmp     #'2'
+        beq     @two
+        CALL80  oblk
+        bra     @go
+@two:   CALL80  o2blk
+@go:    lda     #<FCALLS
         sta     spin
         lda     #>FCALLS
         sta     spin + 1
@@ -696,7 +834,11 @@ case_f: CALL80  oblk
         jmp     WBOOT
 
 case_g: CALL80  oblk
-        lda     #8
+        lda     mode2
+        cmp     #'H'
+        bne     :+
+        CALL80  ghblk
+:       lda     #8
         sta     kx
         lda     #112                    ; the hold: 20 ms, or GS's 3
         ldx     mode2
@@ -761,6 +903,26 @@ r6:     .byte   FT_OPEN
 oblk:   .byte   FT_OPEN
         .word   area
         .byte   32
+o2blk:  .byte   FT_OPEN
+        .word   area2
+        .byte   0                       ; 256: layout 2
+yhblk:  .byte   FT_TICKHOOK
+        .word   yhook
+        .word   5
+ghblk:  .byte   FT_TICKHOOK
+        .word   ghook
+        .word   1
+uhblk:  .byte   FT_TICKHOOK
+        .word   yhook
+        .word   1000
+u1blk:  .byte   FT_OPEN
+        .word   area2
+        .byte   143                     ; layout 1 (under EV_LEN2), a long fill
+vhblk:  .byte   FT_TICKHOOK
+        .word   yhook
+        .word   20
+vfblk:  .byte   FT_FRAMEHOOK
+        .word   ghook
 wblk:   .byte   FT_WAIT, 30
 fhblk:  .byte   FT_FRAMEHOOK
         .word   fhook
@@ -792,5 +954,6 @@ kfcbb:  .res    36
 kbuf:   .res    128
 vbuf:   .res    12
 area:   .res    32
+area2:  .res    256
 
         .include "print.inc"

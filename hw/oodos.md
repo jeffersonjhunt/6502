@@ -1,6 +1,6 @@
 # OODOS: One Off DOS #
 
-Draft, 2026-10-26; OODOS 0.19 since 2026-11-27 (the subsystems step: the Disk II, sound and video drivers, the CCP, the loader and cold boot moved into blocks of their own, OOLIB interface 19, [below](#oodos-019-the-subsystems-step)); 0.18 since 2026-11-26 (the cleanup pass: superseded card and bridge revisions and pre-1.0 version gates removed, ROM BIOS 0.22, sound card firmware 1.1); 0.17 since 2026-11-24 (sound card revision 3, the card as a device: function 82 numbered afresh as one table, OOLIB interface 18, ROM BIOS 0.21, [below](#oodos-017-sound-card-revision-3)); 0.16 since 2026-11-22 (north bridge revision 3, the random source and the common hole, OOLIB interface 17, ROM BIOS 0.20, [below](#oodos-016-north-bridge-revision-3)); 0.15 since 2026-11-21 (the serial line's receive buffer and function 85, OOLIB interface 16, [below](#the-serial-receive-buffer)); 0.14 since 2026-11-21 (OOLIB interface 15); 0.13 since 2026-11-20 (full-resolution sprites, function 83's `DM_POINTER` with 64 + the sprite and SPRCTL cleared at the warm boot, OOLIB interface 14, [sprites640.md](sprites640.md)); 0.12 since 2026-11-20 (the 640×480 colour layers and function 83's `DM_VFILLW`, OOLIB interface 13, [video640.md](video640.md)); 0.11 since 2026-11-18 (`APPLE2 n` and ROM A's IIe images, bank 8 as RAM, OOLIB interfaces 11 and 12, [design.md](design.md#b5-as-built)). The plan for the OO-1's disk operating system: CP/M Plus (CP/M 3) written again for the
+Draft, 2026-10-26; OODOS 0.20 since 2026-11-27 (north bridge revision 4: the millisecond mirror, the tick hook divider and the window shadow, OOLIB interface 20, ROM BIOS 0.23, [below](#oodos-020-north-bridge-revision-4)); 0.19 since 2026-11-27 (the subsystems step: the Disk II, sound and video drivers, the CCP, the loader and cold boot moved into blocks of their own, OOLIB interface 19, [below](#oodos-019-the-subsystems-step)); 0.18 since 2026-11-26 (the cleanup pass: superseded card and bridge revisions and pre-1.0 version gates removed, ROM BIOS 0.22, sound card firmware 1.1); 0.17 since 2026-11-24 (sound card revision 3, the card as a device: function 82 numbered afresh as one table, OOLIB interface 18, ROM BIOS 0.21, [below](#oodos-017-sound-card-revision-3)); 0.16 since 2026-11-22 (north bridge revision 3, the random source and the common hole, OOLIB interface 17, ROM BIOS 0.20, [below](#oodos-016-north-bridge-revision-3)); 0.15 since 2026-11-21 (the serial line's receive buffer and function 85, OOLIB interface 16, [below](#the-serial-receive-buffer)); 0.14 since 2026-11-21 (OOLIB interface 15); 0.13 since 2026-11-20 (full-resolution sprites, function 83's `DM_POINTER` with 64 + the sprite and SPRCTL cleared at the warm boot, OOLIB interface 14, [sprites640.md](sprites640.md)); 0.12 since 2026-11-20 (the 640×480 colour layers and function 83's `DM_VFILLW`, OOLIB interface 13, [video640.md](video640.md)); 0.11 since 2026-11-18 (`APPLE2 n` and ROM A's IIe images, bank 8 as RAM, OOLIB interfaces 11 and 12, [design.md](design.md#b5-as-built)). The plan for the OO-1's disk operating system: CP/M Plus (CP/M 3) written again for the
 W65C02S and the backplane. As in [design.md](design.md), each section separates what is **decided** from what is
 **proposed**; open questions are collected at the end.
 
@@ -6291,6 +6291,75 @@ offsets up to `$BFFF` it names the CPU's own addresses: a PEEK of VARPTR's resul
   run (`DSRUN`) is linear, from segment × 16 + offset for its length (a recorded deviation: the 8086 wraps the
   offset in the segment), and is refused whole if it passes `$FFFFF`, meets bank 8, or has a 16 KB block 83 won't
   copy from (a 1-byte probe of each). USR under any segment but 0 is Illegal function call.
+
+## OODOS 0.20: north bridge revision 4 ##
+
+Built 2026-11-27 (branch feat/nb-rev4, units R1-R10; the bridge in [design.md, "The north bridge, revision
+4"](design.md#the-north-bridge-revision-4)). OOLIB's interface is 20: the event area's EV_MS is the bridge's mirror,
+there is no tick interrupt without a tick hook or a layout-2 area, and `FT_DELAY` polls. The event area's layout and
+the hook rules are unchanged.
+
+### Stage 1: the bridge keeps time ###
+
+- **TICK** acknowledges MSF, then with no layout-2 area calls the tick hook (TBDIV is its period); with one (TBDIV
+  1), the inline stick, frame and paddle tests and L2TICK as before, then the hook by THCNT. The area's EV_MS write,
+  EVDIRTY and the OVR long way are gone; EVALL is EVFRM (the frame counter only).
+- **`FT_OPEN`** turns the old area's mirror off with the rest, fills the area, writes FRAMES again with interrupts
+  off (a frame since SNAPIT would leave the copy a frame behind), programs channel 7 (MIRON: ADDR = EVBLK × `$4000` +
+  the area's offset + EV_MS, COUNT 4, MODE `$42`, CARD `$0D`, the master enable on), then MIRE, then TBSET.
+  `FT_CLOSE` calls MIROFF and TBSET; every exit of `FT_TICKHOOK` and `FT_FRAMEHOOK` calls TBSET.
+- **TBSET** (RES2): TBDIV 1 with a layout-2 area (THCNT restarted), else THPER while a tick hook is set, else 0.
+- **`FT_DELAY`** polls SNAPIT: its WAI went (with no hook, no area and no video card nothing would wake it).
+- **CLKINIT** writes TBDIV 0 before MSIE; **CLKOFF** MIRCTL 0; **WBDMA** MIRCTL 0 and TBDIV 0; **DMAWARM** stops
+  channels 4-6 only. The Disk II driver's D2UNM no longer sets EVDIRTY.
+- **The Disk II's reads** take the mirror's 5-cycle steal (the owner's question 4): a read with an area open reads
+  right, so the driver keeps the DMA master on for reads; its writes turn it off as before, and the mirror waits.
+
+### Stage 2: windows switched on interrupt entry ###
+
+- **IRQ**: PHA, then SHCTL's BRK bit (a BRK: PLA, JMP NMI), PHX, the dispatcher. IRQRTI is STZ NB_SHEXIT, RTI.
+- **DISPATCH** has no W0 or WIN1H bookkeeping: IW0 went; the exits are PLY, PLX, PLA, STZ NB_SHEXIT, RTI.
+- **CALLHOOK** reads NB_SHW0. **FHOOK** keeps SHW0 and SHW1H in FHSW0 and FHSW1H around the frame hook (the shadow
+  has no depth). HKBACK is unchanged.
+- **SHON** (SHBLK = SYS_BLOCK, SHE): CLKINIT and DEAFEN (every warm boot); CLKOFF writes SHCTL 0.
+
+### Memory, as built (`make -C oodos/sys sizes` and the map) ###
+
+| Part | 0.19 free | After stage 1 | After stage 2 (0.20) |
+|---|---|---|---|
+| Common memory | 25 | 88 | 99 |
+| Block 60 (BDOS) | 542 | 525 | 519 |
+| Block 62's window `$C800–$F7FF` | 10,303 | 10,140 | 10,120 |
+
+Blocks 60 and 62 don't shrink (hw/roadmap.md said they would): only common memory does, by the dispatcher's
+bookkeeping and the area's copy. Block 60 grew by function 80's TBSET calls and FT_OPEN's FRAMES rewrite, block 62
+by MIRON, MIROFF, TBSET and SHON.
+
+### The records (the owner's table) ###
+
+| Figure | 0.19 | 0.20 | Pinned by, ceiling |
+|---|---|---|---|
+| A tick, no area / layout 1, no hook | 143 / 188 | no interrupt | test_oodos_input, test_oodos_video, test_oodos_serial: none |
+| A tick, layout 2 | 242 (241 in the sound suite) | 153 | test_oodos_input, test_oodos_sound, 157 |
+| A frame, no area | 231 | 192 | test_oodos_video, 196 |
+| A frame, layout 2 | 447 | 326 | test_oodos_video, 330 |
+| The USB card's interrupt for a key, layout 2 | — | 769 | a record |
+| A serial byte, no area / layout 1 | — | 247 / 276 | test_oodos_serial's gate, 320 |
+| The mirror | — | 5 cycles of the bus a ms while an area is open | test_nb_timebase |
+| The tick hook (debug build) | 438 | 438 | test_oodos_clock_debug, 438 |
+
+### What the tests changed ###
+
+- Retired, their paths gone: test_oodos_clock's the_area_s_counter_is_whole_after_ticks_run_together and
+  a_late_tick_is_neither_lost_nor_left_flagged.
+- New guards, each seen failing with its mutant (the commits name them): EV_MS follows MS through a masked hold
+  across a carry; a closed area is written no more (FT_CLOSE, JMP WBOOT, ^C, Break); no tick interrupt at the
+  prompt, with no area, with layout 1 and after layout 2's warm boot; a 5 ms tick hook runs every 5 ms with and
+  without layout 2; FT_DELAY on time with no video card; a Disk II read with an area open; the warm boot puts the
+  shadow back; Break and BRK leave SHE clear.
+- Test-method changes: the_tick_and_another_card_together with a tick hook (L1TEST GH); ft_count_is_never_torn
+  with a layout-2 area (F2); the_tick_is_the_bridge_s checks TBDIV 0 and MIRCTL 0; the serial tick case finds no
+  tick; an_irq_that_isnt_brk_returns finds the way out by IRQRTI.
 
 #### OODOS 0.19: the subsystems step ##
 

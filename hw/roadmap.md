@@ -10,7 +10,7 @@ A1-A4.*
 |---|---|---|
 | **A1** | Load the sound card the way the video card is loaded: storage to RAM by DMA, then RAM to the card by DMA. Could one framework, taking a source and a destination, serve video, sound, the OO-AP and the rest, and save system space? | Phase 2, the DMA campaign |
 | **A2** | WIDE: full 16-bit transfers between RAM and DMA devices (storage, video, sound, OO-AP) | Phase 2, the DMA campaign |
-| **A3** | Interrupt work moved from the CPU to the north bridge ([north-bridge-rev4.md](future/north-bridge-rev4.md), branch `docs/nb-rev4`) | Phase 2, before the DMA campaign |
+| **A3** | Interrupt work moved from the CPU to the north bridge ([design.md, "The north bridge, revision 4"](design.md#the-north-bridge-revision-4); stages 1-2 built, OODOS 0.20) | Phase 2, before the DMA campaign |
 | **A4** | The OO-AP ([expansion/ooap-design.md](expansion/ooap-design.md), branch `docs/ooap-gwbasic-formats`) | Phase 1 (its design made to fit the new bus), then its own track |
 
 ## Decided, and still open
@@ -54,7 +54,7 @@ A1-A4.*
 | Unit | Branch | What |
 |---|---|---|
 | The 8 slots and the clock | `docs/pu-clock` | The 8-slot corrections are re-applied by hand to today's `hw/design.md`, `hw/modules.md` and the Technical Reference's overview. [clock-8mhz.md](clock-8mhz.md) is added: the clock is decided, and the aperture cache and the 3.3 V RAM card are proposed as what 8.18 MHz needs (both decided since, 2026-11-27). `docs/backplane-8-slots` itself isn't merged. |
-| North bridge revision 4 | `docs/pu-nbrev4` | [north-bridge-rev4.md](future/north-bridge-rev4.md): the versions renumbered and the figures checked (the tick is 143 cycles now). Revision 3 is removed, not refused. Stage 3 points at the DMA spec. |
+| North bridge revision 4 | `docs/pu-nbrev4` | north-bridge-rev4.md (its text in [design.md](design.md#the-north-bridge-revision-4) since stages 1-2 were built): the versions renumbered and the figures checked (the tick is 143 cycles now). Revision 3 is removed, not refused. Stage 3 points at the DMA spec. |
 | The DMA spec | `docs/pu-dma` | [dma-rev3.md](future/dma-rev3.md), new: revision 3's registers, WIDE per card, the framework (`DM_MOVE`), units M1-M13, tests, risks and open questions. |
 | The OO-AP | `docs/pu-ooap` | [ooap-design.md](expansion/ooap-design.md) and its emulator spec, on the new bus: ID 5, DMA by module ID, /WAIT, 8.18 MHz, 5 V. The card's own design is unchanged. |
 
@@ -82,14 +82,18 @@ The order matters. Freed memory comes first, then the DMA work that spends it, t
       frees about 8.8 KB of block 62, and its 1.3 KB of buffers.
    - Not the Disk II's other choices: a smart native mode on the card stays on the hardware track (phase 7) as an
      option, and native O:/P: stay.
-3. **A3, stages 1-2: the north bridge keeps time and switches the windows on interrupt entry** (M-L).
+3. **A3, stages 1-2: the north bridge keeps time and switches the windows on interrupt entry** (M-L). **DONE
+   2026-11-27** (feat/nb-rev4, OODOS 0.20, ROM BIOS 0.23, OOLIB interface 20, north bridge `$D4`;
+   [design.md](design.md#the-north-bridge-revision-4), [hw/oodos.md](oodos.md#oodos-020-north-bridge-revision-4)). With no hook and no
+   layout-2 area there is no tick interrupt at all; a layout-2 tick is 153 cycles (242 before), a frame 192 (231).
    - With no event area or a layout-1 area open, it gains the tick's share of the CPU: about 2% at 7.16 MHz, 1.7%
      at 8.18 MHz (2.6% and 2.3% with layout 1). Layout 2 keeps its 1 kHz software tick for the joysticks, about 45
      cycles cheaper a tick after stage 2.
    - The bridge writes the millisecond count into the event area on DMA channel 7, reserved for it inside the CPU
      card.
    - TICK shrinks to running the hook; EVALL, EVDIRTY and the dispatcher's window bookkeeping leave OODOS's
-     resident code, which shrinks the interrupt code in block 60, block 62 and common memory.
+     resident code. As built only common memory shrinks (25 bytes free to 99); blocks 60 and 62 grow a little, by
+     function 80's divider and mirror set-up (542 to 519, 10,303 to 10,120 free).
    - No program interface changes: the event area's layout and the hook rules stay.
 4. **The DMA campaign: A1, A2, and A3's stage 3** (L). This is one campaign, because all three change the same
    controller and the same OODOS code.
