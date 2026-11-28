@@ -48,6 +48,8 @@ T_CH:           .res    1              ; D1: the channel
 T_FIT:          .res    1              ;   how many are fitted
 T_FITS:         .res    1              ;   which (bit n channel n)
 T_UNFIT:        .res    1              ;   $FF if T_CH isn't, else 0
+T_CHB:          .res    1              ;   T_CH's block (DMA_Bn)
+T_FITC:         .res    1              ;   T_FITS, kept for the blocks' test
 T_RND:          .res    32             ; NB9: the pool's 32 bytes
 T_MS:           .res    4              ; NB10: MS0-MS3 as last read
 T_MSB:          .res    4              ;   at the first SEC change, then the difference
@@ -110,11 +112,11 @@ CARDIS:
                 sec
                 rts
 
-; Carry clear if there is a DMA controller this build knows: revision 2 (ID
-; $82 exactly).
+; Carry clear if there is a DMA controller this build knows: revision 3 (ID
+; $83 exactly).
 HAVEDMA:
                 lda     HW_REV + 8
-                cmp     #2
+                cmp     #3
                 beq     @yes
                 sec
                 rts
@@ -146,33 +148,33 @@ DSTW0:          tax
                 bra     PA2DST
 
 ; Channel 3, memory to memory: T_SRC to T_DST, T_CNT bytes (0: 65,536), A its
-; MODE's other bits (DMA_HOLD, DMA_DEC, DMA_MODE_IRQ). Waited for: carry set
-; if it never ended. CONTROL is the caller's, with SELECT 3 (DMA_ON | DMA_SEL3,
-; or D5's burst): the window must be channel 3's.
+; MODE's other bits (DMA_HOLD, DMA_DEC). Waited for: carry set if it never
+; ended. CONTROL is the caller's (DMA_ON, or D5's burst).
 DMA3:
                 ora     #DMA_M2M
-                sta     DMA_MODE
+                sta     DMA_MODE + DMA_B3
                 ldx     #2
 @a:             lda     T_SRC,x
-                sta     DMA_ADDR,x
+                sta     DMA_ADDR + DMA_B3,x
                 lda     T_DST,x
-                sta     DMA_DEST,x
+                sta     DMA_DEST + DMA_B3,x
                 dex
                 bpl     @a
                 lda     T_CNT
-                sta     DMA_COUNT
+                sta     DMA_COUNT + DMA_B3
                 lda     T_CNT + 1
-                sta     DMA_COUNT + 1
+                sta     DMA_COUNT + DMA_B3 + 1
                 lda     #DMA_GO
-                sta     DMA_CTRL
-; The selected channel's CTRL (the caller's SELECT) waited for ENABLE to
+                sta     DMA_CTRL + DMA_B3
+                ldx     #DMA_B3
+; The CTRL of the channel whose block is at X (DMA_Bn) waited for ENABLE to
 ; clear: carry set after about 13 ms (28 x 256 polls of about 13 cycles), for
 ; transfers of a few KB that take well under 1 ms.
 DMAWAIT:
                 lda     #28
                 sta     T_REV
                 ldy     #0
-@w:             lda     DMA_CTRL
+@w:             lda     DMA_CTRL,x
                 and     #DMA_ENABLE
                 beq     @done
                 dey
@@ -299,22 +301,24 @@ NB3:
                 SAY     "; NO DMA CONTROLLER"
                 jmp     TPASS
 @dma:           SAY     "; DMA'S LINE"
-                lda     DMA_CONTROL    ; CONTROL kept, SELECT 3 for NB3GO, put back however it ends
+                lda     DMA_CONTROL    ; CONTROL kept, the master on for NB3GO, put back however it ends
                 pha
-                lda     #DMA_ON | DMA_SEL3
+                lda     #DMA_ON
                 sta     DMA_CONTROL
                 jsr     NB3GO
                 pla
                 sta     DMA_CONTROL
                 rts
-NB3GO:          lda     #$30           ; 16 bytes, W0 $3000 to $3100, with MODE's IRQ
+NB3GO:          lda     #$30           ; 16 bytes, W0 $3000 to $3100, with channel 3's IEN bit
                 jsr     SRCW0
                 lda     #$31
                 jsr     DSTW0
                 lda     #16
                 sta     T_CNT
                 stz     T_CNT + 1
-                lda     #DMA_MODE_IRQ
+                lda     #DMA_CH3
+                sta     DMA_IEN
+                lda     #0
                 jsr     DMA3
                 lda     NB_IRQH
                 and     #NB_IRQ_DMA
@@ -324,12 +328,12 @@ NB3GO:          lda     #$30           ; 16 bytes, W0 $3000 to $3100, with MODE'
                 lda     NB_IRQH
                 and     #NB_IRQ_DMA
                 beq     @held
-                stz     DMA_MODE
+                stz     DMA_IEN
                 jmp     TPASS
-@noline:        stz     DMA_MODE
-                TD      "A TERMINAL COUNT WITH MODE'S IRQ BIT LEFT IRQH BIT 0 HIGH"
+@noline:        stz     DMA_IEN
+                TD      "A TERMINAL COUNT WITH ITS IEN BIT SET LEFT IRQH BIT 0 HIGH"
                 rts
-@held:          stz     DMA_MODE
+@held:          stz     DMA_IEN
                 TD      "IRQH BIT 0 STAYED LOW WITH STATUS CLEARED"
                 rts
 
@@ -852,7 +856,7 @@ NB12:
 
 ; NB13, the tick hook's divider and the millisecond mirror (hw/design.md, "The north bridge, revision 4"). With
 ; interrupts off throughout: TBDIV reads 1, as any reset leaves it (MSF at every tick); at n = 3 MSF comes 10 +/- 1
-; times in 30 ms, and at 0 not once in 5 ms. Then DMA channel 7, by SELECT, on a tested block's first four bytes
+; times in 30 ms, and at 0 not once in 5 ms. Then DMA channel 7, by its block, on a tested block's first four bytes
 ; (MODE $42, to memory, block, AUTO; COUNT 4; CARD $0D, the bridge) with MIRE on: 3 ms on, the four bytes are MS0-MS3
 ; within 1 and MLATE is clear; with MIRE off they are written no more in 3 ms. Whatever the outcome: TBDIV 1, MIRCTL 0,
 ; channel 7 stopped with MODE 0, CARD none and its terminal count cleared, CONTROL (in Y) and W1 as they were.
@@ -900,7 +904,7 @@ NB13:
                 TD      "TBDIV 3: NOT 10 +/- 1 MSF IN 30 MS"
                 rts
 @dma:           lda     DMA_ID
-                cmp     #DMA_ID_V2
+                cmp     #DMA_ID_V3
                 beq     @blk
                 plp
                 TS      "NO DMA CONTROLLER: THE MIRROR UNTESTED"
@@ -919,31 +923,30 @@ NB13:
                 sta     $4003
                 ldy     DMA_CONTROL    ; kept in Y, put back whole
                 tya
-                and     #<~DMA_SEL
-                ora     #DMA_MASTER | DMA_SEL7
+                ora     #DMA_MASTER
                 sta     DMA_CONTROL
                 lda     #DMA_CH7
                 sta     DMA_ABORT
-                stz     DMA_ADDR       ; the block x $4000: A14-A21
+                stz     DMA_ADDR + DMA_B7 ; the block x $4000: A14-A21
                 lda     DG_BLK
                 ror     a
                 ror     a
                 ror     a
                 and     #$C0
-                sta     DMA_ADDR + 1
+                sta     DMA_ADDR + DMA_B7 + 1
                 lda     DG_BLK
                 lsr     a
                 lsr     a
-                sta     DMA_ADDR + 2
+                sta     DMA_ADDR + DMA_B7 + 2
                 lda     #4
-                sta     DMA_COUNT
-                stz     DMA_COUNT + 1
+                sta     DMA_COUNT + DMA_B7
+                stz     DMA_COUNT + DMA_B7 + 1
                 lda     #DMA_MIRROR
-                sta     DMA_MODE
+                sta     DMA_MODE + DMA_B7
                 lda     #DMA_MOD_NB
-                sta     DMA_CARD
+                sta     DMA_CARD + DMA_B7
                 lda     #DMA_ENABLE
-                sta     DMA_CTRL
+                sta     DMA_CTRL + DMA_B7
                 lda     #NB_MIR_MIRE | NB_MIR_MLATE ; MLATE cleared, MIRE on
                 sta     NB_MIRCTL
                 lda     #3
@@ -1096,13 +1099,13 @@ DIVONE:         lda     #1
                 rts
 
 ; Channel 7 and the mirror put back: MIRCTL 0, the channel stopped, MODE 0, CARD none, its terminal count cleared,
-; CONTROL from Y (SELECT with it), W1 on block 1. A.
+; CONTROL from Y, W1 on block 1. A.
 MIRDONE:        stz     NB_MIRCTL
                 lda     #DMA_CH7
                 sta     DMA_ABORT
-                stz     DMA_MODE
+                stz     DMA_MODE + DMA_B7
                 lda     #DMA_NONE
-                sta     DMA_CARD
+                sta     DMA_CARD + DMA_B7
                 lda     #DMA_CH7
                 sta     DMA_STATUS
                 sty     DMA_CONTROL
@@ -1162,48 +1165,52 @@ STAGE8:
                 lda     #8
                 jsr     SBEGIN
                 ldx     #8
-                lda     #2             ; revision 2 (ID $82)
+                lda     #3             ; revision 3 (ID $83)
                 jsr     CARDIS
                 bcc     @card
                 rts
 @card:          lda     DMA_CONTROL    ; CONTROL kept for the stage, put back at its end
                 pha
-                lda     #DMA_ON
-                sta     DMA_CONTROL
-                jsr     D1             ; (it selects each channel itself, and leaves the window on one)
-                lda     #DMA_ON | DMA_SEL3 ; D2-D5 are channel 3's: SELECT 3, written here, not assumed
+                jsr     D1             ; (it writes CONTROL itself, and leaves it DMA_ON)
+                lda     #DMA_ON        ; D2-D5: the master on, written here, not assumed
                 sta     DMA_CONTROL
                 jsr     D2
                 jsr     D3
                 jsr     D4
                 jsr     D5
-                lda     #DMA_ON | DMA_SEL3 ; D5 writes CONTROL itself: SELECT 3 again before
-                sta     DMA_CONTROL    ;   anything after it touches channel 3
                 pla
                 sta     DMA_CONTROL
                 lda     #DR_PASS
                 jmp     CEND
 
-; D1: each channel through SELECT 7 down to 0, the master off. First the
-; channels fitted are counted: one whose window reads $FF at every offset isn't
-; (B2 had SELECT 4-7 so, B3 fits all 8; a fitted channel's CARD has bits 7-5 0,
-; so it never reads all $FF), and the count goes on D1's line. Then each register of a
-; fitted channel, ADDR and DEST (24 bits), COUNT, MODE and CARD (5 bits), is
-; written with $55s and $AAs and read back, and its reserved bytes ($03, $0B,
-; $0D-$0F) read $FF whatever is written; a channel not fitted reads $FF at
-; every offset whatever is written. Any other mix fails, naming the channel
-; and the register. Each register goes back to 0, and CARD to its reset
-; module (7, 9, A, then none), not 0. Last, CONTROL's BURST and SELECT bits
-; both ways, the master off and bit 7 written 1 (it reads 0); then CONTROL on.
+; D1: each channel's block, 7 down to 0, the master off. First the channels
+; fitted are counted: one whose block reads $FF at every offset $n0-$nC isn't (a
+; fitted channel's CARD has bits 7-5 0, so it never reads all $FF), and the
+; count goes on D1's line. Then each register of a fitted channel, ADDR and DEST
+; (24 bits), COUNT, MODE (7 bits: bit 7 reads 0) and CARD (5 bits), is written
+; with $55s and $AAs and read back, and its reserved bytes ($n3, $nB) read $FF
+; whatever is written; a channel not fitted reads $FF at every offset whatever
+; is written. The block's $nD-$nF are left alone: the shared registers are
+; among them. Any other mix fails, naming the channel and the register. Each
+; register goes back to 0, and CARD to its reset module (7, 9, A, then none),
+; not 0. Then the blocks apart: every channel's ADDR written with its number,
+; all eight before any is read, then each read back (a fitted channel's its
+; number, one not fitted $FF), so a block that answers for another's (an
+; address line stuck) fails, naming the channel; each ADDR back to 0. Last,
+; CONTROL's BURST bits both ways, the master off and bits 1-3 and 7 written 1
+; (they read 0); then CONTROL on.
 D1:
-                TB      "D1   ID $82; REGISTERS READ BACK ON "
+                TB      "D1   ID $83; REGISTERS READ BACK ON "
+                lda     #DMA_ON & <~DMA_MASTER
+                sta     DMA_CONTROL    ; the master off
                 stz     T_FIT
-                ldx     #7
-@scan:          txa
-                asl     a              ; SELECT X, the master off
-                sta     DMA_CONTROL
-                ldy     #$0F
-@ff:            lda     DMA,y
+                ldx     #DMA_B7
+@scan:          stx     T_CHB
+                ldy     #DMA_CARD - DMA
+@ff:            tya
+                ora     T_CHB          ; the block's offset Y
+                tax
+                lda     DMA,x
                 cmp     #$FF
                 bne     @fit
                 dey
@@ -1213,8 +1220,13 @@ D1:
 @fit:           inc     T_FIT
                 sec
 @next:          rol     T_FITS         ; ...so channel n's bit ends as bit n
-                dex
-                bpl     @scan
+                lda     T_CHB
+                sec
+                sbc     #DMA_BLOCK
+                tax
+                bcs     @scan
+                lda     T_FITS
+                sta     T_FITC
                 lda     T_FIT
                 jsr     PUTDEC
                 SAY     " CHANNELS"
@@ -1227,20 +1239,25 @@ D1:
 @some:          ldx     #7
 @ch:            stx     T_CH
                 txa
-                asl     a              ; SELECT T_CH, the master off
-                sta     DMA_CONTROL
+                asl     a
+                asl     a
+                asl     a
+                asl     a
+                sta     T_CHB          ; its block: DMA_Bn
                 asl     T_FITS         ; channel 7's bit first: carry set if fitted
                 lda     #0
                 sbc     #0             ; fitted 0; not fitted $FF, every offset's want
                 sta     T_UNFIT
                 ldy     #DREGS - 1
-@reg:           ldx     DREGOFS,y
+@reg:           lda     DREGOFS,y
+                ora     T_CHB
+                tax
                 lda     #$55
                 jsr     @try
-                bne     @bad
+                jne     @bad
                 lda     #$AA
                 jsr     @try
-                bne     @bad
+                jne     @bad
                 stz     DMA,x
                 dey
                 bpl     @reg
@@ -1248,17 +1265,49 @@ D1:
                 ldx     T_CH
                 dex
                 bpl     @ch
-                lda     #$AA           ; bit 7 1, BURST 010, SELECT 101, the master off
+                ldx     #DMA_B7        ; the blocks apart: ADDR channel n's number, all eight
+                ldy     #7
+@own:           tya
+                sta     DMA_ADDR,x
+                txa
+                sec
+                sbc     #DMA_BLOCK
+                tax
+                dey
+                bpl     @own
+                lda     T_FITC
+                sta     T_FITS
+                ldx     #DMA_B7        ; then each read back
+                ldy     #7
+@apart:         sty     T_CH
+                stx     T_CHB
+                asl     T_FITS         ; fitted: carry set
+                lda     #0
+                sbc     #0             ; fitted 0, else $FF
+                ora     T_CH
+                sta     DG_MWANT       ; its number, or $FF
+                lda     DMA_ADDR,x
+                sta     DG_MGOT
+                cmp     DG_MWANT
+                bne     @alias
+                txa
+                sec
+                sbc     #DMA_BLOCK
+                tax
+                dey
+                bpl     @apart
+                jsr     ADDR0
+                lda     #$AA           ; bit 7 1, BURST 010, bits 1-3 101, the master off
                 sta     DMA_CONTROL
                 ldx     DMA_CONTROL
-                lda     #$D4           ; bit 7 1, BURST 101, SELECT 010, the master off
+                lda     #$D4           ; bit 7 1, BURST 101, bits 1-3 010, the master off
                 sta     DMA_CONTROL
                 ldy     DMA_CONTROL
                 lda     #DMA_ON
                 sta     DMA_CONTROL
-                cpx     #$2A
+                cpx     #$20
                 bne     @badc
-                cpy     #$54
+                cpy     #$50
                 bne     @badc
                 jmp     TPASS
 ; Register X (Y its index in DREGOFS) written with A and its mask, read back
@@ -1272,6 +1321,11 @@ D1:
                 sta     DG_MGOT
                 cmp     DG_MWANT
                 rts
+@alias:         txa                    ; its ADDR's offset
+                tay
+                jsr     ADDR0
+                tya
+                tax
 @bad:           stx     T_REV
                 stz     DMA,x
                 jsr     D1CARD
@@ -1286,11 +1340,22 @@ D1:
                 jsr     HEX2
                 jsr     RWBITS
                 jmp     SCROFF
-@badc:          TD      "CONTROL'S BURST AND SELECT BITS DIDN'T READ BACK"
+@badc:          TD      "CONTROL'S BURST BITS DIDN'T READ BACK"
                 rts
 
-; D1's channel T_CH (selected): CARD back to its reset module, 7, 9 or A for
-; channels 0-2, none for 3-7 (as QUIET puts them).
+; D1's every channel's ADDR back to 0 (its low byte, the only one the blocks'
+; test writes). A and X.
+ADDR0:          ldx     #DMA_B7
+@z:             stz     DMA_ADDR,x
+                txa
+                sec
+                sbc     #DMA_BLOCK
+                tax
+                bcs     @z
+                rts
+
+; D1's channel T_CH (its block at T_CHB): CARD back to its reset module, 7, 9
+; or A for channels 0-2, none for 3-7 (as QUIET puts them).
 D1CARD:
                 lda     #DMA_NONE
                 ldx     T_CH
@@ -1299,7 +1364,8 @@ D1CARD:
                 txa                    ; 0, 1, 2: 7, 9, A (carry set from 1 on)
                 cmp     #1
                 adc     #DMA_MOD_SD
-@set:           sta     DMA_CARD
+@set:           ldx     T_CHB
+                sta     DMA_CARD,x
                 rts
 
 ; D2: every RAM block filled by channel 3 with HOLD (the source a byte of the
@@ -1680,30 +1746,30 @@ D5:
                 lda     DMA_STATUS
                 and     #DMA_CH3
                 jne     @stays
-                lda     #DMA_MASTER | DMA_SEL3 ; a burst of one: the CPU between each byte; SELECT 3
-                sta     DMA_CONTROL    ;   kept (DMA_MASTER alone would be SELECT 0, channel 0's window)
+                lda     #DMA_MASTER    ; a burst of one: the CPU between each byte
+                sta     DMA_CONTROL
                 ldx     #2
 @a:             lda     T_SRC,x
-                sta     DMA_ADDR,x
+                sta     DMA_ADDR + DMA_B3,x
                 lda     T_DST,x
-                sta     DMA_DEST,x
+                sta     DMA_DEST + DMA_B3,x
                 dex
                 bpl     @a
-                stz     DMA_COUNT
+                stz     DMA_COUNT + DMA_B3
                 lda     #$10
-                sta     DMA_COUNT + 1
+                sta     DMA_COUNT + DMA_B3 + 1
                 lda     #DMA_M2M
-                sta     DMA_MODE
+                sta     DMA_MODE + DMA_B3
                 lda     #DMA_GO
                 ldx     #DMA_CH3
-                sta     DMA_CTRL
+                sta     DMA_CTRL + DMA_B3
                 stx     DMA_ABORT
-                lda     DMA_COUNT
+                lda     DMA_COUNT + DMA_B3
                 sta     T_N
-                lda     DMA_COUNT + 1
+                lda     DMA_COUNT + DMA_B3 + 1
                 sta     T_N + 1
-                ldy     DMA_CTRL
-                lda     #DMA_ON | DMA_SEL3
+                ldy     DMA_CTRL + DMA_B3
+                lda     #DMA_ON
                 sta     DMA_CONTROL
                 tya
                 and     #DMA_ENABLE
@@ -2400,27 +2466,28 @@ CMP4K:          sta     HW_PTR + 1
                 rts
 
 ; Channel 1 between W0's page A and the card, X its MODE: 4 KB, waited for
-; (carry set if it never ended). CONTROL is kept, the master on with SELECT 1
-; written before any channel register, and CONTROL put back after.
+; (carry set if it never ended). CONTROL is kept, the master on before any
+; channel register, and CONTROL put back after.
 DMA1GO:
                 tay                    ; the page
                 lda     DMA_CONTROL
                 pha
-                lda     #DMA_ON | DMA_SEL1
+                lda     #DMA_ON
                 sta     DMA_CONTROL
-                stx     DMA_MODE
+                stx     DMA_MODE + DMA_B1
                 tya
                 jsr     SRCW0
                 ldx     #2
 @a:             lda     T_SRC,x
-                sta     DMA_ADDR,x
+                sta     DMA_ADDR + DMA_B1,x
                 dex
                 bpl     @a
-                stz     DMA_COUNT
+                stz     DMA_COUNT + DMA_B1
                 lda     #$10
-                sta     DMA_COUNT + 1
+                sta     DMA_COUNT + DMA_B1 + 1
                 lda     #DMA_ENABLE
-                sta     DMA_CTRL
+                sta     DMA_CTRL + DMA_B1
+                ldx     #DMA_B1
                 jsr     DMAWAIT
                 pla                    ; (the carry is DMAWAIT's)
                 sta     DMA_CONTROL
@@ -2601,25 +2668,27 @@ S4:
                 bne     @bad
                 lda     #SOUND_CTRL_DRQ
                 sta     SOUND_CTRL
-                lda     DMA_CONTROL    ; CONTROL kept; the master on, SELECT 2 before any
-                pha                    ;   channel register; put back after
-                lda     #DMA_ON | DMA_SEL2
+                lda     DMA_CONTROL    ; CONTROL kept; the master on before any channel
+                pha                    ;   register; put back after
+                lda     #DMA_ON
                 sta     DMA_CONTROL
                 lda     #DMA_DEMAND_OUT
-                sta     DMA_MODE
+                sta     DMA_MODE + DMA_B2
                 lda     #>SRC4K
                 jsr     SRCW0
                 ldx     #2
 @a:             lda     T_SRC,x
-                sta     DMA_ADDR,x
+                sta     DMA_ADDR + DMA_B2,x
                 dex
                 bpl     @a
-                stz     DMA_COUNT
+                stz     DMA_COUNT + DMA_B2
                 lda     #$10
-                sta     DMA_COUNT + 1
+                sta     DMA_COUNT + DMA_B2 + 1
                 lda     #DMA_ENABLE
-                sta     DMA_CTRL
+                sta     DMA_CTRL + DMA_B2
+                ldx     #DMA_B2
                 jsr     DMAWAIT
+
                 pla                    ; (the carry is DMAWAIT's)
                 sta     DMA_CONTROL
                 stz     SOUND_CTRL
@@ -2899,11 +2968,11 @@ SWAITS:
 ; reserved bytes; the bits each keeps, and what each reads besides (a reserved
 ; byte $FF)
 DREGOFS:        .byte   $00, $01, $02, $04, $05, $06, $08, $09, $0A, $0C
-                .byte   $03, $0B, $0D, $0E, $0F
-DREGMSK:        .byte   $FF, $FF, $FF, $FF, $FF, $FF, $FF, $FF, $FF, $1F
-                .byte   $FF, $FF, $FF, $FF, $FF
+                .byte   $03, $0B
+DREGMSK:        .byte   $FF, $FF, $FF, $FF, $FF, $7F, $FF, $FF, $FF, $1F
+                .byte   $FF, $FF
 DREGFIX:        .byte   $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-                .byte   $FF, $FF, $FF, $FF, $FF
+                .byte   $FF, $FF
 DREGS           = * - DREGFIX
 .assert DREGS = DREGFIX - DREGMSK && DREGS = DREGMSK - DREGOFS, error, "D1's tables"
 

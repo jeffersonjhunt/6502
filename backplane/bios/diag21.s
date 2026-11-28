@@ -164,13 +164,13 @@ SDREAD:
 ; nothing and leaves its units mounted) and channel 0 aborted, so neither
 ; runs on into the boot; the test failed, said (review P2). Called only from
 ; SD3's and SD4's DMA parts (SD3GO, SD4GO), whose callers keep CONTROL and
-; put it back: it selects channel 0 itself before its MODE.
+; put it back: the master on again (SD4's bursts of 16 ended), channel 0's MODE 0.
 SDSTUCK:
                 lda     #SD_CTRL_RESET
                 sta     SD_CTRL
                 lda     #DMA_CH0
                 sta     DMA_ABORT
-                lda     #DMA_ON        ; SELECT 0 first: the window is channel 0's
+                lda     #DMA_ON
                 sta     DMA_CONTROL
                 stz     DMA_MODE
                 TD      "THE CARD STAYED BUSY"
@@ -264,19 +264,19 @@ SD2:
                 rts
 
 ; SD3: LBA 0 of unit 0, the card itself, read by the CPU through DATA and
-; again by channel 0 into W0's block: the two agree. CONTROL is kept, SELECT 0
-; (the master on) written before any channel register, and CONTROL put back
-; however SD3GO ends.
+; again by channel 0 into W0's block: the two agree. CONTROL is kept, the
+; master on before any channel register, and CONTROL put back however SD3GO
+; ends.
 SD3:
                 TB      "SD3  LBA 0 BY THE CPU AND BY CHANNEL 0 AGREE"
                 lda     HW_REV + 8
-                cmp     #2
+                cmp     #3
                 beq     @dma
                 TS      "NO DMA CONTROLLER"
                 rts
 @dma:           lda     DMA_CONTROL
                 pha
-                lda     #DMA_ON        ; SELECT 0: the window is channel 0's
+                lda     #DMA_ON        ; the master on, no burst limit
                 sta     DMA_CONTROL
                 jsr     SD3GO
                 pla
@@ -344,7 +344,7 @@ SD3GO:          lda     #1
 @diff:          TD      "THE TWO READS DIFFER"
                 rts
 
-; Channel 0's ADDR (SELECT 0 is the caller's): W0's page A.
+; Channel 0's ADDR (its block's, at DMA_B0): W0's page A.
 DMA0AT:
                 tax
                 lda     DG_W0
@@ -388,18 +388,18 @@ FOUR:
 
 ; SD4: the read speed: 64 KB of unit 0 by channel 0 into four tested blocks,
 ; timed by timer 2 from the command to the card idle again: INFO. CONTROL is
-; kept, SELECT 0 written before any channel register, and CONTROL put back
+; kept, the master on before any channel register, and CONTROL put back
 ; however SD4GO ends.
 SD4:
                 TB      "SD4  READ SPEED: "
                 lda     HW_REV + 8
-                cmp     #2
+                cmp     #3
                 beq     @dma
                 TS      "NO DMA CONTROLLER"
                 rts
 @dma:           lda     DMA_CONTROL
                 pha
-                lda     #DMA_ON        ; SELECT 0: the window is channel 0's
+                lda     #DMA_ON        ; the master on, no burst limit
                 sta     DMA_CONTROL
                 jsr     SD4GO
                 pla
@@ -420,7 +420,7 @@ SD4GO:          jsr     FOUR
                 stz     DMA_COUNT + 1
                 lda     #DMA_DEMAND_IN
                 sta     DMA_MODE
-                lda     #DMA_MASTER | DMA_SEL0 | $40 ; bursts of 16 bytes, SELECT 0 kept: the CPU between them keeps
+                lda     #DMA_MASTER | $40 ; bursts of 16 bytes: the CPU between them keeps
                 sta     DMA_CONTROL    ;   timer 2's count, its three reads (T2NOW) under 256 cycles apart
                 lda     #DMA_ENABLE
                 sta     DMA_CTRL

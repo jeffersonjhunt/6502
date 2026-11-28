@@ -295,7 +295,7 @@ namespace
         CHECK_EQ(sys(r, "C2ON"), 0);
         CHECK_EQ(reg(r, SoundCard3::IEN), SoundCard3::INT_EVT);
         CHECK_EQ(reg(r, SoundCard3::CTRL), SoundCard3::CTRL_DRQ);
-        CHECK_EQ(r.machine->dma()->peek_channel(2, DmaController::MODE) & 0x80, 0); // channel 2's MODE: its interrupt
+        CHECK_EQ(r.machine->dma()->peek(DmaController::IEN) & 0x04, 0);             // channel 2's interrupt (IEN)
         CHECK_EQ(r.machine->dma()->peek_channel(2, DmaController::CTRL) & 0x01, 0); // its CTRL's ENABLE
         CHECK_EQ(fw(r).tune_state(), SoundFw::T_STOPPED);
         CHECK_EQ(fw(r).music_state(), SoundFw::M_STOPPED);
@@ -1133,7 +1133,7 @@ TEST(the_queued_stream_s_need_shows_after_track)
 TEST(a_stray_terminal_count_on_channel_6_is_deafened)
 {
     // B3: a channel 4-7's interrupt that no driver turned on (a program's, against the rules) reaches IRQOTH and
-    // DEAFEN, which clears its MODE.IRQ and its terminal count through SELECT 6 and puts CONTROL back.
+    // DEAFEN, which clears its IEN bit and its terminal count (revision 3: no SELECT; CONTROL untouched).
     CcpRig r;
     REQUIRE(r.ok);
     REQUIRE(!r.cmd("dir").empty());
@@ -1148,22 +1148,23 @@ TEST(a_stray_terminal_count_on_channel_6_is_deafened)
             ++deaf;
     };
     constexpr uint32_t BYTE = 0x07FFF0;
-    bus.write(0xC47E, static_cast<uint8_t>((control & ~DmaController::SELECT_MASK) | 6 << DmaController::SELECT_SHIFT));
+    constexpr uint16_t B6 = 0xC400 + 6 * DmaController::BLOCK_SIZE; // channel 6's block
+    bus.write(0xC400 + DmaController::IEN, static_cast<uint8_t>(dma.peek(DmaController::IEN) | 0x40));
     for (unsigned i = 0; i < 3; ++i)
     {
-        bus.write(static_cast<uint16_t>(0xC400 + DmaController::ADDR + i), static_cast<uint8_t>(BYTE >> (8 * i)));
-        bus.write(static_cast<uint16_t>(0xC400 + DmaController::DEST + i), static_cast<uint8_t>(BYTE >> (8 * i)));
+        bus.write(static_cast<uint16_t>(B6 + DmaController::ADDR + i), static_cast<uint8_t>(BYTE >> (8 * i)));
+        bus.write(static_cast<uint16_t>(B6 + DmaController::DEST + i), static_cast<uint8_t>(BYTE >> (8 * i)));
     }
-    bus.write(0xC400 + DmaController::COUNT, 1);
-    bus.write(0xC400 + DmaController::COUNT + 1, 0);
-    bus.write(0xC400 + DmaController::MODE, DmaController::IRQ | DmaController::MEM_TO_MEM);
-    bus.write(0xC400 + DmaController::CTRL, DmaController::ENABLE | DmaController::REQ);
-    bus.write(0xC47E, control);
+    bus.write(B6 + DmaController::COUNT, 1);
+    bus.write(B6 + DmaController::COUNT + 1, 0);
+    bus.write(B6 + DmaController::MODE, DmaController::MEM_TO_MEM);
+    bus.write(B6 + DmaController::CTRL, DmaController::ENABLE | DmaController::REQ);
     r.run(ms(5));
     r.watch = nullptr;
     std::printf("  DEAFEN run %u times for channel 6's terminal count\n", deaf);
     CHECK(deaf >= 1);
     CHECK_EQ(dma.peek_channel(6, DmaController::MODE), DmaController::MEM_TO_MEM);
+    CHECK_EQ(dma.peek(DmaController::IEN) & 0x40, 0);
     CHECK_EQ(dma.peek(DmaController::STATUS) & 0x40, 0);
     CHECK(!dma.irq());
     CHECK_EQ(dma.peek(DmaController::CONTROL), control);
@@ -1229,6 +1230,48 @@ TEST(a_stray_in_a_bdos_call_is_turned_off_while_a_stream_moves)
     r.machine->usb_card()->key(0x04, false);
     r.type("x\r");
     CHECK(r.until("LINEOK", ms(2000), from));
+}
+
+TEST(deafen_keeps_the_stream_s_ien_bit_while_a_buffer_moves)
+{
+    // DMA revision 3: DEAFEN (a stray's, from the dispatcher) keeps channel 2's IEN bit while a stream buffer moves on
+    // it (C2ON), so the buffer's later pieces still interrupt and chain. The stray (the USB card's interrupt, no
+    // layout-2 area) is turned on at the buffer's first chained piece. Must fail with DEAFEN clearing IEN whole: the
+    // next piece's terminal count interrupts nothing, and the buffer stalls part way.
+    CcpRig r;
+    REQUIRE(r.ok);
+    open(r, "X");
+    CHECK_EQ(f82(r, {SN_CLAIM, SC_STREAM}), std::string("00 00"));
+    CHECK_EQ(f82(r, stream_block(0, 48000, FMT_16BIT | FMT_STEREO)), std::string("00 00"));
+    r.poke(0x10000, noise(0x10000, 5));
+    const uint16_t deafen = sym("DEAFEN"), cnext = sym("CNEXT");
+    unsigned deaf = 0, before = 0, after = 0;
+    bool stray = false, moving = false;
+    r.watch = [&](uint16_t pc) {
+        if (pc == cnext && r.nb(2) == 58)
+        {
+            ++(deaf ? after : before);
+            if (!stray)
+            {
+                stray = true;
+                r.machine->bus().write(0xC5B0, 0x0F); // USB_IEN, against the rules
+                r.machine->usb_card()->key(0x04, true);
+            }
+        }
+        if (pc == deafen && r.nb(3) == 62 && deaf++ == 0)
+            moving = sys(r, "C2ON") != 0;
+    };
+    CHECK_EQ(f82(r, buffer_block(0x10000, 0)), std::string("00 00"));
+    r.run(ms(100));
+    r.watch = nullptr;
+    r.machine->usb_card()->key(0x04, false);
+    std::printf("  %u pieces chained before DEAFEN, %u after; DEAFEN run %u times\n", before, after, deaf);
+    REQUIRE(stray);
+    REQUIRE(deaf >= 1);
+    CHECK(moving);                 // the premise: DEAFEN ran while the buffer moved
+    CHECK(after >= 4);             // the buffer's pieces went on chaining
+    CHECK_EQ(sys(r, "C2ON"), 0);   // and it all went
+    CHECK_EQ(r.machine->bus().peek(0xC5B0), 0);
 }
 
 TEST(acceptance_44_1_khz_16_bit_stereo_raw_pcm_from_b_with_no_underrun)
@@ -1819,32 +1862,37 @@ TEST(each_load_s_address_is_checked_as_function_51_s_segment)
     CHECK(!(reg(r, SoundCard3::STATUS) & SoundCard3::STATUS_XFER)); // and no transfer was opened
 }
 
-// --- the SELECT rule, the pin ----------------------------------------------------------------------------------
+// --- an interrupt beside the BDOS's channels (revision 3: no SELECT) -------------------------------------------
 
 namespace
 {
-    /// The SELECT rule (hw/design.md, "The DMA controller, revision 2"): code that moves CONTROL's SELECT, in an
-    /// interrupt too, puts CONTROL back as it found it. This watches the dispatcher: the DMA controller's CONTROL at
-    /// each interrupt's entry (IRQ) and at its RTI (IRQEND), whether PIECE or DEAFEN ran in it, and with which SELECT
-    /// it was entered.
+    /// DMA revision 3 (hw/future/dma-rev3.md): each channel's registers its own block, so an interrupt that
+    /// programs channel 2 (PIECE) or IEN (DEAFEN) can't disturb a channel the code it interrupted was using. This
+    /// watches the dispatcher: the DMA controller's CONTROL at each interrupt's entry (IRQ) and at its RTI (IRQEND),
+    /// whether PIECE or DEAFEN ran in it, and whether it came inside the BIOS's SD path (SDIO to SDEND, or SDIDLE,
+    /// in block 61: channel 0 being set or waited for), by the return address the CPU pushed.
     struct SelectRule
     {
         unsigned interrupts{0}, changed{0};
-        unsigned piece_beside{0};  ///< interrupts that ran PIECE, entered with SELECT not 2 (SDIO's 0, say)
-        unsigned deafen_beside{0}; ///< interrupts that ran DEAFEN, entered with SELECT not 0
+        unsigned pieces{0};        ///< interrupts that ran PIECE
+        unsigned in_sd{0};         ///< interrupts entered inside the BIOS's SD path
         uint8_t entry{0};
-        bool in{false}, piece{false}, deafen{false};
+        bool in{false}, piece{false}, deafen{false}, sd{false};
 
         static uint8_t control(Rig &r) { return r.machine->dma()->peek(DmaController::CONTROL); }
-        static unsigned select(uint8_t c) { return (c & DmaController::SELECT_MASK) >> DmaController::SELECT_SHIFT; }
 
         void step(Rig &r, uint16_t pc)
         {
             static const uint16_t irq = sym("IRQ"), end = sym("IRQEND"), piece_at = sym("PIECE"),
-                                  deafen_at = sym("DEAFEN");
+                                  deafen_at = sym("DEAFEN"), sdio = sym("SDIO"), sdcmds = sym("SDCMDS"),
+                                  sdidle = sym("SDIDLE");
             if (pc == irq)
             {
                 entry = control(r);
+                const uint16_t sp = static_cast<uint16_t>(0x100 + r.cpu->regs().s);
+                const uint16_t back = static_cast<uint16_t>(r.machine->bus().peek(static_cast<uint16_t>(sp + 2)) |
+                                                            r.machine->bus().peek(static_cast<uint16_t>(sp + 3)) << 8);
+                sd = r.nb(2) == 61 && ((back >= sdio && back < sdcmds) || (back >= sdidle && back < sdidle + 24));
                 in = true;
                 piece = deafen = false;
             }
@@ -1858,19 +1906,19 @@ namespace
                 if (control(r) != entry && changed++ < 4)
                     std::printf("  an interrupt entered with CONTROL $%02X returned with $%02X%s%s\n", entry,
                                 control(r), piece ? " (PIECE ran)" : "", deafen ? " (DEAFEN ran)" : "");
-                piece_beside += piece && select(entry) != 2;
-                deafen_beside += deafen && select(entry) != 0;
+                pieces += piece;
+                in_sd += sd;
                 in = false;
             }
         }
     };
 } // namespace
 
-TEST(the_select_rule_holds_over_a_stream_from_b_and_a_stray_in_a_load)
+TEST(an_interrupt_disturbs_no_channel_over_a_stream_from_b_and_a_stray_in_a_load)
 {
-    // Must fail if PIECE (the stream's next piece, in the terminal count's interrupt) or DEAFEN (a stray's) leaves
-    // SELECT moved: the window would be another channel's under SDIO or DMALOAD, and sectors or a load written
-    // through the wrong channel.
+    // (Revision 2's SELECT rule, on revision 3's map.) Must fail if PIECE (the stream's next piece, in the terminal
+    // count's interrupt) or DEAFEN (a stray's) changes CONTROL or reaches a channel but its own: sectors under SDIO
+    // or a load's pieces under DMALOAD written through the wrong channel.
     {
         CcpRig r;
         REQUIRE(r.ok);
@@ -1894,17 +1942,18 @@ TEST(the_select_rule_holds_over_a_stream_from_b_and_a_stray_in_a_load)
         r.watch = nullptr;
         const uint8_t after = SelectRule::control(r);
         REQUIRE(r.until("END ", ms(10), from) && r.until("\r\nA>", ms(1000), r.out.find("END ", from)));
-        std::printf("  the stream: %u interrupts, %u with PIECE run beside another SELECT, %u changed CONTROL\n",
-                    rule.interrupts, rule.piece_beside, rule.changed);
-        CHECK(rule.piece_beside > 0); // the premise: a piece started over SDIO's SELECT 0
+        std::printf("  the stream: %u interrupts, %u ran PIECE, %u came inside the BIOS's SD path, %u changed CONTROL\n",
+                    rule.interrupts, rule.pieces, rule.in_sd, rule.changed);
+        CHECK(rule.pieces > 0); // the premise: pieces started in interrupts,
+        CHECK(rule.in_sd > 0);  //   and interrupts came while SDIO set or waited for channel 0
         CHECK_EQ(rule.changed, 0u);
         CHECK_EQ(after, before);
         CHECK_EQ(field(r.out.substr(from), "END").substr(0, 6), std::string("05 03 "));
         CHECK(tap_bytes(r) == pcm); // every sector read through channel 0, every piece through 2
     }
     {
-        // A 64 KB sample load (DMALOAD: each piece's SELECT 2 set and put back with interrupts off) with a stray (the
-        // USB card's interrupt, no layout-2 area) in its middle: DEAFEN's SELECT loop runs inside it.
+        // A 64 KB sample load (DMALOAD: each piece on channel 2's block, with interrupts off) with a stray (the USB
+        // card's interrupt, no layout-2 area) in its middle: DEAFEN's IEN write runs inside it.
         CcpRig r;
         REQUIRE(r.ok);
         open(r, "X");
@@ -1933,8 +1982,9 @@ TEST(the_select_rule_holds_over_a_stream_from_b_and_a_stray_in_a_load)
         std::printf("  the load: %u interrupts, DEAFEN run %u times inside it, %u changed CONTROL\n", rule.interrupts,
                     deafened, rule.changed);
         CHECK(stray);
-        CHECK(deafened > 0); // the premise: a stray's DEAFEN ran inside the load (between its pieces: each piece's
-                             // own SELECT 2 is set and put back with interrupts off)
+        CHECK(deafened > 0); // the premise: a stray's DEAFEN ran inside the load (between its pieces: each piece
+                             // is set with interrupts off)
+
         CHECK_EQ(rule.changed, 0u);
         CHECK_EQ(card_crc(r, SoundFw::SAMPLE_LOAD, 3), crc32(w)); // every piece through channel 2
     }

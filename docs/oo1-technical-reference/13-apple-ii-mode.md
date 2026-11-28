@@ -61,7 +61,7 @@ APPLEN:         STZ     NB_WIN0H       ; W0 below 1 MB, whatever a program left,
                 BEQ     @card
                 JMP     NOCARD_SAY
 @card:          LDA     DMA_ID
-                CMP     #DMA_ID_V2
+                CMP     #DMA_ID_V3
                 BEQ     @dma
                 JMP     NODMA_SAY
 @dma:           LDA     IMAGE
@@ -83,7 +83,7 @@ APPLEN:         STZ     NB_WIN0H       ; W0 below 1 MB, whatever a program left,
 - **The video card** must answer, its ID `$92` (`VIDEO_ID_V2`): the character ROM goes in through its data
   port ([chapter 6](06-video.md#revision-2-card-memory)). With no card the BIOS prints `APPLE II MODE NEEDS THE
   VIDEO CARD`. *Proposed*, with the card.
-- **The DMA controller** must answer with its ID, `$82` (`DMA_ID_V2`, revision 2, *proposed*; any
+- **The DMA controller** must answer with its ID, `$83` (`DMA_ID_V3`, revision 3, *proposed*; any
   other ID counts as none). Without it the BIOS prints `APPLE II MODE NEEDS THE
   DMA CONTROLLER`.
 - **A IIe ROM** must be in ROM A (since BIOS 0.16, *proposed*): image *n* is flash block *n*, 0–3

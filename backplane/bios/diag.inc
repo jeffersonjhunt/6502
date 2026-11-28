@@ -34,7 +34,7 @@ DG_VERSION      = 1                    ; ROM DIAGNOSTICS 0.1
 ; the diagnostics' header line and the BIOS block 23 records (DG_LINKED) are all
 ; made from these
 BIOS_VMAJ       = 0
-BIOS_VMIN       = 23
+BIOS_VMIN       = 24
 .define BIOS_VERSION .sprintf("%d.%d", BIOS_VMAJ, BIOS_VMIN)
 DG_B21          = NB_ROM | NB_RO | 21  ; the three blocks as W2 maps them
 DG_B22          = NB_ROM | NB_RO | 22
@@ -240,11 +240,12 @@ SN_PTR:         .res    2              ; SNDCMD's record; SNDDATA's bytes
                 stz     NB_TBDIVH
                 stz     NB_SHCTL
                 lda     DMA_ID
-                cmp     #DMA_ID_V2
+                cmp     #DMA_ID_V3
                 bne     sd
                 lda     #DMA_ALL
                 sta     DMA_ABORT
                 sta     DMA_STATUS
+                stz     DMA_IEN
 sd:             lda     SD_ID
                 cmp     #SD_ID_V1
                 bne     chans
@@ -255,25 +256,27 @@ sd:             lda     SD_ID
                 sta     SD_CTRL
                 bra     chans
 idle:           stz     SD_CTRL
-chans:          lda     DMA_ID         ; each channel through SELECT 7-0: MODE 0 and CARD its
-                cmp     #DMA_ID_V2     ;   reset module (7, 9, A, then none), computed, not a
-                bne     usb            ;   table (no copy of one to reach in each block);
-                ldy     DMA_CONTROL    ;   CONTROL kept in Y (no stack) and put back
-                ldx     #7
-chan:           txa
-                asl     a              ; SELECT X, the master off
-                sta     DMA_CONTROL
-                stz     DMA_MODE
-                lda     #DMA_NONE
-                cpx     #3
+chans:          lda     DMA_ID         ; each channel's block, 7-0 (X = DMA_Bn): CARD its
+                cmp     #DMA_ID_V3     ;   reset module (7, 9, A, then none), computed, not a
+                bne     usb            ;   table (no copy of one to reach in each block)
+                ldx     #DMA_B7
+chan:           lda     #DMA_NONE
+                cpx     #DMA_B3
                 bcs     card
-                txa                    ; 0, 1, 2: 7, 9, A (carry set from 1 on; D is clear)
-                cmp     #1
+                txa                    ; 0, 1, 2 (X $00, $10, $20): 7, 9, A
+                lsr     a
+                lsr     a
+                lsr     a
+                lsr     a
+                cmp     #1             ; carry set from 1 on (D is clear)
                 adc     #DMA_MOD_SD
-card:           sta     DMA_CARD
-                dex
-                bpl     chan
-                sty     DMA_CONTROL
+card:           sta     DMA_CARD,x
+                txa
+                sec
+                sbc     #DMA_BLOCK
+                tax
+                bcs     chan
+
 usb:            lda     USB_ID
                 cmp     #USB_ID_V1
                 bne     video

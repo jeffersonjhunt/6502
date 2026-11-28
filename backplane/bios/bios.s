@@ -558,11 +558,12 @@ QUIET:
                 STZ     NB_TBDIVH
                 STZ     NB_SHCTL       ; and the window shadow off: the monitor's IRQ switches nothing
                 LDA     DMA_ID
-                CMP     #DMA_ID_V2
+                CMP     #DMA_ID_V3
                 BNE     @sd
                 LDA     #DMA_ALL
                 STA     DMA_ABORT      ; every channel stopped, all eight
-                STA     DMA_STATUS     ; no terminal count left to interrupt
+                STA     DMA_STATUS     ; no terminal count left,
+                STZ     DMA_IEN        ;   and none to interrupt
 @sd:            LDA     SD_ID
                 CMP     #SD_ID_V1
                 BNE     @chans
@@ -573,30 +574,31 @@ QUIET:
                 STA     SD_CTRL
                 BRA     @chans
 @idle:          STZ     SD_CTRL        ; the card's DMA request off
-; Each channel, through SELECT 7 down to 0: MODE 0, so no terminal count is to
-; come (its IRQ bit), and CARD back to its reset module (7, 9, A, then none), so
-; a CARD a program or the monitor changed can't keep the SD boot from its grant.
-; CONTROL is kept in Y and put back whole: Break leaves the master enable, BURST
-; and SELECT as it found them. The master is off while the loop selects.
+; Each channel's block, 7 down to 0 (X = DMA_Bn): CARD back to its reset module
+; (7, 9, A, then none), so a CARD a program or the monitor changed can't keep the
+; SD boot from its grant. Break leaves CONTROL (the master enable and BURST) as
+; it found it.
 @chans:         LDA     DMA_ID
-                CMP     #DMA_ID_V2
+                CMP     #DMA_ID_V3
                 BNE     @usb
-                LDY     DMA_CONTROL
-                LDX     #7
-@chan:          TXA
-                ASL     A              ; SELECT X, the master off
-                STA     DMA_CONTROL
-                STZ     DMA_MODE
-                LDA     #DMA_NONE      ; channels 3-7: no module
-                CPX     #3
+                LDX     #DMA_B7
+@chan:          LDA     #DMA_NONE      ; channels 3-7: no module
+                CPX     #DMA_B3
                 BCS     @card
-                TXA                    ; 0, 1, 2: 7, 9, A (carry set from 1 on)
-                CMP     #1
+                TXA                    ; 0, 1, 2 (X $00, $10, $20): 7, 9, A
+                LSR     A
+                LSR     A
+                LSR     A
+                LSR     A
+                CMP     #1             ; carry set from 1 on
                 ADC     #DMA_MOD_SD
-@card:          STA     DMA_CARD
-                DEX
-                BPL     @chan
-                STY     DMA_CONTROL
+@card:          STA     DMA_CARD,X
+                TXA
+                SEC
+                SBC     #DMA_BLOCK
+                TAX
+                BCS     @chan          ; until X goes below 0
+
 @usb:           LDA     USB_ID
                 CMP     #USB_ID_V1
                 BNE     @video

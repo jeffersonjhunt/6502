@@ -503,7 +503,7 @@ TEST(a_card_at_a_revision_this_build_doesnt_know_is_said_so)
 {
     // HW_KNOWN (hwname.s): a card whose ID names a revision not in its table, a future one, gets
     // " (not known to SYSINFO)" after its revision on the CARDS line. A fake ID register over the card's own,
-    // mapped before OODOS boots, answers a revision no build knows yet: the DMA controller's $83 (OODOS then
+    // mapped before OODOS boots, answers a revision no build knows yet: the DMA controller's $84 (OODOS then
     // drives no DMA, as with none fitted) and the north bridge's $D4. That line alone changes from sysinfo.txt
     // (two in differing()'s count). Must fail if HW_KNOWN takes an ID it hasn't (its fall-through SEC made CLC):
     // the line would end at the revision.
@@ -514,8 +514,8 @@ TEST(a_card_at_a_revision_this_build_doesnt_know_is_said_so)
         const char *line, *known;
     };
     for (const Case &c :
-         {Case{0x47F, 0x83, 8, "  $C400  $83  DMA controller                3 (not known to SYSINFO)",
-               "  $C400  $82  DMA controller                2"},
+         {Case{0x47F, 0x84, 8, "  $C400  $84  DMA controller                4 (not known to SYSINFO)",
+               "  $C400  $83  DMA controller                3"},
           Case{0x6FF, 0xD5, 0xD, "  $C680  $D5  north bridge                  5 (not known to SYSINFO)",
                "  $C680  $D4  north bridge                  4"}})
     {
@@ -563,19 +563,19 @@ TEST(a_floating_bus_in_an_empty_slot_is_no_card)
 
 TEST(function_77_gives_the_rom_bios_version_and_72_is_as_it_was)
 {
-    // VERTEST (oodos/sys/test/vertest.s): FT_INFO says interface 20, 77 the ROM BIOS 0.23 as bios.rom's greeting has
+    // VERTEST (oodos/sys/test/vertest.s): FT_INFO says interface 20, 77 the ROM BIOS 0.24 as bios.rom's greeting has
     // it, and 72's 10 bytes come as they always did, the two bytes after the block left alone.
     InfoRig r;
     REQUIRE(r.ok);
     r.put_util("vertest", EMU_OODOS_SYS_DIR);
     const std::string o = run(r, "m:vertest");
     CHECK(o.find("FINFO 14 2F\n") != std::string::npos);
-    CHECK(o.find("ROMV 00 17\n") != std::string::npos);
+    CHECK(o.find("ROMV 00 18\n") != std::string::npos);
     std::smatch m;
-    CHECK(std::regex_search(o, m, std::regex("V72 0014000200044001[0-9A-F]{4}A55A")));
-    if (o.find("ROMV 00 17") == std::string::npos || m.empty())
+    CHECK(std::regex_search(o, m, std::regex("V72 0015000200044001[0-9A-F]{4}A55A")));
+    if (o.find("ROMV 00 18") == std::string::npos || m.empty())
         std::printf("  %s\n", vis(o).c_str());
-    CHECK(normal(run(r, "m:sysinfo system /all")).find("  ROM BIOS   0.23\n") != std::string::npos);
+    CHECK(normal(run(r, "m:sysinfo system /all")).find("  ROM BIOS   0.24\n") != std::string::npos);
 }
 
 TEST(function_77_says_ff_ff_when_the_cold_boot_found_no_greeting)

@@ -802,23 +802,22 @@ namespace
                 0x4C, 0x00, 0x02};                              // 0300 JMP WBOOT
     }
 
-    /// CONTROL with SELECT on channel `n`, the rest as `control` has it, written between instructions as a
-    /// program would.
-    void select(CcpRig &r, uint8_t control, unsigned n)
+    /// Channel `n`'s register `reg` written as a program would, between instructions: its own block (revision 3).
+    void dma_write(CcpRig &r, unsigned n, uint8_t reg, uint8_t v)
     {
         using ooe::emu::DmaController;
-        r.machine->bus().write(0xC47E, static_cast<uint8_t>((control & ~DmaController::SELECT_MASK) |
-                                                             n << DmaController::SELECT_SHIFT));
+        r.machine->bus().write(static_cast<uint16_t>(0xC400 + DmaController::BLOCK_SIZE * n + reg), v);
     }
 } // namespace
 
 TEST(the_warm_boot_stops_a_programs_channel_5_copy_and_clears_its_count)
 {
-    // Case 34 (B3's answer 10, done in B5): a program's channel 5, memory to memory with AUTO, run once to its
-    // terminal count, which leaves it armed (ENABLE kept, COUNT reloaded), then the program's JMP WBOOT with
-    // SELECT left on 5. The warm boot stops it (ABORT), its count 0, CARD none, and CONTROL as the program left
-    // it. Must fail with WBQUIET calling DEAFEN alone, as before B5 (channel 5 stays armed for the next
-    // program), and with CONTROL not put back (SELECT 0 after the loop).
+    // Case 34 (B3's answer 10, done in B5; DMA revision 3): a program's channel 5, memory to memory with AUTO and
+    // its IEN bit set, run once to its terminal count, which leaves it armed (ENABLE kept, COUNT reloaded); channel
+    // 7 armed as OODOS's mirror is; then the program's JMP WBOOT. The warm boot stops 5 (ABORT), its count 0, CARD
+    // none, its IEN bit off (DEAFEN), channel 7 left armed (the mirror's: DMAWARM never stops it), and CONTROL as
+    // the program left it. Must fail with DMAWARM's loop stepping by 8 (half the blocks), with channel 7 stopped,
+    // and with WBQUIET calling DEAFEN alone, as before B5 (channel 5 stays armed for the next program).
     using ooe::emu::DmaController;
     CcpRig r;
     REQUIRE(r.ok);
@@ -828,37 +827,47 @@ TEST(the_warm_boot_stops_a_programs_channel_5_copy_and_clears_its_count)
     const uint8_t control = dma.peek(DmaController::CONTROL);
     REQUIRE(control & DmaController::MASTER_ENABLE);
     constexpr uint32_t FROM = 0x070000, TO = 0x070100; // bank 7, a program's
-    select(r, control, 5);
+    bus.write_physical(FROM, 0x5A);
+    bus.write_physical(TO, 0x00);
+    dma_write(r, 7, DmaController::MODE, 0x42);        // channel 7 as MIRON leaves it: block, to memory, AUTO,
+    dma_write(r, 7, DmaController::CARD, 0x0D);        //   the bridge's line (no request: MIRCTL is 0)
+    dma_write(r, 7, DmaController::COUNT, 4);
+    dma_write(r, 7, DmaController::CTRL, DmaController::ENABLE);
+    bus.write(0xC400 + DmaController::IEN, static_cast<uint8_t>(dma.peek(DmaController::IEN) | 0x20));
     for (unsigned i = 0; i < 3; ++i)
     {
-        bus.write(static_cast<uint16_t>(0xC400 + DmaController::ADDR + i), static_cast<uint8_t>(FROM >> (8 * i)));
-        bus.write(static_cast<uint16_t>(0xC400 + DmaController::DEST + i), static_cast<uint8_t>(TO >> (8 * i)));
+        dma_write(r, 5, static_cast<uint8_t>(DmaController::ADDR + i), static_cast<uint8_t>(FROM >> (8 * i)));
+        dma_write(r, 5, static_cast<uint8_t>(DmaController::DEST + i), static_cast<uint8_t>(TO >> (8 * i)));
     }
-    bus.write(0xC400 + DmaController::COUNT, 16);
-    bus.write(0xC400 + DmaController::COUNT + 1, 0);
-    bus.write(0xC400 + DmaController::MODE, DmaController::AUTO | DmaController::MEM_TO_MEM);
-    bus.write(0xC400 + DmaController::CTRL, DmaController::ENABLE | DmaController::REQ);
-    const uint8_t left = dma.peek(DmaController::CONTROL); // the program's: SELECT 5
-    REQUIRE((left & DmaController::SELECT_MASK) == 5 << DmaController::SELECT_SHIFT);
+    dma_write(r, 5, DmaController::COUNT, 16);
+    dma_write(r, 5, DmaController::COUNT + 1, 0);
+    dma_write(r, 5, DmaController::MODE, DmaController::AUTO | DmaController::MEM_TO_MEM);
+    dma_write(r, 5, DmaController::CTRL, DmaController::ENABLE | DmaController::REQ);
     r.run(ms(5));
-    REQUIRE(dma.peek(DmaController::STATUS) & 0x20); // the premise: it ran to its count,
-    REQUIRE(dma.peek_channel(5, DmaController::CTRL) == DmaController::ENABLE); // and is armed again,
-    REQUIRE(dma.peek_channel(5, DmaController::COUNT) == 16);                 // its count reloaded
+    // The premise: it ran to its count (its STATUS bit, with its IEN bit on, is a stray the dispatcher's DEAFEN
+    // clears at once), and is armed again, its count reloaded.
+    REQUIRE(bus.peek_physical(TO) == bus.peek_physical(FROM));
+    REQUIRE(dma.peek_channel(5, DmaController::CTRL) == DmaController::ENABLE);
+    REQUIRE(dma.peek_channel(5, DmaController::COUNT) == 16);
     r.poke_com(just_wboot());
     CHECK_EQ(r.cmd("GO"), std::string("GO\r\n\r\nA>"));
     CHECK_EQ(dma.peek_channel(5, DmaController::CTRL), 0x00);   // stopped
     CHECK_EQ(dma.peek_channel(5, DmaController::COUNT), 0x00);  // its count 0
     CHECK_EQ(dma.peek_channel(5, DmaController::COUNT + 1), 0x00);
-    for (unsigned n = 4; n < DmaController::CHANNELS; ++n)
+    CHECK_EQ(dma.peek_channel(5, DmaController::CARD), DmaController::CARD_NONE);
+    for (unsigned n = 4; n < 7; ++n)
         CHECK_EQ(dma.peek_channel(n, DmaController::CTRL) & DmaController::ENABLE, 0);
-    CHECK_EQ(dma.peek(DmaController::CONTROL), left);    // as the program left it
+    CHECK_EQ(dma.peek(DmaController::IEN) & 0x20, 0);           // its interrupt off
+    CHECK_EQ(dma.peek_channel(7, DmaController::CTRL), DmaController::ENABLE); // the mirror's, left armed
+    CHECK_EQ(dma.peek_channel(7, DmaController::CARD), 0x0D);
+    CHECK_EQ(dma.peek(DmaController::CONTROL), control);  // as the program left it
     CHECK(r.cmd("dir").find("No File") == std::string::npos); // and A> still answers
 }
 
 TEST(the_warm_boot_puts_every_card_back_so_a_wide_on_channel_0_doesnt_reach_dir)
 {
     // Case 35 (B4's answer 11, done in B5): a program leaves channel 0's CARD $17 (the SD card's module with
-    // WIDE) and channel 4's $03, and SELECT on 4, then JMP WBOOT. The warm boot puts every CARD back to its
+    // WIDE) and channel 4's $03, then JMP WBOOT. The warm boot puts every CARD back to its
     // reset module, WIDE off, and CONTROL as the program left it; then the card reads right: TYPE of a file no
     // command has read yet (so its sectors come from the card, not a buffer) is a fresh machine's. Must fail
     // with WBQUIET calling DEAFEN alone, as before B5: the CARDs stay, and the SD card's DATA, a byte register,
@@ -869,14 +878,12 @@ TEST(the_warm_boot_puts_every_card_back_so_a_wide_on_channel_0_doesnt_reach_dir)
     const std::string before = r.cmd("dir");
     REQUIRE(before.find("README   TXT") != std::string::npos);
     DmaController &dma = *r.machine->dma();
-    ooe::emu::Decoder &bus = r.machine->bus();
-    const uint8_t control = dma.peek(DmaController::CONTROL);
-    select(r, control, 0);
-    bus.write(0xC400 + DmaController::CARD, 0x17);
-    select(r, control, 4);
-    bus.write(0xC400 + DmaController::CARD, 0x03);
-    const uint8_t left = dma.peek(DmaController::CONTROL); // the program's: SELECT 4
+    dma_write(r, 0, DmaController::CARD, 0x17);
+    dma_write(r, 4, DmaController::CARD, 0x03);
+    const uint8_t left = dma.peek(DmaController::CONTROL);
     REQUIRE(dma.peek_channel(0, DmaController::CARD) == 0x17);
+    REQUIRE(dma.peek_channel(4, DmaController::CARD) == 0x03);
+
     r.poke_com(just_wboot());
     CHECK_EQ(r.cmd("GO"), std::string("GO\r\n\r\nA>"));
     for (unsigned n = 0; n < DmaController::CHANNELS; ++n)

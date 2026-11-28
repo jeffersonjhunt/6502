@@ -207,7 +207,7 @@ PREP:           STZ     NB_WIN0        ; RAM blocks 0-2 at $0000-$BFFF, as at re
 @no:            RTS
 @fits:          STA     SECTORS
                 LDA     DMA_ID         ; the load is by DMA: found, but no controller to read it
-                CMP     #DMA_ID_V2
+                CMP     #DMA_ID_V3
                 BEQ     @dma
                 LDX     #MNODMA - MSGS
                 BRA     @say
@@ -216,11 +216,10 @@ PREP:           STZ     NB_WIN0        ; RAM blocks 0-2 at $0000-$BFFF, as at re
 
 ; Read SECTORS of unit 1 to $1000 by DMA and call it; back to the monitor if
 ; it returns, or the read fails (said).
-LOADRUN:        LDA     DMA_CONTROL    ; CONTROL kept, put back when the load ends
-                PHA
-                LDA     #DMA_ON        ; the master on, SELECT 0: the window is channel 0's
+; The master enable is left on: what the load runs (OODOS) keeps it on.
+LOADRUN:        LDA     #DMA_ON        ; the master on, no burst limit
                 STA     DMA_CONTROL
-                STZ     DMA_ADDR       ; channel 0: to $01000, a sector a 512
+                STZ     DMA_ADDR       ; channel 0's block: to $01000, a sector a 512
                 LDA     #>LOAD
                 STA     DMA_ADDR + 1
                 STZ     DMA_ADDR + 2
@@ -249,9 +248,8 @@ LOADRUN:        LDA     DMA_CONTROL    ; CONTROL kept, put back when the load en
                 JSR     WAITDONE
                 STZ     SD_CTRL
                 STZ     SD_UNIT
-                PLA                    ; CONTROL as it was, either way (the carry kept)
-                STA     DMA_CONTROL
                 BCS     @quit
+
                 JSR     LOAD
 @quit:          JMP     WOZMON
 

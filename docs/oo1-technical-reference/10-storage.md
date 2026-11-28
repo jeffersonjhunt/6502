@@ -186,7 +186,7 @@ The BIOS polls STATUS. To take a sector out, it waits for DATA, then reads 512 b
 for BUSY to clear, then looks at ERR. A command that fails before its sector is ready is caught by the first loop
 too, because BUSY clears.
 
-<!-- listing: ../../backplane/bios/sd.s:286-313 -->
+<!-- listing: ../../backplane/bios/sd.s:284-311 -->
 ```
 ; Wait for a sector out of DATA, into BUF. Carry set if the command ended
 ; first: with an error, said.
@@ -325,19 +325,18 @@ two counts must agree:
 A channel counts 65,536 bytes at most, 128 sectors. A longer transfer needs the channel programmed again, or its
 AUTO mode.
 
-The BIOS's boot reads `/BOOT.BIN` this way, 88 sectors at most, to physical `$01000`. Since BIOS 0.15 (*proposed*)
-LOADRUN keeps CONTROL on the stack and puts it back after the read, on the way out that fails as on the one that
-runs the file:
+The BIOS's boot reads `/BOOT.BIN` this way, 88 sectors at most, to physical `$01000`, on channel 0's own block.
+Since BIOS 0.24 (*proposed*, DMA revision 3) LOADRUN writes `DMA_ON` and leaves it, on the way out that fails as on
+the one that runs the file: what it runs (OODOS) keeps the master enable on:
 
-<!-- listing: ../../backplane/bios/sd.s:217-256 -->
+<!-- listing: ../../backplane/bios/sd.s:217-254 -->
 ```
 ; Read SECTORS of unit 1 to $1000 by DMA and call it; back to the monitor if
 ; it returns, or the read fails (said).
-LOADRUN:        LDA     DMA_CONTROL    ; CONTROL kept, put back when the load ends
-                PHA
-                LDA     #DMA_ON        ; the master on, SELECT 0: the window is channel 0's
+; The master enable is left on: what the load runs (OODOS) keeps it on.
+LOADRUN:        LDA     #DMA_ON        ; the master on, no burst limit
                 STA     DMA_CONTROL
-                STZ     DMA_ADDR       ; channel 0: to $01000, a sector a 512
+                STZ     DMA_ADDR       ; channel 0's block: to $01000, a sector a 512
                 LDA     #>LOAD
                 STA     DMA_ADDR + 1
                 STZ     DMA_ADDR + 2
@@ -366,9 +365,8 @@ LOADRUN:        LDA     DMA_CONTROL    ; CONTROL kept, put back when the load en
                 JSR     WAITDONE
                 STZ     SD_CTRL
                 STZ     SD_UNIT
-                PLA                    ; CONTROL as it was, either way (the carry kept)
-                STA     DMA_CONTROL
                 BCS     @quit
+
                 JSR     LOAD
 @quit:          JMP     WOZMON
 ```

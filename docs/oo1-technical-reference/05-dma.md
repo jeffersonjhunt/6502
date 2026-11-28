@@ -293,12 +293,17 @@ and their cycle counts are as above without it. In Apple II mode the controller 
 
 Status: **proposed**
 
-Emulated as step B2. The window's registers, `$C400–$C40C`, are the channel's that CONTROL's SELECT names
-([`$C47E`](#reg-c47e)). In the window `$C403`, `$C40B` and `$C40D–$C40F` are reserved, and so are `$C413–$C47D`:
-they read `$FF`, and writes are ignored.
+Emulated as step B2; revision 3's map (a block per channel, IEN and ACTIVE) since OODOS 0.21 and BIOS 0.24. Each
+channel n has its own block of registers at `$C400 + $10 × n` (backplane.inc's `DMA_B0`–`DMA_B7`, `$00`–`$70`): the
+entries below give channel 0's addresses, and channel n's register is its name plus `DMA_Bn` (`STA DMA_ADDR +
+DMA_B3`, or `STA DMA_ADDR,X` with X = `DMA_B3`). There is no SELECT: writing one channel's registers can't disturb
+another's, so nothing is saved around a channel's set-up, in main code or in an interrupt. The shared registers sit
+in the blocks' spare bytes: STATUS, ABORT and REQ at `$C40D–$C40F`, IEN and ACTIVE at `$C41D–$C41E`, CONTROL at
+`$C47E` and the ID at `$C47F`. In each block `$n3` and `$nB` are reserved, and so are the other `$nD–$nF`: they
+read `$FF`, and writes are ignored.
 
 <a id="reg-c400"></a>
-### $C400 DMA_ADDR: the selected channel's address
+### $C400 DMA_ADDR: a channel's address
 
 #### Equates
 
@@ -310,8 +315,8 @@ they read `$FF`, and writes are ignored.
 
 #### Access
 
-R/W, 3 bytes, low byte first, the channel SELECT names. A write sets the start address and the current one; a read
-gives the current one.
+R/W, 3 bytes, low byte first, at `$C400 + $10 × n` for channel n. A write sets the start address and the current
+one; a read gives the current one.
 
 #### Bits
 
@@ -325,7 +330,7 @@ All: a 24-bit physical address, A0–A23. For a memory-to-memory copy, the sourc
 
 **proposed**
 
-Emulated as step B2.
+Emulated as step B2; the block per channel since OODOS 0.21.
 
 #### Notes
 
@@ -335,7 +340,7 @@ puts the start address back at terminal count. The third byte is the whole of A1
 more reaches nothing, the aperture (`$E0`) or the flash (`$F0` on).
 
 <a id="reg-c404"></a>
-### $C404 DMA_COUNT: the selected channel's count
+### $C404 DMA_COUNT: a channel's count
 
 #### Equates
 
@@ -347,8 +352,8 @@ more reaches nothing, the aperture (`$E0`) or the flash (`$F0` on).
 
 #### Access
 
-R/W, 2 bytes, low byte first, the channel SELECT names. A write sets the start count and the current one; a read
-gives the bytes left.
+R/W, 2 bytes, low byte first, at `$C404 + $10 × n` for channel n. A write sets the start count and the current
+one; a read gives the bytes left.
 
 #### Bits
 
@@ -369,7 +374,7 @@ Emulated as step B2.
 A channel that has run out reads 0, and runs 65,536 bytes if it is started again unwritten.
 
 <a id="reg-c406"></a>
-### $C406 DMA_MODE: the selected channel's mode
+### $C406 DMA_MODE: a channel's mode
 
 #### Equates
 
@@ -381,13 +386,13 @@ A channel that has run out reads 0, and runs 65,536 bytes if it is started again
 
 #### Access
 
-R/W, the channel SELECT names.
+R/W, at `$C406 + $10 × n` for channel n.
 
 #### Bits
 
 | Bit | Name | Meaning |
 |---|---|---|
-| 7 | IRQ | 1: interrupt at terminal count (IRQH bit 0) |
+| 7 | | 0: writes ignored. Revision 2's IRQ bit; the interrupt is [IEN](#reg-c41d)'s |
 | 6 | AUTO | 1: at terminal count, reload ADDR, COUNT and DEST and stay armed |
 | 5 | HOLD | 1: the address stays still. For memory to memory, the source only: a fill. Transfers bytes, with or without WIDE |
 | 4 | DEC | 1: the address steps down. For memory to memory, both. Transfers bytes, with or without WIDE |
@@ -402,15 +407,16 @@ R/W, the channel SELECT names.
 
 **proposed**
 
-Emulated as step B2.
+Emulated as step B2; bit 7 reads 0 since OODOS 0.21.
 
 #### Notes
 
-backplane.inc names `DMA_M2M` (`$0A`: block, memory to memory), `DMA_HOLD` (`$20`), `DMA_DEC`
-(`$10`), `DMA_MODE_IRQ` (`$80`) and `DMA_DEMAND_IN` (`$01`: demand, card to memory, as the SD card is read).
+backplane.inc names `DMA_M2M` (`$0A`: block, memory to memory), `DMA_HOLD` (`$20`), `DMA_DEC` (`$10`),
+`DMA_MIRROR` (`$42`: block, card to memory, AUTO: channel 7's millisecond mirror) and `DMA_DEMAND_IN` (`$01`:
+demand, card to memory, as the SD card is read).
 
 <a id="reg-c407"></a>
-### $C407 DMA_CTRL: the selected channel's control
+### $C407 DMA_CTRL: a channel's control
 
 #### Equates
 
@@ -422,8 +428,8 @@ backplane.inc names `DMA_M2M` (`$0A`: block, memory to memory), `DMA_HOLD` (`$20
 
 #### Access
 
-R/W, the channel SELECT names. The controller clears REQ at terminal count, and ENABLE too unless AUTO is set.
-Any write ends a hold-off ([Transfers for a card](#transfers-for-a-card)).
+R/W, at `$C407 + $10 × n` for channel n. The controller clears REQ at terminal count, and ENABLE too unless AUTO
+is set. Any write ends a hold-off ([Transfers for a card](#transfers-for-a-card)).
 
 #### Bits
 
@@ -445,11 +451,11 @@ Emulated as step B2.
 
 #### Notes
 
-`DMA_ENABLE` (`$01`) and `DMA_GO` (`$03`, ENABLE and REQ) are in backplane.inc. A program waits
-for a copy by polling ENABLE until it is 0, with the channel still selected.
+`DMA_ENABLE` (`$01`) and `DMA_GO` (`$03`, ENABLE and REQ) are in backplane.inc. A program waits for a copy by
+polling its channel's ENABLE until it is 0, here or in [ACTIVE](#reg-c41e), which shows all eight at once.
 
 <a id="reg-c408"></a>
-### $C408 DMA_DEST: the selected channel's destination
+### $C408 DMA_DEST: a channel's destination
 
 #### Equates
 
@@ -461,7 +467,7 @@ for a copy by polling ENABLE until it is 0, with the channel still selected.
 
 #### Access
 
-R/W, 3 bytes, low byte first, as [ADDR](#reg-c400).
+R/W, 3 bytes, low byte first, as [ADDR](#reg-c400), at `$C408 + $10 × n` for channel n.
 
 #### Bits
 
@@ -478,7 +484,7 @@ All: a 24-bit physical address, the destination of a memory-to-memory copy. A ca
 Emulated as step B2.
 
 <a id="reg-c40c"></a>
-### $C40C DMA_CARD: the module the selected channel serves
+### $C40C DMA_CARD: the module a channel serves
 
 #### Equates
 
@@ -490,7 +496,7 @@ Emulated as step B2.
 
 #### Access
 
-R/W, the channel SELECT names.
+R/W, at `$C40C + $10 × n` for channel n.
 
 #### Bits
 
@@ -512,16 +518,15 @@ Emulated as step B2; WIDE since B4.
 
 #### Notes
 
-backplane.inc names `DMA_NONE` (`$08`), `DMA_WIDE` (`$10`) and the reset modules `DMA_MOD_SD`, `DMA_MOD_VIDEO` and
-`DMA_MOD_SOUND`. A channel with MODULE none serves no card: it runs memory to memory, or a block REQ starts. Two
-channels may name one module; both then show in REQ, and the one of higher priority is granted first. The BIOS's
-Break, and the diagnostics' way out, put every channel's CARD back to its reset value, so a CARD changed under the
-monitor can't keep the SD boot from its grant. The BIOS and OODOS write no other CARD. Only memory and the video
-card's port and aperture take words, and the BIOS and OODOS set WIDE nowhere
-([16-bit transfers](#16-bit-transfers)).
+backplane.inc names `DMA_NONE` (`$08`), `DMA_WIDE` (`$10`) and the reset modules `DMA_MOD_SD`, `DMA_MOD_VIDEO`,
+`DMA_MOD_SOUND` and `DMA_MOD_NB` (`$0D`, the north bridge's internal line, channel 7's). A channel with MODULE none
+serves no card: it runs memory to memory, or a block REQ starts. Two channels may name one module; both then show in
+REQ, and the one of higher priority is granted first. The BIOS's Break, and the diagnostics' way out, put every
+channel's CARD back to its reset value, so a CARD changed under the monitor can't keep the SD boot from its grant.
+OODOS's warm boot puts back its own ([16-bit transfers](#16-bit-transfers)).
 
-<a id="reg-c410"></a>
-### $C410 DMA_STATUS: terminal counts
+<a id="reg-c40d"></a>
+### $C40D DMA_STATUS: terminal counts
 
 #### Equates
 
@@ -549,15 +554,16 @@ R. Writing 1s clears those bits.
 
 **proposed**
 
-Emulated as steps B2 and B3.
+Emulated as steps B2 and B3; at `$C40D` since OODOS 0.21 (revision 2's was `$C410`).
 
 #### Notes
 
-A TC bit with its channel's MODE IRQ set is what interrupts. `DMA_CH0`–`DMA_CH7` and `DMA_ALL` (`$FF`) name the
-bits. Each channel's request is in [REQ](#reg-c412).
+A TC bit records every terminal count, its interrupt enabled or not; it interrupts only while its bit in
+[IEN](#reg-c41d) is set. `DMA_CH0`–`DMA_CH7` and `DMA_ALL` (`$FF`) name the bits. Each channel's request is in
+[REQ](#reg-c40f).
 
-<a id="reg-c411"></a>
-### $C411 DMA_ABORT: stop channels
+<a id="reg-c40e"></a>
+### $C40E DMA_ABORT: stop channels
 
 #### Equates
 
@@ -583,15 +589,15 @@ Not a register to read.
 
 **proposed**
 
-Emulated as steps B2 and B3.
+Emulated as steps B2 and B3; at `$C40E` since OODOS 0.21 (revision 2's was `$C411`).
 
 #### Notes
 
-ADDR and COUNT keep the values they stopped at. It needs no SELECT. The BIOS's Break aborts all eight (`DMA_ALL`)
-and clears their TC bits and their modes.
+ADDR and COUNT keep the values they stopped at. The BIOS's Break aborts all eight (`DMA_ALL`) and clears their TC
+bits and IEN.
 
-<a id="reg-c412"></a>
-### $C412 DMA_REQ: the requests at the last poll
+<a id="reg-c40f"></a>
+### $C40F DMA_REQ: the requests at the last poll
 
 #### Equates
 
@@ -619,12 +625,86 @@ R. Writes are ignored.
 
 **proposed**
 
-Emulated as steps B2 and B3.
+Emulated as steps B2 and B3; at `$C40F` since OODOS 0.21 (revision 2's was `$C412`).
 
 #### Notes
 
 The controller sets it at each poll ([Transfers for a card](#transfers-for-a-card)) and keeps it until the next, so
 it shows what the last poll found, not the line as it is now. A channel with MODULE none reads 0. With a sound card fitted, its standing request shows in bit 2 after any poll.
+
+<a id="reg-c41d"></a>
+### $C41D DMA_IEN: terminal count interrupts
+
+#### Equates
+
+`DMA_IEN`
+
+#### Module
+
+8, the DMA controller
+
+#### Access
+
+R/W.
+
+#### Bits
+
+| Bit | Name | Meaning |
+|---|---|---|
+| 7–0 | IE7–IE0 | 1: that channel's terminal count interrupts (IRQH bit 0) |
+
+#### Reset
+
+`$00`: /RESET clears it.
+
+#### Status
+
+**proposed**
+
+Emulated since OODOS 0.21 (revision 3).
+
+#### Notes
+
+The controller pulls its interrupt while STATUS AND IEN isn't 0, so clearing the STATUS bit, or the IEN bit, ends
+it. `DMA_CH0`–`DMA_CH7` name the bits. Under OODOS only channel 2's bit is ever set, and only while a stream's buffer
+moves on it; the warm boot and the dispatcher's DEAFEN turn every other bit off and clear its STATUS bit. Channel
+7's stays clear: the millisecond mirror's terminal count each millisecond interrupts nothing. Break clears IEN.
+
+<a id="reg-c41e"></a>
+### $C41E DMA_ACTIVE: the channels armed
+
+#### Equates
+
+`DMA_ACTIVE`
+
+#### Module
+
+8, the DMA controller
+
+#### Access
+
+R. Writes are ignored.
+
+#### Bits
+
+| Bit | Name | Meaning |
+|---|---|---|
+| 7–0 | ACT7–ACT0 | that channel's CTRL ENABLE ([`$C407`](#reg-c407)) |
+
+#### Reset
+
+`$00`.
+
+#### Status
+
+**proposed**
+
+Emulated since OODOS 0.21 (revision 3).
+
+#### Notes
+
+One read answers "is the channel busy" for all eight. A bit clears with its ENABLE: at terminal count without AUTO,
+by ABORT, or by a CTRL write of 0.
 
 <a id="reg-c47e"></a>
 ### $C47E DMA_CONTROL: the whole controller's control
@@ -647,28 +727,27 @@ R/W.
 |---|---|---|
 | 7 | | 0: writes ignored |
 | 6–4 | BURST | the CPU gets a cycle back every 2^BURST transfers (a byte, or a word with WIDE); 7: no limit |
-| 3–1 | SELECT | the channel the window at `$C400–$C40F` shows, 0–7 |
+| 3–1 | | 0: writes ignored (revision 2's SELECT) |
 | 0 | ENABLE | 1: the master enable. 0: no channel runs, and no poll |
 
 #### Reset
 
-`$70`: no limit, SELECT 0, and off.
+`$70`: no limit, and off.
 
 #### Status
 
 **proposed**
 
-Emulated as step B2.
+Emulated as step B2; no SELECT since OODOS 0.21.
 
 #### Notes
 
-backplane.inc names `DMA_ON` (`$71`: on, no limit, SELECT 0), `DMA_MASTER` (`$01`), `DMA_SEL` (`$0E`, SELECT's
-mask) and `DMA_SEL0`–`DMA_SEL7` (n × 2). Code that sets SELECT saves CONTROL first and puts it back after
-([the SELECT rule](#the-controller)). The BIOS writes `DMA_ON` in VINIT at boot, with the video card, and
-leaves it there, so under the monitor CONTROL reads `$71`; the SD boot's read saves it and puts it back, and Break
-leaves it as it was. Apple II mode's fills write `DMA_ON` with SELECT 3 (`$77`), and the /RESET that enters the mode
-puts back `$70`. BURST limits demand and block transfers and memory-to-memory copies; a single transfer gives a cycle
-back after every transfer whatever it says.
+backplane.inc names `DMA_ON` (`$71`: on, no limit) and `DMA_MASTER` (`$01`). The BIOS writes `DMA_ON` in VINIT at
+boot, with the video card, and the SD boot's read writes it again and leaves it, so under the monitor CONTROL reads
+`$71`; Break leaves it as it was. OODOS's BIOS sets the master enable at its cold boot and leaves it on; only the
+Disk II's write loop turns it off, and puts CONTROL back after. Apple II mode's fills write `DMA_ON`, and the /RESET
+that enters the mode puts back `$70`. BURST limits demand and block transfers and memory-to-memory copies; a single
+transfer gives a cycle back after every transfer whatever it says.
 
 <a id="reg-c47f"></a>
 ### $C47F DMA_ID: the controller's ID
@@ -687,18 +766,18 @@ R.
 
 #### Bits
 
-All: the type, module 8, in bits 7–4, and the revision, 2, in bits 3–0. `DMA_ID_V2`.
+All: the type, module 8, in bits 7–4, and the revision, 3, in bits 3–0. `DMA_ID_V3`.
 
 #### Reset
 
-`$82`.
+`$83`.
 
 #### Status
 
 **proposed**
 
-Emulated as step B2.
+Emulated as step B2; revision 3 since OODOS 0.21.
 
 #### Notes
 
-The BIOS, OODOS and SYSINFO take `$82` exactly: any other ID reads as no controller.
+The BIOS, OODOS and SYSINFO take `$83` exactly: any other ID reads as no controller.

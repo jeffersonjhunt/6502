@@ -137,40 +137,43 @@ VIA_IRQ_T1      = $40                  ; IFR, IER: timer 1
 VIA_IRQ_OTHERS  = $3F                  ; IFR, IER: timer 2, CB1, CB2, the shift register, CA1, CA2
 VIA_IER_SET     = $80                  ; IER: write 1 to turn on the bits that are 1 (0: turn them off)
 
-; DMA controller (module 8), revision 2 (hw/design.md, "The DMA controller, revision 2"; B2). One
-; channel window at $00-$0F shows the channel CONTROL's SELECT names; the shared registers sit
-; beside it. Code that sets SELECT saves CONTROL first and puts it back after (interrupt code too).
-; Channel 0 serves the SD card, 1 the video card's port, 2 the sound card; channel 3 does the BIOS's
-; memory-to-memory copies.
+; DMA controller (module 8), revision 3 (hw/future/dma-rev3.md, option A; hw/design.md, "The DMA
+; controller"). Each channel has its own block of registers at $C400 + $10 n: channel n's register is
+; DMA_ADDR + DMA_Bn (or DMA_ADDR,X with X = DMA_Bn). No SELECT: nothing is saved around a channel's set-up,
+; in main code or an interrupt. The shared registers sit in the blocks' spare bytes. Channel 0 serves
+; the SD card, 1 the video card's port, 2 the sound card; channel 3 does the memory-to-memory copies;
+; channel 7 is the north bridge's millisecond mirror.
 DMA             = $C400
-DMA_ADDR        = DMA + $00            ; the selected channel's address (the source), 24 bits
+DMA_ADDR        = DMA + $00            ; channel 0's address (the source), 24 bits; + DMA_Bn for channel n
 DMA_COUNT       = DMA + $04            ; bytes to move, 0 = 65,536; reads what is left
 DMA_MODE        = DMA + $06
 DMA_CTRL        = DMA + $07
 DMA_DEST        = DMA + $08            ; memory to memory: the destination, 24 bits
 DMA_CARD        = DMA + $0C            ; bits 3-0 the module the channel serves (DMA_NONE: none), bit 4 WIDE
-DMA_STATUS      = DMA + $10            ; bit n: channel n's terminal count; write 1s to clear
-DMA_ABORT       = DMA + $11            ; bit n stops channel n
-DMA_REQ         = DMA + $12            ; bit n: channel n's module asked at the last poll
-DMA_CONTROL     = DMA + $7E            ; master enable, SELECT (bits 1-3), BURST (bits 4-6)
+DMA_STATUS      = DMA + $0D            ; bit n: channel n's terminal count; write 1s to clear
+DMA_ABORT       = DMA + $0E            ; bit n stops channel n
+DMA_REQ         = DMA + $0F            ; bit n: channel n's module asked at the last poll
+DMA_IEN         = DMA + $1D            ; bit n: channel n's terminal count interrupts (/IRQ while STATUS AND IEN)
+DMA_ACTIVE      = DMA + $1E            ; bit n: channel n's ENABLE (read only)
+DMA_CONTROL     = DMA + $7E            ; master enable (bit 0), BURST (bits 4-6)
 DMA_ID          = DMA + $7F
+DMA_BLOCK       = $10                  ; a channel's block
+DMA_B0          = $00        ; + a register's name: channel n's
+DMA_B1          = $10
+DMA_B2          = $20
+DMA_B3          = $30
+DMA_B4          = $40
+DMA_B5          = $50
+DMA_B6          = $60
+DMA_B7          = $70
 
 DMA_MIRROR      = $42                  ; MODE: block, card to memory, AUTO: channel 7's millisecond mirror
 DMA_M2M         = $0A                  ; MODE: memory to memory, block (the CPU waits)
 DMA_GO          = $03                  ; CTRL: ENABLE + REQ
-DMA_ON          = $71                  ; CONTROL: master enable, no burst limit, SELECT 0
+DMA_ON          = $71                  ; CONTROL: master enable, no burst limit
 DMA_MASTER      = $01                  ; CONTROL: master enable
-DMA_SEL         = $0E                  ; CONTROL: SELECT's bits
-DMA_SEL0        = $00                  ; CONTROL: SELECT channel n (n * 2)
-DMA_SEL1        = $02
-DMA_SEL2        = $04
-DMA_SEL3        = $06
-DMA_SEL4        = $08
-DMA_SEL5        = $0A
-DMA_SEL6        = $0C
-DMA_SEL7        = $0E
-DMA_ID_V2       = $82
-DMA_CH0         = $01                  ; ABORT, STATUS, REQ: channel 0, the SD card's
+DMA_ID_V3       = $83
+DMA_CH0         = $01                  ; ABORT, STATUS, REQ, IEN, ACTIVE: channel 0, the SD card's
 DMA_CH1         = $02                  ; channel 1, the video card's port (OODOS's vertical-blank copies)
 DMA_CH2         = $04                  ; channel 2, the sound card's
 DMA_CH3         = $08                  ; channel 3, memory to memory
@@ -178,14 +181,13 @@ DMA_CH4         = $10                  ; channels 4-7: free for later drivers (l
 DMA_CH5         = $20
 DMA_CH6         = $40
 DMA_CH7         = $80
-DMA_ALL         = $FF                  ; ABORT, STATUS: every channel
+DMA_ALL         = $FF                  ; ABORT, STATUS, IEN: every channel
 DMA_NONE        = $08                  ; CARD: no module (the controller's own ID, which never asks)
 DMA_WIDE        = $10                  ; CARD: 16-bit transfers (B4)
 DMA_MOD_SD      = $07                  ; CARD: the module channel 0 serves at reset, the SD card
 DMA_MOD_VIDEO   = $09                  ;   channel 1's, the video card
 DMA_MOD_SOUND   = $0A                  ;   channel 2's, the sound card (channels 3-7: DMA_NONE)
 DMA_MOD_NB      = $0D                  ;   the north bridge's: channel 7's internal line (the mirror)
-DMA_MODE_IRQ    = $80                  ; MODE: interrupt at terminal count
 
 ; Video card (module 9, revision 2, ID $92, hw/video-rev2.md, proposed): VGA 640x480
 ; from 2 MB of its own memory, through the aperture and the port.

@@ -26,26 +26,21 @@ go:             LDX     #1             ; the addresses' high two bytes kept: a b
                 LDA     DCOUNT + 1
                 SBC     #0
                 STA     DLEFT + 1      ; $FFFF: 65,536
-                LDA     DMA_CONTROL
-                PHA
-                AND     #<~DMA_SEL
-                ORA     #DMA_MASTER | DMA_SEL3 ; the window on channel 3
-                STA     DMA_CONTROL
-@block:         LDA     #DMA_CH3
+@block:         LDA     #DMA_CH3       ; channel 3's own block: no SELECT to save
                 STA     DMA_ABORT
                 LDX     #2
 @regs:          LDA     SRCP,X
-                STA     DMA_ADDR,X
+                STA     DMA_ADDR + DMA_B3,X
                 LDA     DSTP,X
-                STA     DMA_DEST,X
+                STA     DMA_DEST + DMA_B3,X
                 DEX
                 BPL     @regs
                 LDA     DLEFT + 1
                 CMP     #>DMA_CHUNK
                 BCC     @last          ; DMA_CHUNK bytes or fewer left
-                STZ     DMA_COUNT
+                STZ     DMA_COUNT + DMA_B3
                 LDA     #>DMA_CHUNK
-                STA     DMA_COUNT + 1
+                STA     DMA_COUNT + DMA_B3 + 1
                 JSR     w3w
                 SEC
                 LDA     DLEFT + 1
@@ -67,10 +62,10 @@ go:             LDX     #1             ; the addresses' high two bytes kept: a b
 @last:          CLC
                 LDA     DLEFT
                 ADC     #1
-                STA     DMA_COUNT
+                STA     DMA_COUNT + DMA_B3
                 LDA     DLEFT + 1
                 ADC     #0
-                STA     DMA_COUNT + 1
+                STA     DMA_COUNT + DMA_B3 + 1
                 JSR     w3w
                 LDX     #1
 @back:          LDA     DSAVE,X
@@ -79,21 +74,18 @@ go:             LDX     #1             ; the addresses' high two bytes kept: a b
                 STA     DSTP + 1,X
                 DEX
                 BPL     @back
-                PLA                    ; CONTROL as DMAGO found it, SELECT with it
-                STA     DMA_CONTROL
                 RTS
 .assert <DMA_CHUNK = 0, error, "DMAGO steps the addresses' middle bytes alone"
 
 ; Channel 3 started as programmed, memory to memory, and waited for: given
-; up (stopped) after 65,536 polls. Only inside DMAGO's stretch, with the
-; window on channel 3.
+; up (stopped) after 65,536 polls. Only inside DMAGO's stretch.
 w3w:            LDA     #DMA_M2M
-                STA     DMA_MODE
+                STA     DMA_MODE + DMA_B3
                 LDA     #DMA_GO
-                STA     DMA_CTRL
+                STA     DMA_CTRL + DMA_B3
                 LDX     #0
                 LDY     #0
-@wait:          LDA     DMA_CTRL
+@wait:          LDA     DMA_CTRL + DMA_B3
                 LSR     A
                 BCC     @done
                 DEX

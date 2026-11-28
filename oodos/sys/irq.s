@@ -72,7 +72,7 @@
 .import SIENSET, SIEN, C2ON, SCLAIM    ; sound.s's
 .import VBON                           ; video.s's
 .export IRQ, DEAFEN, CLKOFF, CLKINIT, F_FRAME, F_RANDOM, CALL61, CALLDSK, CALL62, CALLHOOK, HOOKADDR, SETHOOK
-.export HK, DHON, DMACTL, WBDMA
+.export HK, DHON, WBDMA
 .import DMAWARM                        ; video.s's (the media block)
 .import RXDEAF, RXFLUSH                ; serial.s's (block 62)
 .import RNGOK, RNGNEW, RNGBYTE         ; bios.s's: 78's driver
@@ -547,10 +547,6 @@ HOOKCOST:       CLD
 ; IER reads bit 7 set (the stand-in 6551's mirror at $C34E, on a machine
 ; without one, is its command register, $0B); a video card by its ID.
 
-.segment "RESBSS"
-DMAIRQ:         .res    1              ; DEAFEN's: the channels whose interrupt was on
-DMACTL:         .res    1              ; DEAFEN's: CONTROL as it found it, less SELECT
-
 .segment "RES"
 
 ; Every interrupt enable that isn't OODOS's own off, and what is pending
@@ -560,16 +556,12 @@ DMACTL:         .res    1              ; DEAFEN's: CONTROL as it found it, less 
 ; the flags pending stay for the dispatcher, review r1's C1); the VIA's are
 ; all off and ACR is $00, as /RESET leaves it, so a program's timer modes and
 ; PB7 end with it (timer 1 is the program's, polled: its latch isn't
-; OODOS's to compare or write). A DMA
-; channel's terminal count is cleared only if its interrupt was on: the
-; others' are their drivers' (SDIO reads channel 0's), and an interrupt
-; can come while one waits. The channels are reached through the window,
-; SELECT 7 down to 0, so CONTROL is saved first and put back after, SELECT
-; with it (the SELECT rule: the dispatcher's DEAFEN may come between the
-; code it interrupted and that code's channel registers). Channels 4-7
-; are live since B3 (in B2 their window read $FF, so their MODE's bit 7
-; put 1s in DMAIRQ's bits 4-7); now, like 0-3, a channel 4-7's interrupt
-; bit is cleared and its count cleared only if that interrupt was on.
+; OODOS's to compare or write). The DMA controller's IEN keeps only channel
+; 2's bit, and that only while a stream buffer moves on it (C2ON: L3's); a
+; channel's terminal count is cleared only if its interrupt was on and goes
+; off here: the others' are their drivers' (SDIO reads channel 0's), and an
+; interrupt can come while one waits. Revision 3: one read and one write of
+; IEN, no SELECT, so nothing the code it interrupted had set is moved.
 DEAFEN:         LDA     #NB_RTC_TICK   ; the clock: TICK cleared, TIE off (SET 0 sends nothing)
                 STA     NB_RTCCTL
                 STZ     SD_IEN
@@ -580,37 +572,16 @@ DEAFEN:         LDA     #NB_RTC_TICK   ; the clock: TICK cleared, TIE off (SET 0
                 LDA     #1             ; a front-panel key pending pulls /IRQ whatever IEN says
                 STA     CONSOLE_ISR
                 LDA     DMA_ID
-                CMP     #DMA_ID_V2
+                CMP     #DMA_ID_V3
                 BNE     @acia
-                LDA     DMA_CONTROL
-                PHA                    ; put back after
-                AND     #<~DMA_SEL
-                STA     DMACTL
-                STZ     DMAIRQ
-                LDX     #DMA_SEL7      ; channel 7 to 0, X its SELECT (2 x the channel)
-@dma:           CPX     #DMA_SEL2      ; channel 2 while a stream buffer moves on it is L3's:
-                BNE     @mode          ; its interrupt and its count left as they are
-                LDA     C2ON
-                BEQ     @mode
-                ASL     DMAIRQ
-                BRA     @next
-@mode:          TXA
-                ORA     DMACTL         ; the master and BURST as found
-                STA     DMA_CONTROL    ; the window on channel X / 2
-                LDA     DMA_MODE
-                ASL     A              ; its interrupt bit (7) to carry,
-                ROL     DMAIRQ         ; and on into the mask: channel 7's ends in bit 7
-                LSR     A              ; the mode with its interrupt off
-                STA     DMA_MODE
-@next:          DEX
-                DEX
-                BPL     @dma
-                LDA     DMAIRQ         ; none to come, and none left to interrupt
-                STA     DMA_STATUS
-                PLA
-                STA     DMA_CONTROL    ; CONTROL as DEAFEN found it, SELECT with it
-.assert DMA_MODE_IRQ = $80, error, "DEAFEN's mask: the interrupt bit is MODE's bit 7"
-.assert DMA_SEL7 = 14 && DMA_SEL2 = 4 && DMA_SEL = $0E, error, "DEAFEN's X is SELECT's field, 2 x the channel"
+                LDA     C2ON           ; IEN: channel 2's bit while the stream moves, else none
+                BEQ     @ien
+                LDA     #DMA_CH2
+@ien:           AND     DMA_IEN        ;   (only if it was on)
+                TAX
+                EOR     DMA_IEN        ; the enables going off
+                STX     DMA_IEN
+                STA     DMA_STATUS     ; their counts cleared: none left to interrupt
 @acia:          JSR     RXDEAF         ; the stand-in 6551's: OODOS's receiver interrupt on (off
                                        ; while the ring is full), its transmitter's off (serial.s)
                 JSR     SHON           ; the window shadow on (every time: a program may have written it)
@@ -1199,19 +1170,14 @@ WBDMA:          STZ     NB_MIRCTL      ; no area: the mirror off, and no hook: n
                 JSR     DEAFEN
                 JMP     RXFLUSH
 
-; The event area's mirror (north bridge revision 4): DMA channel 7, through SELECT, programmed whole to write the
+; The event area's mirror (north bridge revision 4): DMA channel 7, in its own block, programmed whole to write the
 ; bridge's MS0-MS3 to the area's EV_MS at each tick (MODE $42: to memory, block, AUTO; COUNT 4; CARD $0D, the bridge's
 ; internal line), then MIRE on (MLATE cleared). The address: EVBLK x $4000 + the area's offset in its window (EVP's
-; low 14 bits) + EV_MS, which FT_OPEN keeps inside the window. CONTROL is saved and put back (the SELECT rule), with
-; the master enable on: the mirror is a channel. Interrupts off; A and X.
+; low 14 bits) + EV_MS, which FT_OPEN keeps inside the window. Its IEN bit stays off: its terminal count each
+; millisecond interrupts nothing. CONTROL isn't touched (the master enable stays on). Interrupts off; A and X.
 MIRON:          PHP
                 SEI
                 STZ     NB_MIRCTL      ; off while the channel changes
-                LDA     DMA_CONTROL
-                PHA
-                AND     #<~DMA_SEL
-                ORA     #DMA_SEL7
-                STA     DMA_CONTROL
                 LDA     #DMA_CH7
                 STA     DMA_ABORT
                 LDA     EVBLK          ; A14-A15: the block's bits 1-0 (the carry falls in bit 5, masked)
@@ -1223,30 +1189,27 @@ MIRON:          PHP
                 CLC
                 LDA     EVP
                 ADC     #EV_MS
-                STA     DMA_ADDR
+                STA     DMA_ADDR + DMA_B7
                 LDA     EVP + 1        ; A8-A13: the offset's
                 ADC     #0
                 AND     #$3F
                 TSX
                 ORA     $0101,X
-                STA     DMA_ADDR + 1
+                STA     DMA_ADDR + DMA_B7 + 1
                 PLA
                 LDA     EVBLK          ; A16-A21
                 LSR     A
                 LSR     A
-                STA     DMA_ADDR + 2
+                STA     DMA_ADDR + DMA_B7 + 2
                 LDA     #4
-                STA     DMA_COUNT
-                STZ     DMA_COUNT + 1
+                STA     DMA_COUNT + DMA_B7
+                STZ     DMA_COUNT + DMA_B7 + 1
                 LDA     #DMA_MIRROR
-                STA     DMA_MODE
+                STA     DMA_MODE + DMA_B7
                 LDA     #DMA_MOD_NB
-                STA     DMA_CARD
+                STA     DMA_CARD + DMA_B7
                 LDA     #DMA_ENABLE
-                STA     DMA_CTRL
-                PLA
-                ORA     #DMA_MASTER
-                STA     DMA_CONTROL    ; CONTROL as it was, SELECT with it, the master on
+                STA     DMA_CTRL + DMA_B7
                 LDA     #NB_MIR_MIRE | NB_MIR_MLATE
                 STA     NB_MIRCTL      ; each tick from here
                 PLP
