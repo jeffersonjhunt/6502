@@ -59,7 +59,7 @@ pages:          .res    6              ; the pages to try
 npage:          .res    1
 ipage:          .res    1
 last:           .res    2              ; the stub's last byte
-blk:            .res    10             ; function 82's block
+blk:            .res    11             ; function 82's block (SN_TUNE's to +10: interface 21's source endpoint)
 file:           .res    2              ; SID_PARSE's file
 
         .code
@@ -355,7 +355,7 @@ f82:    ldy     #O_SOUND
         jmp     BDOS
 
 ; The tune player claimed (SC_TUNE), the file loaded into tune slot 0 (SN_TUNE:
-; its physical address, SID_LEN bytes) and SID_SONG played (SN_PLAY, till
+; its physical address as an EP_RAM source, SID_LEN bytes) and SID_SONG played (SN_PLAY, till
 ; stopped) at SID_FLAGS' clock, as SID_PLAN names notes by it. SE_CLAIM: held, or no card; SE_LOAD: the load or the play refused
 ; (the card's check of the header too).
 SID_PLAY:
@@ -376,17 +376,19 @@ SID_PLAY:
         jsr     PHYSOF
         lda     #SN_TUNE
         sta     blk
+        lda     #EP_RAM                 ; +1-6 the source: RAM, the file's physical address
+        sta     blk + 1
         ldx     #2
 @p:     lda     PHYS,x
-        sta     blk + 1,x
+        sta     blk + 2,x
         dex
         bpl     @p
-        lda     SID_LEN
-        sta     blk + 4
+        lda     SID_LEN                 ; +7-9 its length
+        sta     blk + 7
         lda     SID_LEN + 1
-        sta     blk + 5
-        stz     blk + 6
-        stz     blk + 7                 ; slot 0
+        sta     blk + 8
+        stz     blk + 9
+        stz     blk + 10                ; slot 0 (no buffer: a RAM source's isn't read)
         lda     #<blk
         ldx     #>blk
         jsr     f82

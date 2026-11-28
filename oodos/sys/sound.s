@@ -59,6 +59,8 @@
 .import EVON, EVBLK                    ; irq.s's
 .import QEV, EVK, EVC, EVV             ; input.s's
 .export F_SOUND, R61, SIENSET, SCLAIM, SIEN, C2ON, SBELL
+.export PIECE, CADR, CLEFT, DMODE, SDMA, XABORT ; the engine's sound row (move.s)
+.import MSK, MSE, MLEN, XOPEN, SNSRC, SNBUF, MSOPEN, MSOUND, RAMSG ; move.s's: the engine
 .import VBWORK, VBQUIET                ; video.s's
 .ifdef OOLIB_DEBUG
 .import HKON, HOOKCOST                 ; irq.s's (a debug build)
@@ -179,7 +181,6 @@ NCLRN           = NEEDS + 16 - NROOM   ; NCLR's bytes
 .assert NMS = NEEDS + 1 && SNF_URGENT = 1, error, "a NEED's record: its flags (the urgent bit alone), then its ms"
 SANS:           .byte   0              ; SNDIRQ's: the IRQH bits it answered
 STMP:           .byte   0
-LDLEN:          .res    3              ; a load's length
 DMODE:          .byte   0              ; PIECE's IEN: DMA_CH2, the stream's (its interrupt on); 0, a load's
 STMP2:          .byte   0              ; SFRAME's
 WF_REPLY        = $01                  ; WFLAGS: the REPLY came,
@@ -1149,49 +1150,6 @@ PIECE:          LDA     #<CHUNK        ; STMP/Y the piece: CHUNK, or CLEFT if le
                 RTS
 .assert <CHUNK = 0, error, "PIECE compares CLEFT's high byte with CHUNK's"
 
-; Channel 2 from SG, LDLEN bytes, into DATA (the card asks while its
-; transfer is open and it has room), by PIECE a piece at a time (CADR and
-; CLEFT borrowed: no buffer moves during a load), each waited for by its
-; terminal count, interrupts on between. Carry set if a piece never ended
-; (no DMA controller, or one that doesn't run): the channel aborted.
-DMALOAD:        LDA     SDMA
-                BEQ     @fail
-                LDX     #2
-@cp:            LDA     SG,X
-                STA     CADR,X
-                LDA     LDLEN,X
-                STA     CLEFT,X
-                DEX
-                BPL     @cp
-                STZ     DMODE          ; no interrupt: waited for here
-
-@piece:         LDA     #DMA_CH2
-                STA     DMA_STATUS     ; (no count left from before)
-                PHP
-                SEI
-                JSR     PIECE
-                PLP
-                LDX     #0
-                LDY     #0
-@wait:          LDA     DMA_STATUS
-                AND     #DMA_CH2
-                BNE     @done
-                DEX
-                BNE     @wait
-                DEY
-                BNE     @wait
-                LDA     #DMA_CH2
-                STA     DMA_ABORT
-@fail:          SEC
-                RTS
-@done:          STA     DMA_STATUS     ; its count cleared
-                LDA     CLEFT
-                ORA     CLEFT + 1
-                ORA     CLEFT + 2
-                BNE     @piece
-                CLC
-                RTS
-
 ; ---------------------------------------------------------------------------
 ; Function 82, sound: the media block, as function 83 (video.s) is; reached
 ; through bdos.s's thunk, which maps it. Each operation
@@ -1506,63 +1464,38 @@ SCLOSE:         LDA     #1
 
 ; --- the loads ------------------------------------------------------------------
 
-; A physical address and a 3-byte length from the block: SG, LDLEN; checked
-; as 51's segment (SRCOK). Carry set: refused.
-SRC:            JSR     SRC6
-; SG's LDLEN bytes checked as 51's segment (SEGOK, 64 KB at a time; SG kept):
-; carry set if refused, or LDLEN is 0.
-SRCOK:          LDA     LDLEN
-                ORA     LDLEN + 1
-                ORA     LDLEN + 2
-                BEQ     @no
-                LDA     SG + 2
-                PHA
-                LDX     LDLEN + 2      ; whole 64 KBs first (SEGOK keeps X)
-                BEQ     @tail
-@whole:         LDA     #$FF
-                TAY
-                JSR     SEGOK
-                BCS     @back
-                INC     SG + 2
-                DEX
-                BNE     @whole
-@tail:          LDA     LDLEN
-                ORA     LDLEN + 1
-                CLC
-                BEQ     @back
-                LDA     LDLEN          ; the rest: its last byte, SG + its length - 1
-                SEC
-                SBC     #1
-                PHA
-                LDA     LDLEN + 1
-                SBC     #0
-                TAY
-                PLA
-                JSR     SEGOK
-@back:          PLA                    ; (the carry kept)
-                STA     SG + 2
-                RTS
-@no:            SEC
-                RTS
-
-; SG and LDLEN from the block's next six bytes.
-SRC6:           LDX     #0
-@a:             JSR     PGET
-                STA     SG,X
+; A load's source endpoint (6 bytes: EP_RAM, +1-3 a physical address; or
+; EP_FILE, +1-2 an open FCB, +3-5 its first record) and its 3-byte length
+; from the block, into the engine's MSK, MSE and MLEN (SRCRD), then checked
+; (the engine's SNSRC: RAM as 51's segment, 64 KB at a time; MLEN not 0).
+; Carry set: refused.
+SRC:            JSR     SRCRD
+                JMP     SNSRC
+SRCRD:          LDX     #0
+@e:             JSR     PGET
+                STA     MSK,X
                 INX
-                CPX     #3
-                BNE     @a
+                CPX     #EP_LEN
+                BNE     @e
                 LDX     #0
 @l:             JSR     PGET
-                STA     LDLEN,X
+                STA     MLEN,X
                 INX
                 CPX     #3
                 BNE     @l
                 RTS
+.assert MSE = MSK + 1, lderror, "SRCRD reads the endpoint into MSK and MSE in one run"
 
-; A load: RB's record (X its length) sent, then SG's LDLEN bytes into DATA,
-; then its XFERDONE: as RUN, the transfer's status a refusal too (SN_REFUSED).
-; SN_BUSY while the stream's buffer moves; the stream's next waits for it.
+; A load: RB's record (X its length) sent, then the source's MLEN bytes into
+; DATA by the engine (move.s's MSOUND: from RAM, or from a file through the
+; lent buffer, the file opened first, MSOPEN), then its XFERDONE: as RUN,
+; the transfer's status a refusal too (SN_REFUSED). SN_BUSY while the
+; stream's buffer moves (C2ON, SDPEND: nothing read, no record sent); the
+; stream's next waits for it (XBUSY). XOPEN is set for the call, so that an
+; error that ends it (DERR, ABORT: a physical error in a run) closes the
+; card's transfer first (the engine's ENGFAIL). A file that ends first (A =
+; 1), or 33's 3 or 6: the card's transfer closed (XFERABORT) and A that, so
+; nothing half-loaded is left.
 LOAD:           PHP
                 SEI
                 LDA     C2ON
@@ -1572,15 +1505,24 @@ LOAD:           PHP
                 JMP     SNBUSY
 @go:            LDA     #1
                 STA     XBUSY
+                STA     XOPEN
                 LDA     #WF_XDONE      ; (the transfer's end can't come before the REPLY)
                 TRB     WFLAGS
                 PLP
-                STZ     RMODE
+                LDA     MSK
+                CMP     #EP_FILE
+                BNE     @rec
+                PHX
+                JSR     MSOPEN
+                PLX
+@rec:           STZ     RMODE
                 JSR     RUN
                 CMP     #0
                 BNE     @x
-                JSR     DMALOAD
+                JSR     MSOUND
                 BCS     @busy
+                CMP     #0
+                BNE     @end
                 LDA     #WF_XDONE
                 JSR     WAITX
                 BCS     @busy
@@ -1590,6 +1532,11 @@ LOAD:           PHP
                 JMP     SNREF
 @ok:            JMP     SN00
 @busy:          JMP     XBUSYX
+@end:           PHA                    ; the file's end, or its error
+                JSR     XABORT
+                PLA
+                LDX     #0
+                RTS
 @x:             PHA
                 PHX
                 JSR     XDONE
@@ -1598,51 +1545,58 @@ LOAD:           PHP
                 RTS
 
 ; A load that failed after the card took it (no DMA controller, a piece
-; that never ended, no XFERDONE): the card's transfer closed (XFERABORT;
-; its reply or a refusal, none open, either way), then XDONE: SN_BUSY. So
-; the next load, and the stream's next STREAM_DATA, find no transfer open
-; (review C4).
-XBUSYX:         LDA     #SOUND_XFERABORT
-                JSR     RUN0
-                JSR     XDONE
+; that never ended, no XFERDONE): the card's transfer closed (XABORT), then
+; SN_BUSY. So the next load, and the stream's next STREAM_DATA, find no
+; transfer open (review C4).
+XBUSYX:         JSR     XABORT
                 JMP     SNBUSY
-
-; A program's transfer over: the stream's next, if it waited.
+; The card's transfer closed (XFERABORT; its reply or a refusal, none open,
+; either way), then XDONE (the engine's ENGFAIL's too).
+XABORT:         LDA     #SOUND_XFERABORT
+                JSR     RUN0
+                ; fall through
+; A program's transfer over: the stream's next, if it waited; the call's
+; load over (XOPEN).
 XDONE:          PHP
                 SEI
                 STZ     XBUSY
+                STZ     XOPEN
                 JSR     SFEED
                 PLP
                 RTS
 
-; +1-3 a .sid file's address, +4-6 its length, +7 a slot: TUNE_LOAD.
+; +1-6 a .sid file's source, +7-9 its length, +10 a slot, +11-14 the lent
+; buffer (a file's): TUNE_LOAD.
 SN_TUNEX:       BLOCK
                 NEED    SC_TUNE
                 JSR     SRC
                 BCS     @no
                 JSR     PGET
                 STA     RB + 3         ; the slot
+                JSR     SNBUF
+                BCS     @no
                 LDA     #SOUND_TUNE_LOAD
                 LDX     #7
                 BRA     LEN3
 @no:            JMP     RETFF
 
-; A load's record: A the command, RB + 4-6 LDLEN (the slot at RB + 3, and X
+; A load's record: A the command, RB + 4-6 MLEN (the slot at RB + 3, and X
 ; the record's length, the caller's), then LOAD.
 LEN3:           STA     RB
-                LDA     LDLEN
+                LDA     MLEN
                 STA     RB + 4
-                LDA     LDLEN + 1
+                LDA     MLEN + 1
                 STA     RB + 5
-                LDA     LDLEN + 2
+                LDA     MLEN + 2
                 STA     RB + 6
                 JMP     LOAD
 
 ; Rarely called operations, never the interrupt's or the stream's (in block
 ; 60 until the media block, for block 61's room then).
 
-; +1 a slot, +2-4 the address, +5-7 the length, +8 the flags, +9-10 the
-; rate, +11-13 the loop's start, +14-16 its end: SAMPLE_LOAD.
+; +1 a slot, +2-7 the source, +8-10 the length, +11 the flags, +12-13 the
+; rate, +14-16 the loop's start, +17-19 its end, +20-23 the lent buffer (a
+; file's): SAMPLE_LOAD.
 SN_SAMPLEX:     BLOCK
                 CARD
                 JSR     PGET
@@ -1650,21 +1604,27 @@ SN_SAMPLEX:     BLOCK
                 JSR     SRC
                 BCS     @no
                 LDX     #7
-@p:             JSR     PGET           ; +7-15: the flags, the rate, the loop
+@p:             JSR     PGET           ; +11-19: the flags, the rate, the loop (RB + 7-15)
                 STA     RB,X
                 INX
                 CPX     #16
                 BNE     @p
+                JSR     SNBUF
+                BCS     @no
                 LDA     #SOUND_SAMPLE_LOAD
+                LDX     #16            ; the record's length (SNBUF uses X)
                 JMP     LEN3
 @no:            JMP     RETFF
 
-; +1 the first effect, +2-4 the address, +5-7 the length: EFFECT_LOAD.
+; +1 the first effect, +2-7 the source, +8-10 the length, +11-14 the lent
+; buffer (a file's): EFFECT_LOAD.
 SN_EFFECTSX:    BLOCK
                 CARD
                 JSR     PGET
                 STA     RB + 3
                 JSR     SRC
+                BCS     @no
+                JSR     SNBUF
                 BCS     @no
                 LDA     #SOUND_EFFECT_LOAD
                 LDX     #7
@@ -1673,25 +1633,31 @@ SN_EFFECTSX:    BLOCK
 
 .segment "MEDIA"
 
-; +1 a slot, +2-4 a note block's address, +5-7 its length, +8 MUSIC_PLAY's
-; flags: MUSIC_LOAD (the block checked: XFERDONE), then MUSIC_PLAY. Played
-; (its REPLY OK), a layout-2 area's EV_MSTATE shows it playing at once (1),
-; not the last run's until a frame's reply; queued behind music playing or
-; paused, it is left. A refusal leaves it.
+; +1 a slot, +2-7 a note block's source, +8-10 its length, +11 MUSIC_PLAY's
+; flags, +12-15 the lent buffer (a file's): MUSIC_LOAD (the block checked:
+; XFERDONE), then MUSIC_PLAY. Played (its REPLY OK), a layout-2 area's
+; EV_MSTATE shows it playing at once (1), not the last run's until a frame's
+; reply; queued behind music playing or paused, it is left. A refusal leaves
+; it. The slot and the flags on the stack through the load (a file's steps
+; use T0-T4).
 SN_MUSICX:      BLOCK
                 NEED    SC_MUSIC
                 JSR     PGET
                 STA     RB + 3
-                PHA
+                PHA                    ; the slot
                 JSR     SRC
-                PLA
-                BCS     @no
-                STA     T0             ; the slot
+                BCS     @no1
                 JSR     PGET
-                STA     T1             ; the flags
+                PHA                    ; the flags
+                JSR     SNBUF
+                BCS     @no2
                 LDA     #SOUND_MUSIC_LOAD
                 LDX     #7
                 JSR     LEN3
+                PLY
+                STY     T1             ; the flags
+                PLY
+                STY     T0             ; the slot
                 CMP     #0
                 BNE     @ret           ; refused or busy
                 LDA     #SOUND_MUSIC_PLAY
@@ -1715,60 +1681,83 @@ SN_MUSICX:      BLOCK
                 JSR     EVFLD
                 JMP     SN00
 @ret:           RTS
-@no:            JMP     RETFF
+@no2:           PLA
+@no1:           PLA
+                JMP     RETFF
 
 ; Rarely called operations, never the interrupt's or the stream's (in block
 ; 60 until the media block, for block 61's room then).
 
-; +1-3 the address, +4-6 the length, +7 0 a piece, 1 begin (+8-11 the
+; +1-6 the source, +7-9 the length, +10 0 a piece, 1 begin (+11-14 the
 ; image's length; the piece after it if its length isn't 0), 2 commit
-; (FWRESULT awaited: its status a refusal too). No claim; refused while any
-; part is claimed. A piece that ends the image: its XFERDONE awaited.
+; (FWRESULT awaited: its status a refusal too), +15-18 the lent buffer (a
+; file's; +11-14 are there for every step). No claim; refused while any
+; part is claimed. A piece that ends the image: its XFERDONE awaited. A
+; piece from a file that ends first: the transfer closed, A = 1.
 SN_FIRMX:       BLOCK
                 CARD
                 LDA     SCLAIM
                 BNE     @no
-                JSR     SRC6
-                JSR     PGET
+                JSR     SRCRD
+                JSR     PGET           ; the step
+                PHA
+                LDX     #3
+@ilen:          JSR     PGET           ; +11-14 the image's length (begin's)
+                STA     RB,X
+                INX
+                CPX     #7
+                BNE     @ilen
+                JSR     SNBUF
+                PLA
+                BCS     @no
                 CMP     #1
                 BEQ     @begin
                 BCS     @commit
-@piece:         JSR     SRCOK
+@piece:         JSR     SNSRC
                 BCS     @no
                 LDA     #1
                 STA     XBUSY
-                JSR     DMALOAD
+                STA     XOPEN
+                LDA     MSK
+                CMP     #EP_FILE
+                BNE     @send
+                JSR     MSOPEN
+@send:          JSR     MSOUND
                 BCS     @busy
+                CMP     #0
+                BNE     @end
                 LDA     SOUND_STATUS   ; the image whole: its check
                 AND     #SOUND_ST_XFER
-                BNE     @ok            ; (more to come: XBUSY stays)
+                BNE     @more          ; (more to come: XBUSY stays)
                 LDA     #WF_XDONE
                 JSR     WAITX
                 BCS     @busy
                 JSR     XDONE
                 LDA     XST
                 BNE     @ref
-@ok:            JMP     SN00
+                JMP     SN00
+@more:          STZ     XOPEN          ; the call's load over, the card's transfer open for the next
+                JMP     SN00
+@end:           PHA                    ; the file's end, or its error: the transfer closed
+                JSR     XABORT
+                PLA
+                LDX     #0
+                RTS
 @busy:          JMP     XBUSYX
 @ref:           JMP     SNREF
 @no:            JMP     RETFF
-@begin:         LDX     #3
-@ilen:          JSR     PGET           ; +8-11 the image's length
-                STA     RB,X
-                INX
-                CPX     #7
-                BNE     @ilen
-                LDA     #SOUND_FW_BEGIN
+@begin:         LDA     #SOUND_FW_BEGIN
                 STA     RB
                 STZ     RMODE
                 LDA     #WF_XDONE
                 TRB     WFLAGS
+                LDX     #7
                 JSR     RUN
                 CMP     #0
                 BNE     @ret
-                LDA     LDLEN
-                ORA     LDLEN + 1
-                ORA     LDLEN + 2
+                LDA     MLEN
+                ORA     MLEN + 1
+                ORA     MLEN + 2
                 BEQ     @ret
                 BRA     @piece
 @commit:        LDA     #WF_FW
@@ -1909,14 +1898,14 @@ SN_BUFFERX:     BLOCK
                 JSR     PGET
                 STA     SG + 2
                 JSR     PGET
-                STA     LDLEN
+                STA     MLEN
                 JSR     PGET
-                STA     LDLEN + 1
-                STZ     LDLEN + 2
-                ORA     LDLEN
+                STA     MLEN + 1
+                STZ     MLEN + 2
+                ORA     MLEN
                 BNE     @chk
-                INC     LDLEN + 2
-@chk:           JSR     SRCOK
+                INC     MLEN + 2
+@chk:           JSR     RAMSG          ; the engine's: as 51's segment, SG kept
                 BCS     @no
                 PHP
                 SEI
@@ -1943,9 +1932,9 @@ SN_BUFFERX:     BLOCK
                 TXA
                 ASL     A
                 TAY
-                LDA     LDLEN
+                LDA     MLEN
                 STA     BLEN,Y
-                LDA     LDLEN + 1
+                LDA     MLEN + 1
                 STA     BLEN + 1,Y
                 LDA     FEED
                 STA     BSTRM,X

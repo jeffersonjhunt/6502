@@ -31,6 +31,8 @@
 ;       count of buffers given, the block at KBLK each time, each the moment
 ;       the area's EV_SBUFS shows the next one (0, 1 in turn, from MBOX +
 ;       2's) free; aa xx the last call's. No BDOS call while it waits
+;   O   O aa xx: F_OPEN of the FCB at FCB ($21C0), for a load from a file
+;   E   E aa xx: F_ERRMODE (45) with A = MBOX + 1's byte
 
         .setcpu "65C02"
         .include "oodos.inc"
@@ -42,6 +44,7 @@ AREA    = $2000
 MBOX    = $2100
 KBLK    = $2110
 KBLK2   = $2160
+FCB     = $21C0
 
         .zeropage
 t0:     .res    2
@@ -278,6 +281,21 @@ c_b:    ldx     #2
         rts
 bcall:  jmp     (bsave + 1)             ; the stub, as $BFFD's jump goes
 
+c_open: lda     #<FCB
+        ldx     #>FCB
+        ldy     #F_OPEN
+        jsr     BDOS
+        SAY     "O"
+        rts
+
+c_emode:
+        lda     MBOX + 1
+        ldx     #0
+        ldy     #F_ERRMODE
+        jsr     BDOS
+        SAY     "E"
+        rts
+
 c_line: lda     #<lbuf
         ldx     #>lbuf
         ldy     #C_READSTR
@@ -298,6 +316,8 @@ cmds:   CMD     'K', c_k
         CMD     'B', c_b
         CMD     'F', c_f
         CMD     'R', c_r
+        CMD     'O', c_open
+        CMD     'E', c_emode
 CMDS_LEN = * - cmds
         .data
 bsave:  .res    3

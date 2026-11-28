@@ -16,18 +16,22 @@
 .include "oodos.inc"
 .include "vmem.inc"
 .importzp SRCP, DSTP, DCOUNT           ; bios.s's
-.importzp T0, T1, T2, SG              ; the BDOS's (bdos.inc)
+.importzp T0, T1, T2, T3, SG          ; the BDOS's (bdos.inc)
 .import BINIT, MFORMAT, CLKINIT, RDRUN ; bios.s's
 .import PGET, PPUT, SEGOK, OSWIN, W2OWN ; the BDOS's (block 60)
 .import LDOPEN, LDSTEP, LDADV, LDEND, LDIOERR ; bdosfile.s's: the file side
 .import LFCB, LREC                     ; video.s's (SYSBSS): the file side's
 .import PORTGO, CSRCOK, CDSTOK, VLEN, VLEFT ; video.s's (the media block): the video row's
 .import CVA                            ; crt.s's: the aperture's bank for DMA
+.import PIECE, CADR, CLEFT, DMODE, SDMA, XABORT ; sound.s's (the media block): the sound row's
 .export DMAGO, COLD62, COLDCH
 .export DMMOVE, MPORT, MVCOPY, MFILE, MLEN, MDONE, MSA, MDA, MDK
+.export MSK, MSE, XOPEN, ENGFAIL, SNSRC, SNBUF, MSOPEN, MSOUND, RAMSG ; function 82's loads (sound.s), DERR's
 
 .segment "SYSBSS"
 COLDCH:         .res    1              ; cold boot's PUT: its character, through the door (CALL62 uses A)
+XOPEN:          .res    1              ; not 0: a function 82 load is in this call, the card's transfer open or
+                                       ;   about to be (bdos.s's DERR and ABORT call ENGFAIL then)
 
 .segment "RESBSS"
 ; The engine's (block 62, RESBSS: not in SYSBSS, which has little room)
@@ -46,6 +50,10 @@ MPIECE:         .res    1              ;   and a piece's high byte (the video co
 MFLAG:          .res    1              ; RAMCK's: bit 7 a destination
 MRLEFT:         .res    1              ; the file path's: the record's bytes still to move
 MSLOT:          .res    2              ; aperture slot 3 as the file path found it
+MBUF:           .res    3              ; the lent buffer: its physical address and its size in 512-byte
+MBSZ:           .res    1              ;   sectors (1-8), a load's from a file (sound.s's SNBUF)
+MREST:          .res    3              ; the sound row's: the bytes after this buffer's worth
+MCHUNK:         .res    2              ;   and this buffer's worth
 .assert MSK = MLEN + 3 && MSE = MSK + 1 && MDK = MSE + EP_LEN - 1 && MDE = MDK + 1, error, "DMMOVE reads +1-15 in one run"
 .assert MDA = MSA + 3, error, "the addresses' helpers reach MDA from MSA"
 DLEFT:          .res    2              ; DMAGO's bytes still to copy, less 1
@@ -358,7 +366,17 @@ DSTRAM:         LDX     #MDE - MSE
                 SEC
 RAMCK:          ROR     MFLAG
                 JSR     MSG
-                LDX     MLEN + 2       ; whole 64 KBs first (SEGOK and OSWIN keep X)
+                BRA     RAMGO
+; SG's MLEN bytes (24 bits, not 0) checked as a source (sound.s's SN_BUFFER). SG kept, as RAMCK keeps it.
+RAMSG:          CLC
+                ROR     MFLAG
+RAMGO:          LDA     SG + 2
+                PHA
+                JSR     @run
+                PLA                    ; (the carry kept)
+                STA     SG + 2
+                RTS
+@run:           LDX     MLEN + 2       ; whole 64 KBs first (SEGOK and OSWIN keep X)
                 BEQ     @tail
 @whole:         LDA     #$FF
                 TAY
@@ -782,14 +800,23 @@ MSTEPA:         CLC
 ; ended first; 3 or 6 as 33. MDONE on by the bytes moved. LDONE the records.
 MVRUN           = 16                   ; a run's records at most into slot 3: 4 sectors
 .assert MVRUN / 4 * 512 <= PIECE_MASKED, error, "an SD run into the aperture keeps the masked bound"
-MFILE:          LDA     #BIOS_BLOCK
+MFILE:          JSR     MFOPEN
+                JSR     MFFILL
+                JMP     MFEND
+; The file side opened (LDOPEN), W2 and W2OWN on the BIOS's block; slot 3 as it is kept (for video; read, harmless,
+; else).
+MFOPEN:         LDA     #BIOS_BLOCK
                 STA     W2OWN
                 STA     NB_WIN2
                 JSR     LDOPEN
-                LDA     VIDEO_SLOT3    ; slot 3 as it is (for video; read, harmless, else)
+                LDA     VIDEO_SLOT3
                 STA     MSLOT
                 LDA     VIDEO_SLOT3 + 1
                 STA     MSLOT + 1
+                RTS
+; MLEN bytes to MDA, a step at a time: A = 0 when they have all gone (MLEN 0), else the file's end (1, 3 or 6),
+; MLEN what was left. W2 and W2OWN on the BIOS's block.
+MFFILL:
 @step:          LDA     MLEN
                 ORA     MLEN + 1
                 ORA     MLEN + 2
@@ -865,15 +892,17 @@ MFILE:          LDA     #BIOS_BLOCK
                 JSR     LDADV
                 JMP     @step
 @all:           LDA     #0
-@end:           JSR     LDEND          ; the FCB back (A kept)
-                LDX     #MEDIA_BLOCK
-                STX     W2OWN
-                STX     NB_WIN2
-                RTS
+@end:           RTS
 @runlen:        STZ     DCOUNT         ; T2 sectors' bytes
                 LDA     T2
                 ASL     A
                 STA     DCOUNT + 1
+                RTS
+; The file side's end: the FCB back (LDEND), W2 and W2OWN on the media block again. A kept.
+MFEND:          JSR     LDEND
+MEDIA2:         LDX     #MEDIA_BLOCK
+                STX     W2OWN
+                STX     NB_WIN2
                 RTS
 
 ; A = the records LDSTEP's run may take: the whole records MLEN holds (255 at most); to video MVRUN at most, and
@@ -928,3 +957,302 @@ MUNSLOT:        LDA     MDK
                 LDA     MSLOT + 1
                 STA     VIDEO_SLOT3 + 1
 @done:          RTS
+
+; ---------------------------------------------------------------------------
+; The sound row (EP_SOUND, only function 82's loads name it: sound.s's LOAD and SN_FIRMWARE's pieces). sound.s keeps
+; the busy test (C2ON, SDPEND), XBUSY, the record and the row's close (XFERDONE awaited, XDONE, XST) and abort
+; (XABORT); the engine moves the data: from RAM (EP_RAM) by channel 2 into the card's DATA (sound.s's PIECE, a piece at
+; a time, each waited for), or from a file (EP_FILE) through the lent buffer, a buffer's worth at a time: the file
+; side's steps into the buffer, then the buffer into DATA.
+
+; SNSRC: the load's source (MSK, MSE) and length (MLEN) checked: carry set if refused: MLEN 0, a kind not EP_RAM or
+; EP_FILE, or RAM's not all memory a DMA segment may reach (51: SRCRAM).
+SNSRC:          LDA     MLEN
+                ORA     MLEN + 1
+                ORA     MLEN + 2
+                BEQ     @no
+                LDA     MSK
+                CMP     #EP_FILE
+                BEQ     @ok            ; (carry set: CMP equal)
+                CMP     #EP_RAM
+                BNE     @no
+                JMP     SRCRAM
+@ok:            CLC
+                RTS
+@no:            SEC
+                RTS
+
+; SNBUF: a load from a file's lent buffer: its 4 bytes from the block (PP on), +0-2 its physical address (MBUF), +3
+; its size in sectors (MBSZ), then checked: carry set if refused. Nothing read for a RAM source. The buffer rule: 1-8
+; sectors; an even address (every piece word-aligned); memory a DMA segment may reach (51: SEGOK) and no aperture
+; window that shows OODOS's card memory (OSWIN), as a destination is; and not over the FCB, which the file side reads
+; and writes in the call (BUFFCB).
+SNBUF:          LDA     MSK
+                CMP     #EP_FILE
+                CLC
+                BNE     @done
+                LDX     #0
+@get:           JSR     PGET
+                STA     MBUF,X
+                INX
+                CPX     #4
+                BNE     @get
+                LDA     MBSZ           ; 1-8
+                BEQ     @no
+                CMP     #9
+                BCS     @no
+                LDA     MBUF           ; even
+                LSR     A
+                BCS     @no
+                LDX     #2
+@sg:            LDA     MBUF,X
+                STA     SG,X
+                DEX
+                BPL     @sg
+                JSR     @size          ; A/Y: its size less 1
+                JSR     SEGOK
+                BCS     @done
+                JSR     @size
+                JSR     OSWIN
+                BCS     @done
+                JMP     BUFFCB
+@no:            SEC
+@done:          RTS
+@size:          LDA     MBSZ           ; MBSZ x 512 - 1
+                ASL     A
+                TAY
+                DEY
+                LDA     #$FF
+                RTS
+
+; Carry set if the lent buffer (MBUF, MBSZ sectors) meets the 36 bytes of the source's FCB (MSE's CPU address, in
+; the program's windows: ST_WIN's block for its top two bits). An FCB in W1 while the program's WIN1H isn't 0 is past
+; 1 MB, where no buffer reaches.
+BUFFCB:         LDA     MSE + 1        ; T0-T2: the FCB's physical address
+                ROL     A
+                ROL     A
+                ROL     A
+                AND     #3
+                TAX
+                CPX     #1
+                BNE     @win
+                LDA     ST_W1H
+                BNE     @clear
+@win:           LDA     ST_WIN,X
+                AND     #$3F           ; the block: A14-A19
+                STA     T3
+                LSR     A
+                LSR     A
+                STA     T2
+                LDA     T3             ; its low two bits to A14-A15
+                ASL     A
+                ASL     A
+                ASL     A
+                ASL     A
+                ASL     A
+                ASL     A
+                STA     T1
+                LDA     MSE + 1
+                AND     #$3F
+                ORA     T1
+                STA     T1
+                LDA     MSE
+                STA     T0
+                CLC                    ; the FCB ends past the buffer's start: T0-T2 + 36 > MBUF
+                LDA     T0
+                ADC     #36
+                STA     SG
+                LDA     T1
+                ADC     #0
+                STA     SG + 1
+                LDA     T2
+                ADC     #0
+                STA     SG + 2
+                LDA     MBUF           ; (MBUF - (FCB + 36): a borrow means the FCB ends past it)
+                CMP     SG
+                LDA     MBUF + 1
+                SBC     SG + 1
+                LDA     MBUF + 2
+                SBC     SG + 2
+                BCS     @clear         ; the buffer starts at or after the FCB's end
+                CLC                    ; and the buffer ends past the FCB's start: MBUF + size > T0-T2
+                LDA     MBSZ
+                ASL     A
+                ADC     MBUF + 1
+                STA     SG + 1
+                LDA     MBUF + 2
+                ADC     #0
+                STA     SG + 2
+                LDA     T0             ; (FCB - (MBUF + size): a borrow means the buffer ends past it)
+                CMP     MBUF
+                LDA     T1
+                SBC     SG + 1
+                LDA     T2
+                SBC     SG + 2
+                BCS     @clear         ; the FCB starts at or after the buffer's end
+                SEC
+                RTS
+@clear:         CLC
+                RTS
+
+; MSOPEN: a load from a file: its FCB and first record (MSE) to the file side, which opens it (MFOPEN: the FCB read,
+; its drive's changed buffers written back); W2 and W2OWN back on the media block. sound.s's LOAD, after XBUSY and
+; XOPEN are set, before the card's transfer is opened.
+MSOPEN:         LDX     #4
+@fcb:           LDA     MSE,X
+                STA     LFCB,X
+                DEX
+                BPL     @fcb
+                JSR     MFOPEN
+                JMP     MEDIA2
+
+; MSOUND: the load's MLEN bytes into the card's DATA, the transfer open (its record sent): from RAM, MSE on; from a
+; file (MSOPEN done), MBUF's MBSZ sectors at a time. Carry set if a piece never ended (no DMA controller, or one that
+; doesn't run: MSEND), the file side ended (its FCB back); else A = 0, or the file's end (1, 3 or 6: a record past
+; its end, a block never written; 33's errors), nothing of that buffer's worth sent. W2 and W2OWN on the media block
+; at the end; on the BIOS's block for the file side meanwhile.
+MSOUND:         LDA     MSK
+                CMP     #EP_FILE
+                BEQ     @file
+                LDX     #2
+@ram:           LDA     MSE,X
+                STA     CADR,X
+                LDA     MLEN,X
+                STA     CLEFT,X
+                DEX
+                BPL     @ram
+                JSR     MSEND
+                LDA     #0             ; (the carry MSEND's)
+                RTS
+@file:          LDA     #EP_RAM        ; the buffer is the file side's destination
+                STA     MDK
+                LDA     #BIOS_BLOCK
+                STA     W2OWN
+                STA     NB_WIN2
+@chunk:         LDA     MLEN
+                ORA     MLEN + 1
+                ORA     MLEN + 2
+                BNE     @more
+                JMP     @end           ; (A = 0)
+@more:          LDA     MBSZ           ; the buffer's bytes: MBSZ x 512
+                ASL     A
+                STA     T0
+                LDA     MLEN + 2
+                BNE     @full
+                LDA     MLEN + 1
+                CMP     T0
+                BCS     @full
+                STZ     MREST          ; MLEN is less: all of it, none after
+                STZ     MREST + 1
+                STZ     MREST + 2
+                BRA     @fill
+@full:          SEC                    ; a buffer's worth, MREST the rest
+                LDA     MLEN
+                STA     MREST
+                LDA     MLEN + 1
+                SBC     T0
+                STA     MREST + 1
+                LDA     MLEN + 2
+                SBC     #0
+                STA     MREST + 2
+                STZ     MLEN
+                LDA     T0
+                STA     MLEN + 1
+                STZ     MLEN + 2
+@fill:          LDA     MLEN
+                STA     MCHUNK
+                LDA     MLEN + 1
+                STA     MCHUNK + 1
+                LDX     #2
+@to:            LDA     MBUF,X
+                STA     MDA,X
+                DEX
+                BPL     @to
+                JSR     MFFILL
+                CMP     #0
+                BNE     @end           ; the file's end: nothing of this buffer's worth sent
+                JSR     MEDIA2         ; the buffer into DATA
+                LDX     #2
+@from:          LDA     MBUF,X
+                STA     CADR,X
+                DEX
+                BPL     @from
+                LDA     MCHUNK
+                STA     CLEFT
+                LDA     MCHUNK + 1
+                STA     CLEFT + 1
+                STZ     CLEFT + 2
+                JSR     MSEND
+                BCS     @fail
+                LDX     #2
+@rest:          LDA     MREST,X
+                STA     MLEN,X
+                DEX
+                BPL     @rest
+                LDA     #BIOS_BLOCK
+                STA     W2OWN
+                STA     NB_WIN2
+                JMP     @chunk
+@fail:          LDA     #BIOS_BLOCK    ; the file side ended all the same
+                STA     W2OWN
+                STA     NB_WIN2
+                JSR     MFEND
+                SEC
+                RTS
+@end:           JSR     MFEND          ; (A kept)
+                CLC
+                RTS
+
+; MSEND: CADR's CLEFT bytes (17 bits) into the card's DATA by channel 2 (the card asks while its transfer is open and
+; it has room), by sound.s's PIECE a piece at a time (CADR and CLEFT borrowed: no stream buffer moves during a load),
+; each waited for by its terminal count, interrupts on between: no interrupt of its own (DMODE 0). Carry set if a piece
+; never ended (no DMA controller, or one that doesn't run): the channel aborted. W2 on the media block. (sound.s's
+; DMALOAD until OODOS 0.22.)
+MSEND:          LDA     SDMA
+                BEQ     @fail
+                STZ     DMODE
+@piece:         LDA     #DMA_CH2
+                STA     DMA_STATUS     ; (no count left from before)
+                PHP
+                SEI
+                JSR     PIECE
+                PLP
+                LDX     #0
+                LDY     #0
+@wait:          LDA     DMA_STATUS
+                AND     #DMA_CH2
+                BNE     @done
+                DEX
+                BNE     @wait
+                DEY
+                BNE     @wait
+                LDA     #DMA_CH2
+                STA     DMA_ABORT
+@fail:          SEC
+                RTS
+@done:          STA     DMA_STATUS     ; its count cleared
+                LDA     CLEFT
+                ORA     CLEFT + 1
+                ORA     CLEFT + 2
+                BNE     @piece
+                CLC
+                RTS
+
+; ENGFAIL: bdos.s's DERR and ABORT, when XOPEN is set (an error that ends a function 82 load's call: a physical error
+; in a run, the program's memory refused): the card's transfer closed and XBUSY cleared (sound.s's XABORT, in the media
+; block), so the next load, and the stream's next buffer, find no transfer open; W2 and W2OWN put back as they were.
+; Uses A, X, Y.
+ENGFAIL:        STZ     XOPEN
+                LDA     NB_WIN2
+                PHA
+                LDA     W2OWN
+                PHA
+                LDA     #MEDIA_BLOCK
+                STA     W2OWN
+                STA     NB_WIN2
+                JSR     XABORT
+                PLA
+                STA     W2OWN
+                PLA
+                STA     NB_WIN2
+                RTS

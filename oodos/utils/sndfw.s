@@ -155,21 +155,23 @@ start:  jsr     UT_INIT
 @piece: jsr     cut                     ; the piece no longer than what is left
         lda     #SN_FIRMWARE
         sta     blk
+        lda     #EP_RAM                 ; +1-6 the source: RAM, buf's physical address
+        sta     blk + 1
         ldx     #2
 @pa:    lda     phys,x
-        sta     blk + 1,x
+        sta     blk + 2,x
         dex
         bpl     @pa
-        lda     got
-        sta     blk + 4
-        lda     got + 1
-        sta     blk + 5
-        stz     blk + 6
-        lda     mode
+        lda     got                     ; +7-9 the piece's length
         sta     blk + 7
+        lda     got + 1
+        sta     blk + 8
+        stz     blk + 9
+        lda     mode                    ; +10 the step
+        sta     blk + 10
         ldx     #3
-@tl:    lda     total,x
-        sta     blk + 8,x
+@tl:    lda     total,x                 ; +11-14 the image's length (begin's)
+        sta     blk + 11,x
         dex
         bpl     @tl
         jsr     f82
@@ -199,14 +201,12 @@ start:  jsr     UT_INIT
 @commit:
         lda     #SN_FIRMWARE            ; commit: FWRESULT's status
         sta     blk
-        stz     blk + 1
-        stz     blk + 2
-        stz     blk + 3
-        stz     blk + 4
-        stz     blk + 5
-        stz     blk + 6
+        ldx     #9
+@cz:    stz     blk,x                   ; +1-9: no source, no length
+        dex
+        bne     @cz
         lda     #2
-        sta     blk + 7
+        sta     blk + 10
         jsr     f82
         jne     @fail
         lda     #<sdone1                ; Firmware m.n (build b) written ...
@@ -360,7 +360,7 @@ sdone3: .byte   ") written: the sound card runs it from its next start.$"
 fcb:    .res    36
 pblk:   .res    4                       ; function 73's block
 phys:   .res    3                       ; buf's physical address
-blk:    .res    12                      ; function 82's
+blk:    .res    15                      ; function 82's (SN_FIRMWARE's to +14: interface 21's source endpoint)
 mode:   .res    1                       ; 1 begin, 0 a piece
 total:  .res    4                       ; the image's length
 left:   .res    4                       ; what is left to send

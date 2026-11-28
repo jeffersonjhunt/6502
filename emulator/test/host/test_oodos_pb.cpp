@@ -578,7 +578,8 @@ namespace
     {
         CHECK_EQ(f82(r, {SN_CLAIM, SC_TUNE}), std::string("00"));
         r.poke(0x10000, file);
-        CHECK_EQ(f82(r, std::vector<uint8_t>{SN_TUNE} + le24(0x10000) + le24(static_cast<uint32_t>(file.size())) + std::vector<uint8_t>{0}),
+        CHECK_EQ(f82(r, std::vector<uint8_t>{SN_TUNE, 0} + le24(0x10000) + std::vector<uint8_t>{0, 0} + // EP_RAM (interface 21)
+                            le24(static_cast<uint32_t>(file.size())) + std::vector<uint8_t>{0}),
                  std::string("00"));
         CHECK_EQ(f82(r, {SN_PLAY, 0, 0, 0, 0, 0, 0, 0, 0, 0}), std::string("00"));
         CHECK_EQ(ac(pb(r, 'B', 0)), OK);
@@ -774,7 +775,8 @@ TEST(music_s_status_from_the_card_and_pb_doc_refused)
     for (const unsigned hz : {440u, 550u, 660u})
         blk = blk + std::vector<uint8_t>{0x10} + le24(hz * 16) + u32(300'000) + u32(300'000);
     r.poke(0x20000, blk);
-    CHECK_EQ(f82(r, std::vector<uint8_t>{SN_MUSIC, 0} + le24(0x20000) + le24(static_cast<uint32_t>(blk.size())) + std::vector<uint8_t>{2}),
+    CHECK_EQ(f82(r, std::vector<uint8_t>{SN_MUSIC, 0, 0} + le24(0x20000) + std::vector<uint8_t>{0, 0} + // EP_RAM (interface 21)
+                        le24(static_cast<uint32_t>(blk.size())) + std::vector<uint8_t>{2}),
              std::string("00"));
     CHECK_EQ(ac(pb(r, 'B', 3)), OK);
     r.run(ms(200));

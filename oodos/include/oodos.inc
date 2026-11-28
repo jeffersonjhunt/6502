@@ -271,17 +271,24 @@ IN_OPS          = 8
 ; doesn't answer in 100 ms, channel 2 is busy with the stream, or a load
 ; finds no DMA controller: try again later; A = $FD (SN_REFUSED), X = the card's error (SOUND_E_*) when the
 ; card refused the command. [part] is the claim (SC_*) an operation needs.
-; A physical address is 3 bytes, a length 3 (0 refused) unless said.
+; A physical address is 3 bytes, a length 3 (0 refused) unless said. A
+; load's source (SN_FIRMWARE, SN_TUNE, SN_SAMPLE, SN_EFFECTS, SN_MUSIC;
+; interface 21) is an endpoint, 6 bytes (EP_*, function 83's): EP_RAM and a
+; physical address, or EP_FILE, an open FCB and its first record; its lent
+; buffer (4 bytes after the last field: +0-2 its physical address, even,
+; +3 its size in 512-byte sectors, 1-8) is read only for a file. A file
+; that ends first (a record past its end, a block never written): the
+; card's transfer closed, A = 1; 33's 3 or 6 the same way.
 SN_INFO         = 0                    ; A = the card's revision (3, or 0: none), X = its FEATURES; a block +1,
                                        ;   +2 those, +3 the parts (SC_*) no one has claimed
 SN_CLAIM        = 1                    ; block: +1 the parts (SC_*), all of them or none
 SN_RELEASE      = 2                    ; block: +1 the parts, each stopped and given back
 SN_IDENTIFY     = 3                    ; block: +1-32 get IDENTIFY's 32 bytes (the firmware, the store, ...)
-SN_FIRMWARE     = 4                    ; block: +1-3 a physical address, +4-6 the length, +7 0 a piece, 1 begin
-                                       ;   (+8-11 the image's length), 2 commit (FWRESULT awaited): no claim,
-                                       ;   refused while any part is claimed
-SN_TUNE         = 5                    ; block: +1-3 a .sid file's physical address, +4-6 its length, +7 a slot
-                                       ;   (0-3): loaded by DMA, its header checked [SC_TUNE]
+SN_FIRMWARE     = 4                    ; block: +1-6 the source, +7-9 the length, +10 0 a piece, 1 begin (+11-14
+                                       ;   the image's length), 2 commit (FWRESULT awaited), +15-18 the buffer:
+                                       ;   no claim, refused while any part is claimed
+SN_TUNE         = 5                    ; block: +1-6 a .sid file's source, +7-9 its length, +10 a slot (0-3),
+                                       ;   +11-14 the buffer: loaded by DMA, its header checked [SC_TUNE]
 SN_PLAY         = 6                    ; block: +1 the slot, +2 the song (0 the file's), +3 flags (bit 0 PAL, bit 1
                                        ;   NTSC), +4-7 a length in ms (0 until stopped), +8-9 a fade in ms [SC_TUNE]
 SN_STOP         = 7                    ; the tune stopped, its chips silenced [SC_TUNE]
@@ -306,14 +313,17 @@ SN_STATLEN      = 19                   ; SN_STATUS's block after its +0
 SN_NEXT         = 19                   ; block: +1 the codec, +2-3 the rate, +4 the format: the next stream
                                        ;   opened and queued behind the one playing; SN_BUFFER feeds the new one
                                        ;   from then on [SC_STREAM]
-SN_SAMPLE       = 20                   ; block: +1 a slot, +2-4 a physical address, +5-7 the length, +8 the flags,
-                                       ;   +9-10 the rate, +11-13 the loop's start, +14-16 its end
-SN_EFFECTS      = 21                   ; block: +1 the first effect, +2-4 a physical address, +5-7 the length
+SN_SAMPLE       = 20                   ; block: +1 a slot, +2-7 the source, +8-10 the length, +11 the flags,
+                                       ;   +12-13 the rate, +14-16 the loop's start, +17-19 its end, +20-23 the
+                                       ;   buffer
+SN_EFFECTS      = 21                   ; block: +1 the first effect, +2-7 the source, +8-10 the length, +11-14 the
+                                       ;   buffer
 SN_EFFECT       = 22                   ; block: +1 the effect, +2 the volume, +3 the pan, +4 the priority, +5-6
                                        ;   cents, +7 the chip: A = the voice handle
 SN_ESTOP        = 23                   ; block: +1 a voice handle, 0 every effect voice
-SN_MUSIC        = 24                   ; block: +1 a slot (0-31), +2-4 a note block's physical address, +5-7 its
-                                       ;   length, +8 MUSIC_PLAY's flags (bit 0 queued, bit 1 freed when done) [SC_MUSIC]
+SN_MUSIC        = 24                   ; block: +1 a slot (0-31), +2-7 a note block's source, +8-10 its length, +11
+                                       ;   MUSIC_PLAY's flags (bit 0 queued, bit 1 freed when done), +12-15 the
+                                       ;   buffer [SC_MUSIC]
 SN_MCTL         = 25                   ; block: +1 0 stop, 1 pause, 2 resume, 3 the threshold (+2 n) [SC_MUSIC]
 SN_MSTATUS      = 26                   ; block: +1-24 get MUSIC_STATUS's 24 bytes
 SN_BEEP         = 27                   ; block: +1-2 the pitch in Hz (20-20,000), +3-4 the length in ms: on the

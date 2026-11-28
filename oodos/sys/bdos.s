@@ -86,6 +86,7 @@
 .importzp ROMVER                       ; cold.s's: the ROM BIOS's version, for 77
 .export BDOSENT
 .export W2OWN
+.import XOPEN, ENGFAIL                 ; move.s's: a function 82 load in the call
 
 ASCII_CR        = $0D
 ASCII_LF        = $0A
@@ -522,8 +523,12 @@ RETAX:          LDY     PERR           ; an error held for the end: said now, th
                 LDX     T1
                 RTS
 
-; The program's memory refused (the I/O hole, flash): A = X = $FF.
-ABORT:          LDA     #$FF
+; The program's memory refused (the I/O hole, flash): A = X = $FF. A function
+; 82 load's card transfer closed first (XOPEN: move.s's ENGFAIL).
+ABORT:          LDA     XOPEN
+                BEQ     @ff
+                JSR     ENGFAIL
+@ff:            LDA     #$FF
                 TAX
                 BRA     RETAX
 
@@ -547,7 +552,10 @@ DERR:           STA     ECODE
                 STA     EDRV
                 PLA
                 STA     ECODE
-@own:           LDA     EDRV
+@own:           LDA     XOPEN          ; a function 82 load's card transfer closed first (move.s's
+                BEQ     @said          ;   ENGFAIL), whatever the error mode
+                JSR     ENGFAIL
+@said:          LDA     EDRV
                 STA     SCB_ERRDRV
                 LDA     SCB_ERRMODE
                 CMP     #$FF
@@ -564,7 +572,7 @@ DERR:           STA     ECODE
 @back:          JSR     MERR           ; a multi-sector call's records done kept
                 LDA     #$FF
                 LDX     ECODE
-                BRA     RETAX
+                JMP     RETAX
 
 ; "OODOS Error On A: Disk I/O", then "BDOS Function = 15 File = NAME    .TYP",
 ; as CP/M 3 lays its messages out.

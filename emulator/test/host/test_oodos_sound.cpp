@@ -168,11 +168,19 @@ namespace
     {
         return {op, codec, static_cast<uint8_t>(rate), static_cast<uint8_t>(rate >> 8), fmt};
     }
-    /// A load's block: `op`, then `pre` (a slot ...), then the address and the 3-byte length, then `post`.
+    /// A load's source endpoint in RAM (interface 21): EP_RAM, the physical address, two bytes unused.
+    std::vector<uint8_t> src_ram(uint32_t phys) { return std::vector<uint8_t>{0} + le24(phys) + std::vector<uint8_t>{0, 0}; }
+    /// A load's block: `op`, then `pre` (a slot ...), then the source (RAM at `phys`) and the 3-byte length, then
+    /// `post` (interface 21's layouts; a RAM source's lent buffer isn't read).
     std::vector<uint8_t> load_block(uint8_t op, const std::vector<uint8_t> &pre, uint32_t phys, uint32_t len,
                                     const std::vector<uint8_t> &post = {})
     {
-        return std::vector<uint8_t>{op} + pre + le24(phys) + le24(len) + post;
+        return std::vector<uint8_t>{op} + pre + src_ram(phys) + le24(len) + post;
+    }
+    /// SN_FIRMWARE's block: the source (RAM at `phys`), the length, the step, the image's length (begin's).
+    std::vector<uint8_t> fw_block(uint32_t phys, uint32_t len, uint8_t step, uint32_t image = 0)
+    {
+        return std::vector<uint8_t>{4} + src_ram(phys) + le24(len) + std::vector<uint8_t>{step} + u32(image);
     }
     /// The events waiting in the area's queue: kind, code, value.
     struct Ev
@@ -1855,9 +1863,9 @@ TEST(sn_firmware_updates_the_card_s_image)
     auto update = [&](const std::vector<uint8_t> &img) {
         r.poke(0x10000, img);
         const uint32_t len = static_cast<uint32_t>(img.size()), half = len / 2;
-        const std::string a = f82(r, std::vector<uint8_t>{SN_FIRMWARE} + le24(0x10000) + le24(half) + std::vector<uint8_t>{1} + u32(len));
-        const std::string b = f82(r, std::vector<uint8_t>{SN_FIRMWARE} + le24(0x10000 + half) + le24(len - half) + std::vector<uint8_t>{0});
-        const std::string c = f82(r, std::vector<uint8_t>{SN_FIRMWARE, 0, 0, 0, 0, 0, 0, 2});
+        const std::string a = f82(r, fw_block(0x10000, half, 1, len));
+        const std::string b = f82(r, fw_block(0x10000 + half, len - half, 0));
+        const std::string c = f82(r, fw_block(0, 0, 2));
         return a + " " + b + " " + c;
     };
     CHECK_EQ(update(image(1, 7, false)), std::string("00 00 00 00 FD 0B"));
@@ -1865,7 +1873,7 @@ TEST(sn_firmware_updates_the_card_s_image)
     CHECK_EQ(update(image(1, 7, true)), std::string("00 00 00 00 00 00"));
     CHECK_EQ(fw(r).boot_slot(), 1 - fw(r).running_slot());
     CHECK_EQ(f82(r, {SN_CLAIM, SC_MUSIC}), std::string("00 00"));
-    CHECK_EQ(f82(r, std::vector<uint8_t>{SN_FIRMWARE, 0, 0, 0, 0, 0, 0, 2}), std::string("FF FF"));
+    CHECK_EQ(f82(r, fw_block(0, 0, 2)), std::string("FF FF"));
 }
 
 TEST(each_load_s_address_is_checked_as_function_51_s_segment)
@@ -1895,7 +1903,7 @@ TEST(each_load_s_address_is_checked_as_function_51_s_segment)
     }
     CHECK_EQ(f82(r, buffer_block(0x06FFF0, 32)), std::string("FF FF"));
     CHECK_EQ(f82(r, {SN_RELEASE, 7}), std::string("00 00"));
-    CHECK_EQ(f82(r, std::vector<uint8_t>{SN_FIRMWARE} + le24(0x0FFFF0) + le24(0x20) + std::vector<uint8_t>{0}), std::string("FF FF"));
+    CHECK_EQ(f82(r, fw_block(0x0FFFF0, 0x20, 0)), std::string("FF FF"));
     CHECK_EQ(dev(r).data_dropped(), 0u);
     CHECK(!(reg(r, SoundCard3::STATUS) & SoundCard3::STATUS_XFER)); // and no transfer was opened
 }
@@ -1956,7 +1964,7 @@ TEST(an_interrupt_disturbs_no_channel_over_a_stream_from_b_and_a_stray_in_a_load
 {
     // (Revision 2's SELECT rule, on revision 3's map.) Must fail if PIECE (the stream's next piece, in the terminal
     // count's interrupt) or DEAFEN (a stray's) changes CONTROL or reaches a channel but its own: sectors under SDIO
-    // or a load's pieces under DMALOAD written through the wrong channel.
+    // or a load's pieces (the engine's MSEND) written through the wrong channel.
     {
         CcpRig r;
         REQUIRE(r.ok);
@@ -1990,14 +1998,19 @@ TEST(an_interrupt_disturbs_no_channel_over_a_stream_from_b_and_a_stray_in_a_load
         CHECK(tap_bytes(r) == pcm); // every sector read through channel 0, every piece through 2
     }
     {
-        // A 64 KB sample load (DMALOAD: each piece on channel 2's block, with interrupts off) with a stray (the USB
-        // card's interrupt, no layout-2 area) in its middle: DEAFEN's IEN write runs inside it.
+        // A 64 KB sample load (the engine's MSEND: each piece on channel 2's block, with interrupts off) with a stray
+        // (the USB card's interrupt, no layout-2 area) in its middle: DEAFEN's IEN write runs inside it. The middle
+        // is found by its state, not by the loop's PCs (OODOS 0.22, a test-method change: the loop moved from
+        // sound.s's DMALOAD to move.s's MSEND): a program's transfer open, OODOS's (XBUSY) and the card's
+        // (STATUS's XFER: its data under way). Channel 2's ACTIVE alone can't say it: a piece holds the CPU for all
+        // of its run, so no instruction runs while it is set.
         CcpRig r;
         REQUIRE(r.ok);
         open(r, "X");
         const std::vector<uint8_t> w = noise(0x10000, 47);
         r.poke(0x10000, w);
-        const uint16_t from = sym("DMALOAD"), to = sym("F_SOUND"), deafen = sym("DEAFEN");
+        const uint16_t deafen = sym("DEAFEN");
+        const uint32_t xbusy = MEDIA_PHYS + sym("XBUSY") - 0x8000u;
         unsigned in = 0, deafened = 0;
         bool stray = false;
         SelectRule rule;
@@ -2005,9 +2018,9 @@ TEST(an_interrupt_disturbs_no_channel_over_a_stream_from_b_and_a_stray_in_a_load
             rule.step(r, pc);
             if (stray && pc == deafen && r.nb(3) == 62)
                 ++deafened;
-            if (r.nb(2) != 58 || pc < from || pc >= to)
+            if (stray || !r.phys(xbusy) || !(reg(r, SoundCard3::STATUS) & SoundCard3::STATUS_XFER))
                 return;
-            if (!stray && ++in > 60) // (8 KB pieces since OODOS 0.21: half as many instructions in DMALOAD)
+            if (++in > 30) // 30 instructions into the data: its first pieces sent, the rest to come
             {
                 r.machine->bus().write(0xC5B0, 0x0F); // USB_IEN, against the rules
                 r.machine->usb_card()->key(0x04, true);
@@ -2586,6 +2599,242 @@ TEST(the_interface_is_18)
     REQUIRE(r.ok);
     open(r, "2");
     CHECK_EQ(command(r, 'F', "F"), std::string("15 2F"));
+}
+
+// --- F3 (OODOS 0.22, interface 21): function 82's loads from a file, the transfer framework's sound row -------------
+
+namespace
+{
+    constexpr uint32_t SFCB = 0x21C0; ///< L3TEST's FCB (its O command opens it)
+    /// A load's source endpoint for a file (interface 21): EP_FILE, the FCB at SFCB, its first record.
+    std::vector<uint8_t> src_file(unsigned record)
+    {
+        return {1, static_cast<uint8_t>(SFCB), static_cast<uint8_t>(SFCB >> 8), static_cast<uint8_t>(record),
+                static_cast<uint8_t>(record >> 8), static_cast<uint8_t>(record >> 16)};
+    }
+    /// The lent buffer's 4 bytes: its physical address and its size in sectors.
+    std::vector<uint8_t> lent(uint32_t phys, uint8_t sectors) { return le24(phys) + std::vector<uint8_t>{sectors}; }
+    std::vector<uint8_t> tune_file(unsigned record, uint32_t len, uint8_t slot, uint32_t buf = 0x30000, uint8_t sectors = 2)
+    {
+        return std::vector<uint8_t>{SN_TUNE} + src_file(record) + le24(len) + std::vector<uint8_t>{slot} + lent(buf, sectors);
+    }
+    /// B:'s `name83` in the FCB at SFCB, opened (L3TEST's O).
+    void open_sfile(CcpRig &r, const std::string &name83)
+    {
+        std::vector<uint8_t> fcb(36, 0);
+        fcb[0] = 2;
+        for (unsigned i = 0; i < 11; ++i)
+            fcb[1 + i] = static_cast<uint8_t>(name83[i]);
+        r.poke(SFCB, fcb);
+        CHECK_EQ(command(r, 'O', "O"), std::string("00 00"));
+    }
+    std::vector<uint8_t> fcb_now(Rig &r)
+    {
+        std::vector<uint8_t> b(36);
+        for (unsigned i = 0; i < 36; ++i)
+            b[i] = r.phys(SFCB + i);
+        return b;
+    }
+    /// A .sid of `n` bytes: tune()'s, then data after its code (the card reads the header; the rest is the file's).
+    std::vector<uint8_t> long_tune(size_t n)
+    {
+        const std::vector<uint8_t> t = tune();
+        return t + noise(static_cast<uint32_t>(n - t.size()), 61);
+    }
+} // namespace
+
+TEST(a_tune_from_a_file_of_no_whole_records_sends_exactly_its_length)
+{
+    // SN_TUNE from a file of 3,001 bytes (24 records, the last ^Z-padded): exactly its length reaches the card (one
+    // byte more is the card's E_DATA at XFERDONE), through a lent buffer of 2 sectors (1 KB a buffer's worth), of 1
+    // and of 8: XFERDONE good, the bytes as they came (CHECKSUM). Must fail with each buffer's worth sent as whole
+    // records.
+    CcpRig r;
+    REQUIRE(r.ok);
+    const std::vector<uint8_t> t = long_tune(3001);
+    put_b(r, "TUNE    SID", t);
+    open(r, "2");
+    CHECK_EQ(f82(r, {SN_CLAIM, SC_TUNE}), std::string("00 00"));
+    open_sfile(r, "TUNE    SID");
+    CHECK_EQ(f82(r, tune_file(0, 3001, 1)), std::string("00 00"));
+    CHECK_EQ(card_crc(r, SoundFw::TUNE_LOAD, 1), crc32(t));
+    CHECK_EQ(f82(r, tune_file(0, 3001, 2, 0x30000, 1)), std::string("00 00"));
+    CHECK_EQ(card_crc(r, SoundFw::TUNE_LOAD, 2), crc32(t));
+    CHECK_EQ(f82(r, tune_file(0, 3001, 3, 0x30000, 8)), std::string("00 00"));
+    CHECK_EQ(card_crc(r, SoundFw::TUNE_LOAD, 3), crc32(t));
+    CHECK(!(reg(r, SoundCard3::STATUS) & SoundCard3::STATUS_XFER));
+    CHECK_EQ(sv(r, "XBUSY"), 0);
+}
+
+TEST(a_tune_from_a_file_that_ends_first_closes_the_card_s_transfer)
+{
+    // 5,000 bytes asked of a file of 24 records: A = 1, the card's transfer closed (XFERABORT) and XBUSY clear, so
+    // nothing half-loaded is left; the next load goes. Must fail with the transfer left open.
+    CcpRig r;
+    REQUIRE(r.ok);
+    const std::vector<uint8_t> t = long_tune(3001);
+    put_b(r, "TUNE    SID", t);
+    open(r, "2");
+    CHECK_EQ(f82(r, {SN_CLAIM, SC_TUNE}), std::string("00 00"));
+    open_sfile(r, "TUNE    SID");
+    CHECK_EQ(f82(r, tune_file(0, 5000, 0)), std::string("01 00"));
+    CHECK(!(reg(r, SoundCard3::STATUS) & SoundCard3::STATUS_XFER)); // closed
+    CHECK_EQ(sv(r, "XBUSY"), 0);
+    r.poke(0x40000, t);
+    CHECK_EQ(f82(r, load_block(SN_TUNE, {}, 0x40000, 3001, {0})), std::string("00 00"));
+    CHECK_EQ(card_crc(r, SoundFw::TUNE_LOAD, 0), crc32(t));
+    CHECK_EQ(f82(r, tune_file(0, 3001, 1)), std::string("00 00")); // and from the file again
+    CHECK_EQ(card_crc(r, SoundFw::TUNE_LOAD, 1), crc32(t));
+}
+
+TEST(a_tune_from_a_file_is_refused_busy_while_a_stream_buffer_moves_with_nothing_read)
+{
+    // As a_load_is_refused_busy_while_a_stream_buffer_moves, from a file: SN_BUSY, no SD command sent and the FCB as
+    // it was (the busy test comes before the file is touched); after a seek the load goes. Must fail with the
+    // C2ON/SDPEND test left out.
+    CcpRig r;
+    REQUIRE(r.ok);
+    const std::vector<uint8_t> t = long_tune(3001);
+    put_b(r, "TUNE    SID", t);
+    streaming(r);
+    CHECK_EQ(f82(r, {SN_CLAIM, SC_TUNE}), std::string("00 00"));
+    open_sfile(r, "TUNE    SID");
+    r.poke(0x10000, noise(0x10000, 5));
+    r.run(ms(20));
+    CHECK_EQ(sv(r, "NEEDP"), 1);
+    r.poke(KBLK, buffer_block(0x10000, 0));
+    r.poke(0x2160, tune_file(0, 3001, 0));
+    const std::vector<uint8_t> fcb = fcb_now(r);
+    const uint64_t cmds = r.sd().commands();
+    fw(r).set_latency_us(5000); // STREAM_DATA's reply 5 ms on, the load meanwhile
+    CHECK_EQ(command(r, 'L', "L2"), std::string("FE FF"));
+    fw(r).set_latency_us(SoundFw::LATENCY_US);
+    CHECK_EQ(r.sd().commands(), cmds);
+    CHECK(fcb_now(r) == fcb);
+    CHECK_EQ(f82op(r, SN_SEEK), std::string("00 00"));
+    CHECK_EQ(f82(r, tune_file(0, 3001, 0)), std::string("00 00"));
+    CHECK_EQ(card_crc(r, SoundFw::TUNE_LOAD, 0), crc32(t));
+}
+
+TEST(a_load_from_a_file_refuses_a_bad_lent_buffer_with_nothing_read)
+{
+    // The buffer rule: refused, nothing read (no SD command), no transfer opened, the FCB as it was, for a buffer
+    // at an odd address, of 0 or 9 sectors, over the FCB (its last byte), in OODOS's memory (bank 6), in an aperture
+    // window that shows OODOS's card memory (slot 0's, slot 2's). One just past the FCB is taken. Must fail with
+    // each check left out.
+    CcpRig r;
+    REQUIRE(r.ok);
+    const std::vector<uint8_t> t = long_tune(3001);
+    put_b(r, "TUNE    SID", t);
+    open(r, "2");
+    CHECK_EQ(f82(r, {SN_CLAIM, SC_TUNE}), std::string("00 00"));
+    open_sfile(r, "TUNE    SID");
+    const std::vector<uint8_t> fcb = fcb_now(r);
+    const uint64_t cmds = r.sd().commands();
+    for (const auto &[buf, n] : std::vector<std::pair<uint32_t, uint8_t>>{
+             {0x30001, 2}, {0x30000, 0}, {0x30000, 9}, {SFCB + 34, 1}, {0x60000, 1}, {0x80000, 1}, {0x88000, 2}})
+    {
+        CHECK_EQ(f82(r, tune_file(0, 3001, 0, buf, n)), std::string("FF FF"));
+        CHECK_EQ(r.sd().commands(), cmds);
+    }
+    CHECK(fcb_now(r) == fcb);
+    CHECK(!(reg(r, SoundCard3::STATUS) & SoundCard3::STATUS_XFER));
+    CHECK_EQ(dev(r).data_dropped(), 0u);
+    CHECK_EQ(f82(r, tune_file(0, 3001, 0, SFCB + 36, 1)), std::string("00 00")); // just past the FCB
+    CHECK_EQ(card_crc(r, SoundFw::TUNE_LOAD, 0), crc32(t));
+}
+
+namespace
+{
+    /// The card, failing every read once `left` more have been served (while `armed`): test_oodos_load's.
+    struct CountFaultMedia : MemoryMedia
+    {
+        using MemoryMedia::MemoryMedia;
+        bool armed{false};
+        int left{0};
+        bool read(uint64_t lba, uint8_t *out) override
+        {
+            if (armed && left-- <= 0)
+                return false;
+            return MemoryMedia::read(lba, out);
+        }
+    };
+} // namespace
+
+TEST(a_load_from_a_file_that_meets_a_disk_error_closes_the_card_s_transfer)
+{
+    // In error mode $FE (45), the SD card failing its reads once a 64 KB SN_SAMPLE from a file has read its first
+    // buffer's worth (as a card pulled mid-load fails its next command): the run's physical error ends the call (A =
+    // $FF, X 1: Disk I/O), and DERR closes the card's transfer first (XOPEN: the engine's ENGFAIL), so XBUSY is
+    // clear: a RAM SN_TUNE after it gets XFERDONE good, and the stream's next buffer goes and plays. Must fail with
+    // DERR's hook left out (XBUSY stuck, the transfer open).
+    CcpRig r;
+    REQUIRE(r.ok);
+    auto fm = std::make_shared<CountFaultMedia>(r.media->bytes(), "card");
+    r.media = fm;
+    r.sd().insert(fm, false);
+    r.run(ms(SdCard::INIT_MS + 10));
+    REQUIRE(r.mount(1, "/OODOS/A.IMG") == 0);
+    REQUIRE(r.mount(2, "/OODOS/B.IMG") == 0);
+    put_b(r, "SAMPLE  BIN", noise(0x10000, 47));
+    streaming(r);
+    fw(r).set_stream_tap(true);
+    CHECK_EQ(f82(r, {SN_CLAIM, SC_TUNE}), std::string("00 00"));
+    open_sfile(r, "SAMPLE  BIN");
+    r.poke(MBOX + 1, 0xFE); // error mode $FE: return and say
+    CHECK_EQ(command(r, 'E', "E"), std::string("00 00"));
+    const std::vector<uint8_t> blk = std::vector<uint8_t>{SN_SAMPLE, 3} + src_file(0) + le24(0x10000) +
+                                     std::vector<uint8_t>{0, 0x40, 0x1F, 0, 0, 0, 0, 0, 0} + lent(0x30000, 8);
+    fm->left = 12; // the first buffer's 8 sectors, then 4 of the next
+    fm->armed = true;
+    const std::string res = f82(r, blk);
+    fm->armed = false;
+    std::printf("  the load with the card failing: %s\n", res.c_str());
+    CHECK_EQ(res, std::string("FF 01"));
+    CHECK(!(reg(r, SoundCard3::STATUS) & SoundCard3::STATUS_XFER)); // closed
+    CHECK_EQ(sv(r, "XBUSY"), 0);
+    const std::vector<uint8_t> t = tune();
+    r.poke(0x40000, t);
+    CHECK_EQ(f82(r, load_block(SN_TUNE, {}, 0x40000, static_cast<uint32_t>(t.size()), {0})), std::string("00 00"));
+    CHECK_EQ(card_crc(r, SoundFw::TUNE_LOAD, 0), crc32(t));
+    const std::vector<uint8_t> data = noise(30000, 701);
+    r.poke(0x10000, data);
+    CHECK_EQ(f82(r, buffer_block(0x10000, static_cast<unsigned>(data.size()))), std::string("00 00"));
+    CHECK_EQ(f82op(r, SN_END), std::string("00 00"));
+    for (int i = 0; i < 40 && area(r, EV_SSTATE) != ST_ENDED; ++i)
+        r.run(ms(50));
+    CHECK_EQ(area(r, EV_SSTATE), ST_ENDED);
+    CHECK(tap_bytes(r) == data);
+}
+
+TEST(for_the_record_a_64_kb_sample_from_a_file_while_a_stream_plays)
+{
+    // A record (plan-b F3): a stream of 48 kHz 16-bit stereo playing from two 64 KB buffers, a 64 KB SN_SAMPLE from a
+    // file through an 8-sector buffer meanwhile (XBUSY held through it, so the stream's next buffer waits for it):
+    // the load's time, and the stream's underruns (EV_SUNDER) after it.
+    CcpRig r;
+    REQUIRE(r.ok);
+    const std::vector<uint8_t> w = noise(0x10000, 48);
+    put_b(r, "SAMPLE  BIN", w);
+    streaming(r);
+    open_sfile(r, "SAMPLE  BIN");
+    r.poke(0x10000, noise(0x10000, 1));
+    r.poke(0x40000, noise(0x10000, 2));
+    CHECK_EQ(f82(r, buffer_block(0x10000, 0)), std::string("00 00"));
+    CHECK_EQ(f82(r, buffer_block(0x40000, 0)), std::string("01 00"));
+    for (int i = 0; i < 20 && area(r, EV_SSTATE) != ST_PLAYING; ++i)
+        r.run(ms(20));
+    REQUIRE(area(r, EV_SSTATE) == ST_PLAYING);
+    const std::vector<uint8_t> blk = std::vector<uint8_t>{SN_SAMPLE, 3} + src_file(0) + le24(0x10000) +
+                                     std::vector<uint8_t>{0, 0x40, 0x1F, 0, 0, 0, 0, 0, 0} + lent(0x30000, 8);
+    const uint64_t c0 = r.cpu->cycles();
+    CHECK_EQ(f82(r, blk), std::string("00 00"));
+    const double secs = static_cast<double>(r.cpu->cycles() - c0) / HZ;
+    CHECK_EQ(card_crc(r, SoundFw::SAMPLE_LOAD, 3), crc32(w));
+    r.run(ms(200));
+    std::printf("  a 64 KB SN_SAMPLE from a file while a stream plays: %.1f ms (the command's line included); the "
+                "stream's state %u, underruns %u\n", secs * 1000, area(r, EV_SSTATE), area16(r, EV_SUNDER));
+    CHECK_EQ(area16(r, EV_SUNDER), 0u);
 }
 
 int main() { return run_all(); }

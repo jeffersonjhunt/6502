@@ -283,12 +283,12 @@ namespace
                     return;
                 const uint16_t at = static_cast<uint16_t>(g.a | g.x << 8);
                 blk.clear();
-                for (uint16_t i = 0; i < 9; ++i)
+                for (uint16_t i = 0; i < 12; ++i)
                     blk.push_back(bus.peek(static_cast<uint16_t>(at + i)));
                 notes.clear();
-                if (blk[0] == SN_MUSIC)
+                if (blk[0] == SN_MUSIC) // interface 21: +1 the slot, +2-7 the source (EP_RAM, +3-5 its address), +8-10 the length
                 {
-                    const uint32_t phys = le(blk, 2, 3), len = le(blk, 5, 3);
+                    const uint32_t phys = le(blk, 3, 3), len = le(blk, 8, 3);
                     for (uint32_t i = 0; i < len && i < 4096; ++i)
                         notes.push_back(r.phys(phys + i));
                 }
