@@ -15,7 +15,7 @@ the top of bank F, points W3 and VEC at the read-only copy, puts W2 back on
 RAM block 2 and starts the Woz Monitor on the terminal. The same image boots
 when the bus spy has loaded it into RAM and held /BOOTSEL.
 
-The terminal is a 6551 at `$C300`, a stand-in for the TL16C552A serial card;
+The terminal is the serial card's COM1 at `$C300`, the TL16C552A's first UART;
 the addresses are in `bios/backplane.inc`. NMI re-enters the monitor.
 
 ```

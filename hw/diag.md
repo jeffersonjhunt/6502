@@ -286,9 +286,9 @@ D2's SD4 (`/WRITE`, a file on A: written, read back and erased) goes with DIAG.C
 |---|---|---|
 | U1 | ID `$B1`; DEVICES: `INFO` | as D2 |
 | U2 | the paddles settle: PTRIG, then PADDLE0–3 read twice, 20 ms apart | D2 read OODOS's event area |
-| SR1 | the serial card's ID `$61`; the stand-in 6551: `SKIP` (no ID register) | as D2 |
+| SR1 | the serial card's ID `$61`; no card: `SKIP` (BIOS 0.25: the TL16C552A modelled, the stand-in gone) | as D2 |
 | SR2 | the VIA's timers: timer 2 across a 1,000-cycle loop less across none; timer 1 likewise | D2 timer 2 only |
-| SR4 | once the TL16C552A exists: COM2 in its internal loopback, 256 bytes; COM1 is the console's line | as D2 |
+| SR4 | COM2 in its internal loopback at 115,200, 256 bytes, then COM2 put back; COM1 is the console's line (built, BIOS 0.25) | as D2 |
 | P1 | ID `$E1`; the switches and HALT/ENABLE shown: `INFO` | as D2 |
 | P2 | a walking bit on DISPLAY, 0.2 s a step: `INFO` (interactive: Y or N) | as D2; nothing to put back but the stage's own code |
 
@@ -873,7 +873,8 @@ link the same HW_CLOCK, so ROM blocks 21–22 and their sums change with it; no 
   low, high) are more than 256 cycles apart, its high byte always changes between them, and the count is lost (with
   64-byte bursts it read 2,820 cycles for 64 KB).
 - **Stage 12.** SR2 times timer 2, then timer 1 (one-shot, ACR 0), each across a 1,000-cycle loop less across none,
-  within 4 cycles. SR4 says `NO TL16C552A CARD`. P2 walks a bit across the lights, 0.2 s a step; interactive, it asks.
+  within 4 cycles. SR4 sends 0-255 through COM2 in loopback and reads each back (since BIOS 0.25; before it,
+  `NO TL16C552A CARD`). P2 walks a bit across the lights, 0.2 s a step; interactive, it asks.
 - **Stage 13** (switch 16, or a program's bit 1): V8, the test card on layer 1 (80 x 30 text: eight background
   colours in bars of ten columns, a grid of `-`, `|` and `+` every five rows and ten columns) with the display on
   layer 1 alone; S10, a tone on SID A and SID B written by the host (the 6510 stopped) and on the ES5503 (a 256-byte
@@ -1445,10 +1446,10 @@ block 1 back. It writes no window itself.
 | U4 (`/I`) | the mouse moved and each button pressed; each paddle button | | |
 | U5 (`/I`) | the speaker: `SN_BEEP` at 1 kHz; Y or N | | |
 | **Serial and VIA** | | | |
-| SR1 | the card's ID; with the stand-in, `SKIP` (no ID) | | |
+| SR1 | the card's ID, `$61`; no card, `SKIP` | | the card's CPLD |
 | SR2 | the VIA's timer 2 counts: two reads 1,000 cycles apart differ by 1,000 ± 20 | | the VIA or PHI2 to it |
 | SR3 (`/I`) | each joystick direction and fire, on both ports | | a stick or its line |
-| SR4 | the TL16C552A, once it exists: COM2 in its internal loopback (MCR bit 4), 256 bytes, then put back. COM1 is the console and is left alone | | |
+| SR4 | the TL16C552A (BIOS 0.25): COM2 in its internal loopback (MCR bit 4), 256 bytes, then put back. COM1 is the console and is left alone | | COM2's UART: a bit lost or a byte not back |
 | **Disk II** | | | |
 | DK1 | ID `$C1`. Nothing else: any access to its switches moves the drive's stepper or motor | | |
 | **Front panel** | | | |

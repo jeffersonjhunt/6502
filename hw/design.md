@@ -1366,7 +1366,7 @@ addresses, STATUS's DRQ bits and the wiring by channel do not.
 - **Channel 1 with video card revision 2 (proposed, 2026-11-10):** the video card's data port, its DRQ wired to
   channel 1 ([below](#video-card-revision-2)). Under OODOS channel 1 already carries the vertical-blank copies,
   which become port transfers. The serial card's DMASEL1 (DRQ1) then needs moving or sharing; its DMASEL3 still
-  reaches channel 3. *(Closed by the new bus: the serial card asks by its own module, 6, and its DMASTREAM picks
+  reaches channel 3. *(Closed by the new bus, and built with the card in phase 2, step 5: the serial card asks by its own module, 6, and its DMASTREAM picks
   which of its two streams the request follows ([below](#the-serial-cards-stream-select)); channel 1 serves the
   video card by CARD 9, and whichever channel software points at module 6 serves the serial card.)*
 
@@ -2997,8 +2997,9 @@ Raw codes are USB HID usages rather than PC scancodes: one byte, what the keyboa
 The card follows the Apple keyboard's conventions: arrows give `$08`, `$15`, `$0A`, `$0B`; Delete gives `$7F`; Caps
 Lock behaves as on the IIe; Ctrl-Reset pulses /RESET (see [Apple II Mode](#apple-ii-mode)).
 
-**Proposed: the serial and parallel card** (module ID 6, "Serial A/B, Parallel & VIA"; the VIA and the joystick
-ports added 2026-10-30, [below](#the-via-and-the-joystick-ports))
+**The serial and parallel card** (module ID 6, "Serial A/B, Parallel & VIA"; the VIA and the joystick
+ports added 2026-10-30, [below](#the-via-and-the-joystick-ports)). *Built in the emulator (phase 2, step 5,
+2026-11-28: `tl16c552a.h`, `serial_card.h`; ROM BIOS 0.25, OODOS 0.23).*
 
 - TI's TL16C552A: two 16550-compatible UARTs with 16-byte FIFOs and an IEEE 1284 bidirectional parallel port, in
   one chip. It is the classic PC combination for COM1, COM2 and LPT1.
@@ -3011,8 +3012,9 @@ ports added 2026-10-30, [below](#the-via-and-the-joystick-ports))
 - The W65C51N was considered and rejected: its stuck transmit flag makes DMA and interrupt-driven transmit
   unreliable.
 - **Under OODOS** (0.15 on) the line's receive is interrupt-driven into a ring a port (COM1's at block 31 `$0D00`,
-  `$0E00` kept for COM2's), on the 6551 stand-in for now; the TL16C552A's back end (its FIFO, RTS/CTS) comes with
-  this card's own plan ([oodos.md, "The serial receive buffer"](oodos.md#the-serial-receive-buffer)).
+  `$0E00` COM2's), on the TL16C552A since OODOS 0.23: the FIFOs at the trigger of 8 with the timeout, RTS/CTS
+  driven by OODOS (the chip has no automatic flow control) ([oodos.md, "OODOS 0.23: the
+  TL16C552A"](oodos.md#oodos-023-the-tl16c552a)).
 
 **Serial card registers (decided)** (`$C300–$C37F`). The 552A's own registers are mapped directly in PC order, so
 16550 and LPT driver code needs only its base addresses changed.
@@ -3024,7 +3026,7 @@ ports added 2026-10-30, [below](#the-via-and-the-joystick-ports))
 | `$C310–$C312` | LPT: data, status, control, as at a PC's LPT base + 0–2 |
 | `$C320–$C323` | card registers |
 | `$C340–$C34F` | the W65C22S VIA, its 16 registers in WDC's order ([below](#the-via-and-the-joystick-ports)) |
-| `$C37F` | ID: card type and revision. **Decided (2026-11-13, the owner, [diag.md](diag.md#the-owners-answers), answer 6): `$61`**, module 6 at revision 1. The emulator's stand-in 6551 has no ID register: its four registers are mirrored through the block, so `$C37F` reads its control register |
+| `$C37F` | ID: card type and revision. **Decided (2026-11-13, the owner, [diag.md](diag.md#the-owners-answers), answer 6): `$61`**, module 6 at revision 1. Offsets the card doesn't decode read `$FF` |
 
 | Offset | Name | Access | Purpose |
 |---|---|---|---|
@@ -3047,7 +3049,13 @@ ports added 2026-10-30, [below](#the-via-and-the-joystick-ports))
   high time at ÷2, so **every access takes one RDY wait state** (on the new bus, a /WAIT one). The chip also needs 80 ns between strobes, so the
   CPLD adds a second wait state when accesses come back to back (DMA bursts, read-modify-write instructions). In
   FIFO mode the chip needs 425 ns between reading the receive FIFO and reading IIR or LSR; drivers must allow for it,
-  and at serial speeds it costs nothing.
+  and at serial speeds it costs nothing. *(The emulator: `wait=1` on the card's line, which gives the CPLD's own
+  registers the wait too, a slight over-count; the second wait state for back-to-back accesses isn't modelled.)*
+- **/RESET** reaches the TL16C552A (the owner's answer 3, 2026-11-28): IER, LCR, MCR and FCR 0, the FIFOs empty,
+  LSR `$60`; the divisor latches and SCR keep their values.
+- **For the bench** (the emulator's assumptions, `tl16c552a.h`): OUT2 gates each UART's interrupt; the timeout is
+  4 character times; enabling IER's THR-empty bit while THRE is set interrupts at once; no automatic RTS/CTS; the
+  LPT's ACK interrupt latches at ACK's end and a status read clears it.
 - **Apple mode:** the block is hidden. A stock IIe has no serial card; a Super Serial Card emulation in slot 2 would
   be a later extra.
 
@@ -3727,8 +3735,8 @@ is free: the card's registers are `$20–$23`, and `$24–$3F` are unused.
 - A channel serves the card by MODULE 6. Neither channel 1 (video) nor 3 (none) names it at reset, so software sets
   CARD on the channel it uses.
 - One stream runs at a time.
-- Nothing uses the card's DMA today: the emulator has a 6551 standing in for the TL16C552A, mirrored over the
-  block, so `$C324` is the 6551's mirror there until the card is modelled.
+- The emulator models it (phase 2, step 5): the stream's request follows RXRDY or TXRDY (DMA mode 1 or 0) or,
+  for the LPT, AUTOSTROBE with a printer on line and not BUSY. Nothing in OODOS uses the card's DMA yet.
 
 #### The B2 migration: revision 1 dropped ####
 
@@ -4073,7 +4081,7 @@ OOLIB's, FARCALL, the BIOS's jump table and OOUI's are as they were; the control
   harmless). Every ID check, function 75's included, takes `$82`; `hwname.s` names revision 2 for SYSINFO.
 - **Not built in B2:** a WebUI DMA panel (answer 10: a later item, reading through `peek_channel`); the serial card's
   DMASTREAM, which is documented only ([the Technical Reference, chapter 9](../docs/oo1-technical-reference/09-serial-and-via.md#com1-com2-and-lpt)):
-  in the emulator `$C324` is the 6551 stand-in's data register, so nothing may touch it.
+  in the emulator `$C324` was then the 6551 stand-in's data register. *(Built with the card, phase 2 step 5.)*
 - **Left for B7: [video-rev2.md](video-rev2.md)'s "DRQ wired to channel 1 (`drq=1` on the machine line)"** is
   frozen, so B2 doesn't edit it (C7). The note B7 adds to video-rev2.md (B0's question 7) is to say the wiring is now
   by module: a bare `drq` on the line, CARD `$09` on channel 1.
@@ -4740,7 +4748,7 @@ machine at revision 2 (U4), OODOS's console and WIN1H (U5), `DM_BANK8` and inter
 5. **The aperture** is reached by WINnH and VECH, with MAP's AP8 and `DM_BANK8`.
 6. **The aperture's address** is `$E00000`.
 7. **video-rev2.md's note** and the exception's read of MAP both come with B7.
-8. **The serial card** selects its stream with DMASTREAM.
+8. **The serial card** selects its stream with DMASTREAM. *(Built with the card, phase 2 step 5, 2026-11-28.)*
 
 Review round 1's sixteen findings are fixed as recommended. They are in the sections above, each marked "review
 round 1".
@@ -4895,10 +4903,9 @@ The emulator ([emulator/](../emulator/)) can run this design before any hardware
    BIOS's listing and boot; the card in the WebUI.)*
 9. **The serial card's VIA and joysticks** ([above](#the-via-and-the-joystick-ports)). *(Emulated 2026-10-30: the
    W65C22S at `$C340–$C34F`, its IRQ on IRQL bit 6, and the two joysticks on PA0–PA4 and PB0–PB4, 0 when
-   pressed, the rest pulled up. The TL16C552A isn't modelled yet, so a 6551 still stands in for the terminal at
-   `$C300–$C303`, mirrored through the rest of the block as before; the VIA answers its 16 bytes over that
-   mirror. INTSTAT isn't modelled: `$C322` is still the 6551's mirror, so for now a handler tells the VIA by its
-   IFR. In the WebUI gamepads drive the sticks, each keeping its stick until it goes, and keys too once Settings turns them on; the
+   pressed, the rest pulled up. Since phase 2, step 5 (2026-11-28) the TL16C552A is modelled
+   (`serial_card.h`): COM1 is the terminal, and INTSTAT says which part interrupts, the VIA's bit 3 among them;
+   the 6551 that stood in for it is gone from the backplane. In the WebUI gamepads drive the sticks, each keeping its stick until it goes, and keys too once Settings turns them on; the
    terminal app's debugger has `joy`.)*
 10. **Video card revision 2** ([above](#video-card-revision-2); proposed, 2026-11-10). *(Built: `VideoCard` owns
     2 MB when it is revision 2 and draws from it with 24-bit bases; the `aperture` line, `E00000-E0FFFF` since B1

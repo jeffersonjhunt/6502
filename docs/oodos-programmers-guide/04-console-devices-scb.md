@@ -98,10 +98,12 @@ keeps it in a ring of 255 bytes, so a byte that arrives while the program is bus
 before only the last one did. Functions 3 and 7 read the ring as they read the line before: 7 says whether a
 byte waits, 3 takes the next, in the order they came. So does the console, through TTY in CON:.
 
-- **When the ring is full** OODOS takes no more: the next byte stays in the serial chip, and the line's receiver is
-  stopped until the program reads one. Nothing in the ring is written over. Bytes that keep coming while the
-  receiver is stopped are lost in the chip (the sender isn't held back: the stand-in serial chip has no flow
-  control), and counted. Read the line often enough, or ask [function 85](07-function-reference.md#bdos-85) how
+- **When the ring is nearly full** OODOS holds the sender back: on COM1 it drops RTS when the ring has 48 bytes of
+  room left, and raises it again once 128 are free (RTS/CTS, on by default for COM1; function 85 turns it off or
+  on, and on for COM2). **When the ring is full** OODOS takes no more: the next bytes stay in the serial chip's
+  16-byte FIFO, and the line's receiver is stopped until the program reads one. Nothing in the ring is written
+  over. Bytes that keep coming while the receiver is stopped, from a sender that doesn't honour RTS, are lost in
+  the chip, and counted. Read the line often enough, or ask [function 85](07-function-reference.md#bdos-85) how
   full it is.
 - **At each program's end** the warm boot empties the ring, so what a sender still sends as a program ends never
   reaches the CCP as command lines. A program that wants the bytes reads them before it ends.

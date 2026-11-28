@@ -24,19 +24,21 @@
 ;
 ; OO-1 (hw/oodos.md, decision 12): COM1 is AUX:, **polled**, through the OEM's
 ; INICOM, SNDCOM, RECCOM, STACOM and TRMCOM (p4/oem.s): output by function
-; 4, input by function 3 when function 7 says a byte waits. There is no
-; receive buffer: a byte that comes while BASIC is busy elsewhere, and isn't
-; read before the next, is lost (TTY holds one); so LOC is 0 or 1 (and the
-; byte backed up) and LOF the room in that one place. The speed, parity,
-; data and stop bits are parsed, checked and kept in the DCB as the source
-; does, but not set: OODOS's DEVINI ignores the device table's speed and the
-; line stays 19,200, 8-N-1 (the owner, 2026-11-14): a program asking for 300
-; gets 19,200. The modem lines' options (RS, CS, DS, CD) are kept and have no
-; effect: TTY has no modem lines to wait on. COM2 has no driver (DVPTR's 0:
-; Device unavailable), so GCMDCB's DCB is always COM1's (CM1DCB). The BDOS's
-; AUX: functions give no error, so CKCMER finds none. ON COM(n)'s trap from a
-; byte waiting (POLCOM, CHKINT's) is deferred until AUX: has a receive buffer
-; (7f's answer 24).
+; 4, input by function 3 when function 7 says a byte waits. As built, LOC is
+; 0 or 1 (the byte backed up) and LOF the room in that one place. The
+; speed, parity, data and stop bits are parsed, checked and kept in the DCB
+; as the source does, but not set (the owner, 2026-11-14): a program asking
+; for 300 gets 19,200. The modem lines' options (RS, CS, DS, CD) are kept and
+; have no effect. COM2 has no driver (DVPTR's 0: Device unavailable), so
+; GCMDCB's DCB is always COM1's (CM1DCB). The BDOS's AUX: functions give no
+; error, so CKCMER finds none. ON COM(n)'s trap (POLCOM, CHKINT's) is
+; deferred (7f's answer 24). What phase 3's G1 builds these on (OODOS 0.15
+; and 0.23, hw/oodos.md, "OODOS 0.23: the TL16C552A"): a receive ring a port
+; (255 bytes: LOC from SR_STATUS, after its pull, LOF its room), EV_RXCNT
+; and EV_RXCNT2 for the trap, function 85's SR_SETLINE for the speed and
+; format, SF_CTS, SF_DSR and SF_DCD for CS, DS and CD, SR_MODEM for RS, its
+; errors for the overflow and device errors, and SR_READ and SR_WRITE for
+; COM2.
 
 .include "gwbasic.inc"
 

@@ -116,8 +116,12 @@ The order matters. Freed memory comes first, then the DMA work that spends it, t
      the loops it removes; revision 3 frees about 0.25 KB.
    - This is a program interface change, so it belongs before 1.0, when it is free.
 5. **H1 + O9: the TL16C552A model and AUX:'s back end on it** (M-L). Then the 6551 stand-in and its tests go.
+   **DONE 2026-11-28** on `feat/tl16c552a` (ROM BIOS 0.25, OODOS 0.23, OOLIB interface 22): the chip and the card
+   modelled, the backplane switched, COM1's FIFO and RTS/CTS, soft baud, COM2 (TTY2), function 85 laid out afresh,
+   LST: on the LPT ([oodos.md, "OODOS 0.23"](oodos.md#oodos-023-the-tl16c552a)).
 6. **The clock, 8.18 MHz (decided).** First make it one constant: the emulator's devices have twelve copies of
-   7,159,090 (ten `NATIVE_HZ`, `acia6551.h`'s `CPU_HZ` and `disk2_card.h`'s `cpu_hz_` member), and more in the
+   7,159,090 (ten `NATIVE_HZ`, `tl16c552a.h`'s `UartChannel::CPU_HZ`, which replaced `acia6551.h`'s, and
+   `disk2_card.h`'s `cpu_hz_` member), and more in the
    tests; the ROM has `HZ` in diag21.s and diag22.s; OODOS has `TICK_CYCLES = 7159` and millisecond counts in
    disk2.s, input.s and bios.s; and the WebUI has its own. The ROM's and OODOS's one `HZ` goes in
    `backplane/bios/backplane.inc`. Then switch it, report the native clock in `FT_INFO` (an addition, before 1.0),

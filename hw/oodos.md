@@ -334,9 +334,9 @@ CONOST, AUXIST, AUXOST, DEVTBL, DEVINI, DRVTBL, MULTIO, FLUSH, MOVE, TIME, SELME
   formats it as `mkfs.cpm -t` would, with the label's mode 0x31.
 - **SETBNK** names whose memory SETDMA's address is in: 0 the system's view, 1 the program's (through the windows
   the BDOS stub saved). The BIOS turns either into a physical address for the DMA.
-- **The devices:** CRT (the text screen and the USB keyboard), TTY (the serial card, the 6551 for now) and LPT
-  (nothing yet: no parallel port in the emulator; it takes and drops). CON: is CRT and TTY, in and out, AUX: is
-  TTY, LST: is LPT.
+- **The devices:** CRT (the text screen and the USB keyboard), TTY (the serial card's COM1), LPT (its parallel
+  port, since OODOS 0.23) and TTY2 (its COM2, since 0.23). CON: is CRT and TTY, in and out, AUX: is TTY, LST: is
+  LPT.
 - **The terminal** is a VT52 subset: CR, LF, BS, BEL, `ESC A B C D` (cursor), `ESC H` (home), `ESC J` and `ESC K`
   (erase to the end of the screen and of the line), `ESC E` (clear) and `ESC Y` row column (each + 32).
   Lowercase stays lowercase. **The serial line gets the same as ANSI (2026-11-03),** which a PC's terminal program
@@ -385,9 +385,10 @@ CONOST, AUXIST, AUXOST, DEVTBL, DEVINI, DRVTBL, MULTIO, FLUSH, MOVE, TIME, SELME
   2100 has a 29 February in both and they always agree; a date before 2000 or past 2155 leaves the clock as it was.
   A clock past 2155 reads as no time: TIME returns carry set and leaves the SCB as it was, cold boot's banner shows
   no date, and function 105 returns A = X = `$FF`. Setting it keeps RTCCTL's TIE and waits for BUSY to clear.
-- **The devices:** DEVTBL is `CRT` (input and output), `TTY` (serial, 19,200: code 15) and `LPT` (output). The SCB's
-  vectors start with CON: in and out on CRT and TTY, AUX: on TTY, LST: on LPT. TTY waits out a character after each
-  (the 6551's stuck transmit flag), as the ROM's ECHO does; LPT's input is ^Z.
+- **The devices:** DEVTBL is `CRT` (input and output), `TTY` (serial, its rate soft, 19,200: code 15), `LPT`
+  (output) and `TTY2` (as TTY; OODOS 0.23). The SCB's vectors start with CON: in and out on CRT and TTY, AUX: on
+  TTY, LST: on LPT. Since OODOS 0.23 TTY writes into COM1's transmit FIFO, 16 at a time (THRE looked at only when
+  they're used); LPT's input is ^Z. (Before 0.23 TTY waited out each character on the 6551 stand-in.)
 - **The screen:** cold boot sets the font (from flash block 30), the palette and the card's registers as the ROM's
   VINIT does. The cursor is the cell's attribute while it's there, black on light grey and blinking, so the
   character under it stays; a character in the last column wraps; ESC E clears and homes; ESC Y past the edge
@@ -6241,8 +6242,8 @@ functions alone, with a layout-1 area (the clocks, no keys) and no STICK, STRIG 
 | INKEY$, INPUT$ | the event queue alone, by `EVPOLL` (below): each `EK_KEY` translated from its HID usage and modifiers to a character, as OOUI's `uipoll.s` does (`UCHAR`, a US keyboard), or to a PC extended code (CHR$(0) + a scan code) for the keys with no character | ^C is BASIC's break: function 109's console mode (bit 3) keeps it from the warm boot, and it reaches GW-BASIC as an event. Break (Pause) still goes to the monitor, as everywhere ([question 14](#phase-7s-questions)). *As built (7d1):* in screen mode the keyboard queue holds the PC's codes, a character or 0 and a scan code, so INKEY$ gives the two-byte keys as they are and INPUT$ a byte at a time; in console mode unchanged. *As built (7d2):* an unshifted F1-F10 whose soft key has a text queues the text instead (P6's KEYEV), whole or not at all |
 | ON KEY(n), KEY | the queue's `EK_KEY` events | — |
 | files, LOAD, SAVE | the FCB functions; 44 with 33 and 34 for random blocks; 152 to parse names | — |
-| COM | AUX: (functions 3, 4, 7, 8); the speed by function 50's DEVINI on the device table | The receive buffer is built (OODOS 0.15, [the serial receive buffer](#the-serial-receive-buffer)): 255 bytes kept while BASIC is busy, `EV_RXCNT` for ON COM's trap and function 85 for LOC, LOF and overflow, which a later GW-BASIC step uses. COM2 and LPT wait for the serial card's TL16C552A in the emulator; a 6551 stands in. [Question 12](#phase-7s-questions) |
-| LPRINT, LLIST | LST: (function 5) | LST: takes and drops for now (no parallel port modelled) |
+| COM | AUX: (functions 3, 4, 7, 8); the speed by function 50's DEVINI on the device table | The receive buffer is built (OODOS 0.15, [the serial receive buffer](#the-serial-receive-buffer)): 255 bytes kept while BASIC is busy, `EV_RXCNT` for ON COM's trap and function 85 for LOC, LOF and overflow, which a later GW-BASIC step uses. Since OODOS 0.23 the serial card's TL16C552A is modelled: COM2 is TTY2 (`EV_RXCNT2`, function 85's port 1), and function 85 sets the line ([OODOS 0.23](#oodos-023-the-tl16c552a)). [Question 12](#phase-7s-questions) |
+| LPRINT, LLIST | LST: (function 5) | LST: is the serial card's LPT since OODOS 0.23: a printer's BUSY waited out, and with none (SLCT low) the bytes dropped |
 | DEF SEG, PEEK, POKE | see below | FARPEEK, FARPOKE and FARMOVE ([Far calls](#far-calls)) aren't needed ([question 11](#phase-7s-questions)). *As built (7c's tail):* P5's `DSBYTE`, as below. *As built (7d3):* bank 8 in screen mode is the active page, by `DM_VREAD` and `DM_VWRITE` (below). *As built (7e3):* in SCREEN 1 and 2 the PC's CGA page (below), through the aperture |
 | BLOAD, BSAVE | `DM_LOAD` into a staging buffer, then `DM_COPY` past the 7-byte header; BSAVE a record at a time through the buffer (`DM_COPY`, function 21) | no DMA write of a file: none needed. *As built (7c's tail):* BLOAD's whole records by `DM_LOAD` straight to their place, the rest of record 0 and the last part record by `DM_COPY` from the file's buffer; BSAVE by `DM_COPY` into the buffer a piece at a time; the run checked whole first by P5's `DSRUN`; disk files only. *As built (7d3):* a run on the screen page staged in bank 8's RAM (`DSRUN`'s `DM_VREAD`, then BLOAD's `DSPUT`, a `DM_VWRITE`); P4 unchanged. *As built (7e2):* those checks and copies are the home block's (`DSRUNH`, `DSPUTH`), P5's state by its `DSINFO`. *As built (7e3):* SCREEN 1 and 2's page staged the same way, `$80000-$83FFF`, converted to and from the card by P5's `DSGRUN` |
 | CALL, USR | a 6502 routine in the TPA (segment 0) | any other segment refused: code in a block is GW-BASIC's own |
@@ -6291,6 +6292,68 @@ offsets up to `$BFFF` it names the CPU's own addresses: a PEEK of VARPTR's resul
   run (`DSRUN`) is linear, from segment × 16 + offset for its length (a recorded deviation: the 8086 wraps the
   offset in the segment), and is refused whole if it passes `$FFFFF`, meets bank 8, or has a 16 KB block 83 won't
   copy from (a 1-byte probe of each). USR under any segment but 0 is Illegal function call.
+
+## OODOS 0.23: the TL16C552A ##
+
+**Built (2026-11-28), OODOS 0.23, ROM BIOS 0.25, OOLIB interface 22** (`feat/tl16c552a`, from main `2694b31c`:
+phase 2, step 5, the roadmap's H1 and O9). The serial card's TL16C552A is modelled (`tl16c552a.h`, `serial_card.h`),
+the 6551 that stood in for it is gone from the backplane (it stays for Eater's board), and OODOS drives the chip.
+The owner's answers (2026-11-28, "as recommended"): 19,200 by default; RTS/CTS on COM1 by default; the backplane's
+/RESET reaches the chip; LST: on the LPT now; COM2 as a device, TTY2; the 6551's paced line removed.
+
+**The ROM** (BIOS 0.25): one set-up (`backplane.inc`'s `SERSET`: LCR `$83`, DLL 6, DLM 0, LCR `$03`, FCR `$07`,
+MCR `$0B`, IER 0) at boot, at the monitor's entry and in the diagnostics; keys by LSR's DR and RBR; output on THRE
+(ECHO's fixed 3,840-cycle wait gone); Break turns both UARTs' interrupts off. The diagnostics' SR1 reads ID `$61`,
+and SR4 sends 0-255 through COM2 in loopback at 115,200 and puts COM2 back.
+
+**The driver** (`serial.s`, block 62; the BIOS's TTY routines, block 61):
+
+- **The FIFOs at the trigger of 8.** An interrupt takes 8 bytes; a tail under 8 comes by the character timeout 4
+  character times later, about 2 ms at 19,200, and `TTYIST` with the ring empty takes what the FIFO holds at
+  once. The dispatcher reads INTSTAT for ID 6: bit 3 to the VIA's service, bits 0-2 to `SERID6`, which serves COM1,
+  then COM2 if COM1 had nothing; with no card, ID 6 is `DEAFEN`'s.
+- **Overflow never discards** (0.15's rule): with the ring full, the data interrupt goes off and the bytes stay in
+  the FIFO (16 of them); only the chip's overrun loses bytes, counted in RXLOST.
+- **Flow control** (the chip has none): RTS drops when the ring's room falls to 48 (`RX_LOW`: the sender's 16, the
+  FIFO's 16, a margin; looked at each byte) and rises at 128 (`RX_HIGH`); RTS drops for each Disk II field too; and
+  output waits for CTS. On by default for COM1, off for COM2; function 85 changes it. A 3-wire cable with flow
+  control on holds TTY's output for ever (the far end never asserts CTS): turn it off.
+- **Output:** `TTYPUT` counts the FIFO's free slots (16 once THRE is seen), so text goes out at the line's rate
+  with the CPU free 16 characters at a time. An LSR read anywhere keeps its errors for function 85 and counts an
+  OE.
+- **COM2:** its ring at `$0E00`, its own state, `EV_RXCNT2` (+14) live; TTY2 in CHRTBL (`DEVICE AUX:=TTY2`).
+- **The line:** CHRTBL's TTY and TTY2 have the soft-rate bit (mode `$0F`); DEVINI programs the divisor from
+  CP/M 3's code (`DEVICE TTY [9600]`); rates above 19,200 are function 85's. CHRTBL lives in the system block,
+  copied at the cold boot, so DEVICE can write it. The warm boot puts each port's line and flow control back as
+  CHRTBL has them, so a program's change, or 85's, ends with the program.
+- **DEAFEN** puts back IER (the data interrupt alone), MCR and FCR (from a copy: FCR can't be read); **CLKOFF**
+  zeroes both IERs; `RXFLUSH` is an FCR receive reset and the ring emptied (the 6551's "IRQ flag left set" hazard
+  is gone with the chip).
+- **LST:** `LPTOUT` waits while the printer is BUSY, then latches the byte and pulses STROBE; with no printer
+  (SLCT low) the byte is dropped, so a program never hangs on LST:.
+
+**Function 85, laid out afresh** (interface 22; the Programmer's Guide's
+[function 85](../docs/oodos-programmers-guide/07-function-reference.md#bdos-85)): `SR_INFO`, `SR_STATUS` (the FIFO
+taken in first; +6 the line's state, +7 the errors since the last, +8 the transmit room), `SR_FLUSH`, `SR_SETLINE`,
+`SR_GETLINE`, `SR_MODEM`, `SR_READ` and `SR_WRITE` (neither waits), each by a block's port (0 COM1, 1 COM2); X = 0
+keeps COM1's SR_INFO, SR_STATUS and SR_FLUSH. In BDOS2 (block 62's code window, W3 in every BDOS call).
+
+**Measured** (`test_oodos_serial`, records set at the figure + 4): a stream costs the dispatcher **107.2 cycles a
+byte**, 137.2 with a layout 1 area (8 bytes a pass); a lone key's pass, by the timeout, **284 cycles**, 314 with an
+area (the 320 gate holds); the longest pass in a stream 858 and 1,103, under a character's 3,729. The tick's and
+the frame's passes are unchanged.
+
+**Space** (main `2694b31c` → this): block 60 15,824 → 15,681 (function 85 moved out); block 61 4,842 → 5,291;
+block 62's code 5,162 → 6,393; SYSBSS about 55 bytes more (COM2's state, CHRTBL, function 85's).
+
+**For the bench** (`tl16c552a.h`): OUT2 gating each UART's interrupt; the timeout's exact count; THRE's interrupt
+when first enabled; no automatic flow control; the LPT's ACK interrupt latch.
+
+**Also in this step:** the sound driver ignores a NEED event while no stream is open (a race at the warm boot,
+uncovered by this step's timing; the owner's decision, 2026-11-28).
+
+**Not yet:** the card's DMA in OODOS; COM2's host connection in the WebUI and the CLI; a WebUI printer view
+(after 1.0); GW-BASIC's use of it all (phase 3, G1).
 
 ## OODOS 0.22: the transfer framework ##
 
@@ -7055,7 +7118,9 @@ alternative is kept as the record of what was weighed.
     first. *Reopened (2026-11-21, 7f's answers 23 and 24):* ON COM's trap needs that buffer, so ON COM is deferred
     from 7f. *Built (2026-11-21, OODOS 0.15):* [the serial receive buffer](#the-serial-receive-buffer), on the 6551
     stand-in (the owner's answer 1: the TL16C552A's back end comes with its card); ON COM(n), LOC and LOF on it are a
-    later GW-BASIC step's.
+    later GW-BASIC step's. *The card's back end built (2026-11-28, OODOS 0.23,
+    [OODOS 0.23: the TL16C552A](#oodos-023-the-tl16c552a)):* COM2, the line's speed and format, RTS/CTS and the
+    errors, by function 85, what ON COM, LOC, LOF and OPEN "COMn:" need.
 13. **INP, OUT and WAIT.** *Decided (2026-11-13, the owner): refused.* *Alternative:* OUT and INP on the VIA's user port
     alone, under OOLIB's claim (question 6 there).
 14. **Breaking a program.** *Decided (2026-11-13, the owner):* ^C breaks, through function 109's mode, and it reaches
@@ -7069,6 +7134,10 @@ alternative is kept as the record of what was weighed.
       bad POKE) needs Ctrl-Reset.
 
 ## The serial receive buffer ##
+
+*History: this section is the buffer as OODOS 0.15 built it on the 6551 stand-in. Since OODOS 0.23 it runs on the
+serial card's TL16C552A, with COM2, RTS/CTS and function 85 laid out afresh: [OODOS 0.23: the
+TL16C552A](#oodos-023-the-tl16c552a). The ring, the overflow rule, the flush and the signal below hold.*
 
 **Built (2026-11-21), OODOS 0.15, OOLIB interface 16** (`feat/serial-rx`, from main `fa501cfb`). It answers phase
 7's [question 12](#phase-7s-questions): a receive buffer filled by the serial line's interrupt, an addition to the
@@ -7185,7 +7254,9 @@ Against the 6551's slack of one character (3,729 cycles at 19,200), OODOS's long
 
 The windows over a character lose bytes on a real 6551; no real OO-1 has one, and the emulator's own senders wait.
 On the TL16C552A the FIFO (16 bytes: 59,700 cycles at 19,200) covers a DMA piece but not a Disk II field; only
-flow control covers that, in that card's plan. Recorded as an OO-1 limit, not fixed here.
+flow control covers that, in that card's plan. Recorded as an OO-1 limit, not fixed here. *Since OODOS 0.23 (the
+TL16C552A):* the FIFO covers the DMA piece and the USB pass, and RTS is dropped around each Disk II field
+(`D2MASK`, `D2UNM`), so a sender that honours RTS loses nothing there; one that doesn't still can, as on any PC.
 
 ### The owner's answers (2026-11-21) ###
 
@@ -7195,14 +7266,16 @@ flow control covers that, in that card's plan. Recorded as an OO-1 limit, not fi
 2. A 256-byte ring a port (255 usable), COM1 at block 31 `$0D00`, `$0E00` kept for COM2.
 3. Overflow never discards: the byte stays in the chip, the receiver's interrupt off until a read pulls; only the
    chip's overrun loses bytes, counted.
-4. No flow control on the stand-in; RTS/CTS on the TL16C552A; no XON/XOFF.
+4. No flow control on the stand-in; RTS/CTS on the TL16C552A; no XON/XOFF. *(Built, OODOS 0.23: RTS/CTS driven by
+   OODOS, on by default for COM1, the owner's answer 2 of 2026-11-28.)*
 5. The warm boot and DEVINI empty the ring.
 6. The signal: event area +13 (`EV_RXCNT`, COM1's arrivals modulo 256), +14 kept for COM2; no queue event.
 7. Function 85 `O_SERIAL` (OOLIB's sixth area, `OA_SERIAL` `$20`): `SR_INFO`, `SR_STATUS`, `SR_FLUSH`. Kept apart
    from 3, 4, 7 and 8.
 8. OOLIB interface 16, OODOS 0.15, on `feat/serial-rx` from `fa501cfb`, beside 7f.
 9. CON: keeps TTY by default; the books (and later GW-BASIC's OPEN "COM1:") say how to take it out.
-10. 19,200 stays fixed; soft baud with the TL16C552A.
+10. 19,200 stays fixed; soft baud with the TL16C552A. *(Built, OODOS 0.23: `DEVICE TTY [rate]` to 19,200, and
+    function 85's SR_SETLINE to 115,200.)*
 11. AGENTS.md: the serial line's receive added to what OODOS owns.
 
 The behaviour changes the owner accepted by name: type-ahead to 255 bytes, the receiver's interrupt on under OODOS,

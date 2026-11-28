@@ -644,7 +644,7 @@
   "documented": true,
   "anchor": "bdos-85",
   "file": "oodos-programmers-guide/07-function-reference.md",
-  "since": "OODOS 0.15",
+  "since": "OODOS 0.15; laid out afresh in OODOS 0.23 (interface 22): COM2, the line, the modem lines, the errors, `SR_READ`",
   "status": "built"
  },
  {

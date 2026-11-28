@@ -91,7 +91,7 @@ reads the ID bytes to find which cards are fitted, and leaves alone a card that 
 | ID | Module | Registers | ID byte | In the emulator |
 |---|---|---|---|---|
 | 0–5 | free (once RAM A–D, ROM A and ROM B: memory answers by address, [chapter 2](02-memory-and-banking.md#the-24-bit-bus)) | none | | their blocks read `$FF` |
-| 6 | serial | `$C300` | none yet | a 6551 stand-in, and the VIA ([chapter 9](09-serial-and-via.md)) |
+| 6 | serial | `$C300` | `$61` | yes: the TL16C552A (COM1, COM2, LPT) and the VIA ([chapter 9](09-serial-and-via.md)) |
 | 7 | mass storage | `$C380` | `$71` | yes ([chapter 10](10-storage.md)) |
 | 8 | DMA controller, on the CPU card | `$C400` | `$82` (revision 2, *proposed*) | yes ([chapter 5](05-dma.md)) |
 | 9 | video | `$C480` | `$92` | yes ([chapter 6](06-video.md)) |
@@ -107,8 +107,6 @@ ROM A, the flash on the CPU card, 512 KB at `$F00000`, holding the BIOS and, sin
 in blocks 0–5, two chips that can be written (emulated as step B5); and ROM B, the game cartridge, 512 KB at
 `$F80000`, erased. All three are in the emulator.
 
-The serial card's 6551 stand-in is mirrored through its whole block, so its `$C37F` is the 6551's control register,
-not an ID. The TL16C552A card that the design has is to have its ID there ([chapter 9](09-serial-and-via.md)).
 backplane.inc names each ID byte's value: `SD_ID_V1`, `DMA_ID_V3`, and so on.
 
 ## Clocks

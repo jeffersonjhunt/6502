@@ -466,8 +466,11 @@ that, and sets the console's width and page length.
 The physical devices:
 
 - **CRT:** the screen and the USB keyboard, input and output.
-- **TTY:** the serial line, input and output, at 19,200 baud.
-- **LPT:** the printer, output only. There is no printer port yet: what is sent to it is dropped.
+- **TTY:** the serial line, COM1, input and output, at 19,200 baud unless you set another rate (`DEVICE TTY
+  [9600]`). It holds the sender back (RTS/CTS) when OODOS's store for it is nearly full.
+- **LPT:** the printer on the serial card's parallel port, output only. With no printer connected (or switched
+  off line), what is sent to it is dropped.
+- **TTY2:** the second serial line, COM2, as TTY (no flow control): `DEVICE AUX:=TTY2` sends AUX: there.
 
 When OODOS starts, CON: is CRT and TTY both, AUX: is TTY and LST: is LPT.
 
@@ -518,7 +521,9 @@ For a physical device, in brackets after its name:
 
 - **XON:** XON/XOFF flow control. No OODOS device has it: refused.
 - **NOXON:** no flow control. Taken: so it is.
-- **A baud rate** (`[9600]`): no OODOS device can have its rate set: refused.
+- **A baud rate** (`[9600]`): TTY's and TTY2's, one of 50, 75, 110, 134, 150, 300, 600, 1200, 1800, 2400, 3600,
+  4800, 7200, 9600 or 19200; CRT and LPT refuse one. It holds until OODOS starts again, a program's own change of
+  the line ending with the program.
 
 An option may be shortened to any start that isn't ambiguous, and `NO XON` is `NOXON`.
 
@@ -532,6 +537,7 @@ DEVICE alone, at the start:
 Physical Devices:
 I=Input,O=Output,S=Serial,X=Xon-Xoff
 CRT     NONE IO      TTY    19200 IOS     LPT     NONE O
+TTY2   19200 IOS
 
 Current Assignments:
 CONIN:  = CRT TTY
@@ -1406,7 +1412,7 @@ OO-1 SYSTEM INFORMATION
 
 CARDS
   ADDR   ID   CARD                          REVISION
-  $C300  --   serial: the stand-in 6551 (no ID register)
+  $C300  $61  serial, parallel and VIA      1
   $C380  $71  mass storage (SD)             1
   $C400  $83  DMA controller                3
   $C480  $92  video                         2
@@ -1422,7 +1428,7 @@ CARDS
   on A:, if it is there; the memory fitted and what programs get; how the machine booted; and the random source,
   as function 78 reports it: `RANDOM     ATECC608B on the north bridge`, or `none`, `not locked` or `failed`.
 - **CARDS:** a line a card, found by its ID byte. A card that doesn't answer is `not found`; a card at a revision
-  SYSINFO doesn't know says so. The serial card of the emulator is a stand-in with no ID.
+  SYSINFO doesn't know says so.
 - **VIDEO, SOUND:** the video card's memory; the sound card's own answer to IDENTIFY (its firmware's version, build
   and flash image, its store and how much is free, its chips and what it plays, its FEATURES bytes), and which of its
   parts (tune, stream, music) no program has claimed. SYSINFO reads no sound register itself. With no sound card

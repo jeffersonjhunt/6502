@@ -98,8 +98,8 @@ the code is right.
 Status: **emulated**
 
 The terminal app, `emulator` ([`apps/emu/main.cpp`](../../emulator/apps/emu/main.cpp)), runs a machine in a
-terminal. Whatever the machine names `terminal` is the host's terminal: on the OO-1 that is the 6551 stand-in, so
-the terminal is the serial line. The app has no USB keyboard, no joystick and no front panel, and it shows the video
+terminal. Whatever the machine names `terminal` is the host's terminal; on the OO-1, which names none, it is the
+serial card's COM1, the serial line. `--lpt FILE` puts a printer on the card's LPT, its bytes appended to the file. The app has no USB keyboard, no joystick and no front panel, and it shows the video
 card's picture only at the end, with `--screen`.
 
 | Option | What it does |
@@ -156,7 +156,7 @@ same core in the page, compiled to WebAssembly: a `Session`
   but the DS3231 keeps its time on its battery, and the disks, the SD card, the joysticks and the panel's switches
   stay as they were.
 - **The screen** is Terminal, the serial line, or Display, the video card's picture (the IIe's in Apple II mode).
-  On Terminal the keyboard types on the 6551, in the visitor's own layout. On Display it is the USB card's
+  On Terminal the keyboard types on COM1, in the visitor's own layout. On Display it is the USB card's
   keyboard, a US layout, Pause/Break and Ctrl-Delete included, and the mouse is the USB card's over the picture
   ([chapter 8](08-usb.md)).
 - **Gamepads** drive the VIA's joysticks, each taking the lowest free stick. Keys can drive them too, once Settings
@@ -268,8 +268,6 @@ Status: **proposed**
 
 The design has these, and the emulator doesn't:
 
-- **The TL16C552A:** COM1, COM2 and LPT, and the serial card's DMASEL, INTSTAT, LPTCTL and ID
-  ([chapter 9](09-serial-and-via.md#com1-com2-and-lpt)). A 6551 stands in.
 - **The VIA's user port,** and its shift register ([chapter 9](09-serial-and-via.md#the-user-port)).
 - **The bus spy** ([chapter 3](03-boot.md#the-bus-spy)). `bootsel` and `--load` stand in for it.
 - **Turbo,** the CPU at ÷1 ([chapter 11](11-north-bridge-and-rtc.md#turbo)).
@@ -307,15 +305,13 @@ emulator; each link goes to the note.
   - /BOOTSEL is the machine file's `northbridge backplane bootsel`, and an image loaded into RAM stands in for the
     bus spy's ([Booting from RAM](03-boot.md#booting-from-ram-bootsel)).
 - **Interrupts** ([chapter 4](04-interrupts.md))
-  - There is no INTSTAT: `$C322` is the 6551's mirror, so a handler tells the VIA by its IFR
-    ([The serial card's INTSTAT](04-interrupts.md#the-serial-cards-intstat)).
   - Pause/Break comes only from the WebUI. The terminal app has no USB keyboard, so there Break comes only from the
     console card ([Pause/Break](04-interrupts.md#pausebreak)).
 - **DMA** ([chapter 5](05-dma.md))
   - The SD, video and sound cards' requests reach /DREQ (`drq` on their lines), and channels 0, 1 and 2 serve
     them by their reset CARD; the sound card asks while a transfer into its DATA is open and has room
-    ([`$C507`](07-sound.md#reg-c507)). The USB card's request isn't wired, and the serial card, a 6551 standing in,
-    has no DMA ([Transfers for a card](05-dma.md#transfers-for-a-card), [`$C40C`](05-dma.md#reg-c40c)).
+    ([`$C507`](07-sound.md#reg-c507)). The USB card's request isn't wired. The serial card's request is (`drq`), its stream chosen by DMASTREAM;
+    nothing in OODOS uses it yet ([Transfers for a card](05-dma.md#transfers-for-a-card), [`$C40C`](05-dma.md#reg-c40c)).
 - **Video** ([chapter 6](06-video.md))
   - A whole sprite table copied by DMA takes about 143 µs, at two cycles a byte, where hw/design.md says about
     72 µs ([Sprites](06-video.md#sprites)). With WIDE (*proposed*, B4), two cycles a word, it takes about 72 µs, but
@@ -403,8 +399,8 @@ emulator; each link goes to the note.
     has them kept quiet while AMODE is high. The DMA controller is reset with them, and nothing can start it again
     ([In Apple II mode](04-interrupts.md#in-apple-ii-mode), [DMA in Apple II mode](05-dma.md#apple-ii-mode),
     [The /RESET pulse](13-apple-ii-mode.md#the-reset-pulse)).
-  - The 6551 keeps its CMD through that pulse, so with its receive interrupt on, a byte arriving pulls /IRQ in the
-    mode. The monitor's `$0B` has it off ([In Apple II mode](04-interrupts.md#in-apple-ii-mode),
+  - The serial card's TL16C552A is reset by that pulse too (the owner's answer, 2026-11-28), so neither UART can
+    interrupt in the mode ([In Apple II mode](04-interrupts.md#in-apple-ii-mode),
     [The /RESET pulse](13-apple-ii-mode.md#the-reset-pulse)).
   - A write to an odd language-card address only starts the count of reads again. hw/design.md has it clear the
     write enable too ([The language card](13-apple-ii-mode.md#the-language-card)).

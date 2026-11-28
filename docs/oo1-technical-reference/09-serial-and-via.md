@@ -108,7 +108,8 @@ Status: **emulated**
 A WDC W65C22S VIA sits on the serial card at `$C340–$C34F`: two 8-bit ports, two 16-bit timers, a shift register
 and four control lines. On the OO-1 its ports are the two joystick ports, and its timers are the machine's only
 timers that interrupt at any rate. It runs at the CPU's clock with no wait states. Its interrupt pulls IRQL bit 6,
-which it shares with the 6551 ([chapter 4](04-interrupts.md#finding-the-source-irql-and-irqh)).
+which it shares with the card's UARTs and LPT; INTSTAT's bit 3 says it is the VIA
+([chapter 4](04-interrupts.md#the-serial-cards-intstat)).
 
 The registers are in WDC's order: the ports and their directions at `$0–$3`, timer 1 at `$4–$7`, timer 2 at
 `$8–$9`, then SR, ACR, PCR, IFR and IER, and port A again at `$F` ([Registers](#registers)).
@@ -195,7 +196,7 @@ So on this card only the two timers ever set a flag.
 Status: **emulated**
 
 The VIA pulls IRQL bit 6 while a flag in IFR is set and its bit in IER is set too. IFR's bit 7 reads 1 then, so a
-handler that finds IRQL bit 6 low tests ACIA_STATUS's bit 7 and VIA_IFR's bit 7 to tell the 6551 from the VIA. It
+handler that finds IRQL bit 6 low reads SER_INTSTAT: its bit 3 says the VIA, whose IFR then says which flag. It
 clears a flag by the access that clears it, or by writing a 1 to its IFR bit.
 
 IER is written with bit 7 saying what to do: 1 sets the IER bits that are 1 in the byte, 0 clears them. `$7F` turns

@@ -81,7 +81,7 @@ after the run sets MAP back by the BIOS's rule ([chapter 11](11-north-bridge-and
 
 | Stage | Block | What it tests |
 |---|---|---|
-| 0 | 23 | nothing: SEI and CLD; every card made quiet as the BIOS's Break does (every DMA channel aborted, all eight, each CARD put back to its reset value, the SD card's command abandoned, every card's interrupt enable off, the sound card's every sound stopped by CTRL's RESET, the VIA's IER off, the clock's TIE off); W3 on flash block 31 and VEC on block 23, the core's own vectors, so Break is the core's; the lamps on; the 6551 at 19,200 baud; the text screen, if the video card is revision 2 |
+| 0 | 23 | nothing: SEI and CLD; every card made quiet as the BIOS's Break does (every DMA channel aborted, all eight, each CARD put back to its reset value, the SD card's command abandoned, every card's interrupt enable off, the sound card's every sound stopped by CTRL's RESET, the VIA's and both UARTs' IER off, the clock's TIE off); W3 on flash block 31 and VEC on block 23, the core's own vectors, so Break is the core's; the lamps on; COM1 at 19,200 baud; the text screen, if the video card is revision 2 |
 | 1 | 23 | the flash: the sums of blocks 21–31, each against the sum recorded when the ROM was built |
 | 2 | 23 | zero page and stack: a march over the first 512 bytes of a RAM block for W0, from block 0 up, the block also proved to have no other address landing on them; a block that fails is passed over |
 | 3 | 23 | the CPU (it must not answer the 65C816's XBA: the design's W65C02S); the data lines, walking 1s and 0s at each RAM module's first block (0, 16, 36, 48). A module whose two reads of a written 0 are both `$FF`, or differ, is `NOT ANSWERING`, and its blocks are left out of stages 4–6 |
@@ -93,7 +93,7 @@ after the run sets MAP back by the BIOS's rule ([chapter 11](11-north-bridge-and
 | 9 | 22 | the video card: V1 its ID and MEMSIZE; V2 every register that reads back; V3 the beam's lines and a frame's cycles; V4 all of card memory, address in address (a full run adds the march); V5 past MEMSIZE; V6 the data port against the aperture; V7 DMA channel 1 to the card and back |
 | 10 | 22 | the sound card, revision 3 (`$A3`; another revision is `NOT KNOWN TO THIS BUILD`), driven only by its command records, the card reset first by CTRL's RESET and its store emptied after (FREEALL): S1 its ID and the firmware READY within 250 ms (S2–S6 skip if it isn't); S2 IDENTIFY, its card type, MEMSIZE, FEATURES and version as the registers say; S3 SELFTEST of the store, wave RAM, the SIDs and the codec's loop, each part that fails named; S4 DMA channel 2, 4 KB of a pattern into DATA as a sample's load, then CHECKSUM: the card's CRC-32 of what came against the host's of what was sent; S5 the event path: with IEN's EVT on, a NOP's REPLY pulls IRQH bit 2 low, and reading it lets the line go; S6 a raw PCM stream at 8,000 Hz, its frames played counting 8,000 a second within 0.5% |
 | 11 | 21 | storage, read only: SD1 the SD card's ID and the card in the slot; SD2 IDENTIFY; SD3 LBA 0 by the CPU and by channel 0, which must agree; SD4 the read speed; DK1 the Disk II by its ID alone |
-| 12 | 21 | USB, serial and the panel: U1 the USB card's ID and devices; U2 the paddles settling; SR1 the serial card's ID; SR2 the VIA's timers 2 and 1; SR4 the TL16C552A's loop (not in this build); P1 the panel's ID and switches; P2 a bit walked across the lamps |
+| 12 | 21 | USB, serial and the panel: U1 the USB card's ID and devices; U2 the paddles settling; SR1 the serial card's ID; SR2 the VIA's timers 2 and 1; SR4 COM2 sending to itself in loopback (BIOS 0.25); P1 the panel's ID and switches; P2 a bit walked across the lamps |
 | 13 | 21 | the interactive tests, asked for: V8 a test card on the screen; S10 the sound card's own sounds by command, a music block's note on a SID voice and a looped sample effect on the ES5503; U3 a key on the USB keyboard; U4 the mouse and the game port's buttons; U5 the speaker; SR3 both joysticks; P3 the breakpoint, a read of `$BD1A5` (RAM block 47, which stage 6 must have passed) halting the CPU until CONT. Otherwise `SKIP` |
 | 14 | 21 | the summary: the tests passed, failed, skipped and measured, and the result |
 
@@ -201,6 +201,6 @@ background of the march, with stage 6's own test of W0's first 512 bytes); NB5's
 together (three windows each, back to back: four changes, and of their six pairs the one whose bigger gap, over the
 windows between them, is least, the wider of equals, gives the span, since BIOS 0.16; BIOS 0.15 kept the middle
 window); V4's 2 MB of card memory about 10 s; P2's walk across the
-lamps 1.6 s; the report on the serial line, each character waiting for the 6551 as ECHO does, about 2 s. A full run
+lamps 1.6 s; the report on the serial line, each character waiting for COM1's transmit FIFO as ECHO does (BIOS 0.25), about 2 s. A full run
 adds three backgrounds of the march over all of RAM, the march over card memory, and S2's and S8's second pass. A
 loop repeats from stage 3 at the same cost a pass.

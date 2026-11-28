@@ -26,7 +26,7 @@ BIOS says so after its greeting. No RAM is used before the copy. The BIOS, versi
 2. Points W3 and VEC at the copy, read-only (`$7F`). The copy sits at the same CPU addresses, so the CPU carries on
    in RAM with no jump.
 3. Puts W2 back on RAM block 2. From here the map is RAM blocks 0, 1, 2 and 63.
-4. Sets the 6551 to 19,200 baud, 8 bits, no parity.
+4. Sets COM1 to 19,200 baud, 8 bits, no parity, its FIFOs on and its interrupts off (`SERSET`).
 5. Starts the boot splash and its sound, if those cards answer ([chapter 6](06-video.md)). They play for 5 s on
    their own while the boot goes on.
 6. Sets up the video card's 80×30 text screen, and lets the USB keyboard's Pause/Break pull /NMI, if those cards
