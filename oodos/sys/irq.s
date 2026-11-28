@@ -1262,9 +1262,11 @@ SHON:           LDA     #SYS_BLOCK
 MIROFF:         STZ     NB_MIRCTL
                 RTS
 
-; The tick hook's divider as OODOS wants it: 1 with a layout-2 area open (its software tick; the hook by THCNT,
-; restarted at THPER), else the hook's period while one is set (THPER), else 0: no tick interrupt at all. The
-; TBDIVH write restarts the bridge's count. Interrupts off around it; A, X and Y.
+; The tick hook's divider as OODOS wants it: 1 with a layout-2 area open (its software tick; the hook by THCNT),
+; else the hook's period while one is set (THPER), else 0: no tick interrupt at all. Written only when it changes
+; (TBDIVL/TBDIVH read back the period): the TBDIVH write restarts the bridge's count, so a call that changes
+; nothing (a frame hook set or cleared, an area reopened) must not restart the tick hook's period (review r1, F1).
+; When it does change, with a layout-2 area THCNT starts again at THPER. Interrupts off around it; A, X and Y.
 TBSET:          PHP
                 SEI
                 LDX     #0
@@ -1277,12 +1279,18 @@ TBSET:          PHP
                 LDY     THPER + 1
                 BRA     @set
 @two:           INX
-                LDA     THPER          ; the hook's own count from the start
+@set:           CPX     NB_TBDIVL
+                BNE     @new
+                CPY     NB_TBDIVH
+                BEQ     @same          ; the period it has: its count runs on
+@new:           BIT     EVON
+                BPL     @div
+                LDA     THPER          ; layout 2: the hook's own count from the start
                 STA     THCNT
                 LDA     THPER + 1
                 STA     THCNT + 1
-@set:           STX     NB_TBDIVL
-                STY     NB_TBDIVH
-                PLP
+@div:           STX     NB_TBDIVL
+                STY     NB_TBDIVH      ; the count restarts at the new period
+@same:          PLP
                 RTS
 .assert EVON_L2 = $80, error, "TBSET tests layout 2 by EVON's bit 7"

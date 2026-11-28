@@ -722,6 +722,27 @@ TEST(a_tick_hook_every_5_ms_runs_every_5_ms)
     }
 }
 
+TEST(a_tick_hook_keeps_its_rate_while_the_frame_hook_changes)
+{
+    // Review r1's F1: setting or clearing the frame hook (function 80's every hook exit goes through TBSET) mustn't
+    // restart the tick hook's period. L1TEST V: a tick hook every 20 ms, then the frame hook set and cleared at
+    // every frame for 60 frames, without and with (V2) a layout-2 area: the tick hook is called at its rate, the
+    // ms over 20 within 2. Must fail with TBSET writing TBDIVH whatever it held (the count restarted every frame, so
+    // a 20 ms hook never comes due under 16.7 ms frames).
+    for (const char *tail : {" V", " V2"})
+    {
+        CcpRig r;
+        REQUIRE(r.ok);
+        const std::string o = r.go("l1test.com", tail, ms(4000));
+        const std::string d = field(o, "VMS"), n = field(o, "VN");
+        REQUIRE(d.size() == 5 && n.size() == 5);
+        const unsigned took = hx(d.substr(3, 2) + d.substr(0, 2)), calls = hx(n.substr(3, 2) + n.substr(0, 2));
+        std::printf("  %s: %u tick hook calls in %u ms (%u at 20 ms)\n", tail, calls, took, took / 20);
+        CHECK(took >= 900);
+        CHECK(calls + 2 >= took / 20 && calls <= took / 20 + 2);
+    }
+}
+
 TEST(ft_delay_returns_on_time_with_no_video_card)
 {
     // Revision 4: with no hook and no area there is no tick interrupt, and with no video card no frame either, so

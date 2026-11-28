@@ -67,6 +67,9 @@
 ;   Y   a tick hook every 5 ms counting calls (Y2: with a layout-2 area
 ;       open too), FT_DELAY of 1000, then YN nn nn (the calls, low byte
 ;       first) and the warm boot
+;   V   a tick hook every 20 ms counting calls (V2: with a layout-2 area),
+;       then 30 times: a frame hook set, FT_WAIT, the frame hook cleared,
+;       FT_WAIT; VMS mm mm (the ms that took) and VN nn nn (the calls)
 
         .setcpu "65C02"
         .include "oodos.inc"
@@ -148,6 +151,9 @@ start:  lda     BP_DMA + 1              ; the tail's first letter, after its spa
 :       cmp     #'Y'
         bne     :+
         jmp     case_y
+:       cmp     #'V'
+        bne     :+
+        jmp     case_v
 :       jmp     WBOOT
 
 ; ---- small helpers ---------------------------------------------------------
@@ -541,6 +547,51 @@ case_y: stz     yn
         ldx     yn + 1
         SAY     "YN"
         jmp     WBOOT
+case_v: stz     yn
+        stz     yn + 1
+        lda     mode2
+        cmp     #'2'
+        bne     :+
+        CALL80  o2blk
+:       CALL80  vhblk
+        lda     #FT_COUNT
+        ldx     #0
+        jsr     f80
+        sta     kres
+        stx     kres + 1
+        lda     #30
+        sta     kx
+@l:     CALL80  vfblk                   ; the frame hook set
+        lda     #FT_WAIT
+        ldx     #0
+        jsr     f80
+        lda     #FT_FRAMEHOOK           ; and cleared
+        ldx     #0
+        jsr     f80
+        lda     #FT_WAIT
+        ldx     #0
+        jsr     f80
+        dec     kx
+        bne     @l
+        lda     #FT_COUNT
+        ldx     #0
+        jsr     f80
+        sec
+        sbc     kres
+        sta     kres + 2
+        txa
+        sbc     kres + 1
+        tax
+        lda     kres + 2
+        SAY     "VMS"
+        lda     #FT_TICKHOOK
+        ldx     #0
+        jsr     f80
+        lda     yn
+        ldx     yn + 1
+        SAY     "VN"
+        jmp     WBOOT
+
 yhook:  inc     yn
         bne     :+
         inc     yn + 1
@@ -836,6 +887,11 @@ yhblk:  .byte   FT_TICKHOOK
 ghblk:  .byte   FT_TICKHOOK
         .word   ghook
         .word   1
+vhblk:  .byte   FT_TICKHOOK
+        .word   yhook
+        .word   20
+vfblk:  .byte   FT_FRAMEHOOK
+        .word   ghook
 wblk:   .byte   FT_WAIT, 30
 fhblk:  .byte   FT_FRAMEHOOK
         .word   fhook
