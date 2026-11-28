@@ -120,8 +120,8 @@
 .exportzp TYEAR, TMONTH, TDATE, SRCP, DSTP, DCOUNT
 .exportzp DMABANK, CURBANK, XPEND      ; WARM resets them
 .export TESC                           ; and TTYOUT's escape state
-.import RXHEAD, RXTAIL, RXLOST, RXFLG, SERMCR, SERFLOW, TXFREE, SERBAUD, SERLINE, SRPULL, RXFLUSH  ; serial.s's
-.import RXHEAD2, RXTAIL2, RXLOST2, RXFLG2, SERMCR2, SERFLOW2, TXFREE2, SERBAUD2, SERLINE2, SRPULL2, RXFLUSH2
+.import RXHEAD, RXTAIL, RXLOST, RXFLG, SERMCR, SERFLOW, TXFREE, SERBAUD, SERLINE, SRPULL, RXFLUSH, RXERR  ; serial.s's
+.import RXHEAD2, RXTAIL2, RXLOST2, RXFLG2, SERMCR2, SERFLOW2, TXFREE2, SERBAUD2, SERLINE2, SRPULL2, RXFLUSH2, RXERR2
 .importzp VIAL                         ; irq.s's: the serial card is fitted
 
 DPB_LEN         = 17
@@ -576,7 +576,7 @@ TTYPUT:         PHA
 @free:          LDA     TXFREE
                 BNE     @room
 @thre:          LDA     COM1 + UART_LSR
-                BIT     #UART_LSR_OE
+                BIT     #UART_LSR_ERR
                 BNE     @lost
 @ok:            AND     #UART_LSR_THRE
                 BEQ     @thre
@@ -588,6 +588,12 @@ TTYPUT:         PHA
                 RTS
 @lost:          PHP
                 SEI
+                PHA
+                AND     #UART_LSR_ERR
+                TSB     RXERR         ; for function 85
+                PLA
+                BIT     #UART_LSR_OE
+                BEQ     @one
                 INC     RXLOST
                 BNE     @one
                 INC     RXLOST + 1
@@ -607,7 +613,7 @@ TTYPUT2:        PHA
 @free:          LDA     TXFREE2
                 BNE     @room
 @thre:          LDA     COM2 + UART_LSR
-                BIT     #UART_LSR_OE
+                BIT     #UART_LSR_ERR
                 BNE     @lost
 @ok:            AND     #UART_LSR_THRE
                 BEQ     @thre
@@ -619,6 +625,12 @@ TTYPUT2:        PHA
                 RTS
 @lost:          PHP
                 SEI
+                PHA
+                AND     #UART_LSR_ERR
+                TSB     RXERR2         ; for function 85
+                PLA
+                BIT     #UART_LSR_OE
+                BEQ     @one
                 INC     RXLOST2
                 BNE     @one
                 INC     RXLOST2 + 1
@@ -627,10 +639,9 @@ TTYPUT2:        PHA
 
 DEVINI:         CMP     #DEV_TTY2
                 BNE     @crt
-                LDA     CHRTBL + DEV_TTY2 * 8 + 7 ; COM2 at TTY2's rate, 8-N-1, no flow control
+                LDA     CHRTBL + DEV_TTY2 * 8 + 7 ; COM2 at TTY2's rate, 8-N-1, no flow control (SERLINE2)
                 STA     SERBAUD2
                 CALLRES SERLINE2
-                STZ     SERFLOW2
                 STZ     TXFREE2
                 CALLRES RXFLUSH2
                 RTS
@@ -642,8 +653,6 @@ DEVINI:         CMP     #DEV_TTY2
                 LDA     CHRTBL + DEV_TTY * 8 + 7 ; COM1 at TTY's baud rate (DEVICE TTY [rate] sets it), 8-N-1
                 STA     SERBAUD
                 CALLRES SERLINE
-                LDA     #1             ; RTS/CTS on (the owner's answer 2)
-                STA     SERFLOW
                 STZ     TXFREE         ; THRE is looked at before the first byte
                 CALLRES RXFLUSH        ; the FIFOs on and the receive one emptied, the ring empty,
 @done:          RTS                    ;   MCR DTR, RTS and OUT2, the data interrupt on

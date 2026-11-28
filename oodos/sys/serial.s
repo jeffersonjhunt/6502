@@ -38,27 +38,31 @@
 .export SERID6, RXDEAF, SRPULL, RXFLUSH, F_SERIO
 .export RXHEAD, RXTAIL, RXLOST, RXFLG, SERMCR, SERFLOW, SERFCR, TXFREE, SERBAUD, SERLINE
 .export RXHEAD2, RXTAIL2, RXLOST2, RXFLG2, SERMCR2, SERFLOW2, SERFCR2, TXFREE2, SERBAUD2
-.export SERLINE2, SRPULL2, RXFLUSH2, RXDEAF2
+.export SERLINE2, SRPULL2, RXFLUSH2, RXDEAF2, RXERR, RXERR2
 
 .segment "SYSBSS"
-RXHEAD:         .res    1              ; the next slot the interrupt writes
-RXTAIL:         .res    1              ; the next slot TTYIN reads
-RXLOST:         .res    2              ; overruns the chip flagged (OE seen), since the last flush
-RXFLG:          .res    1              ; RX_STOPPED: the ring full, COM1's data interrupt off; RX_RTSHELD
-SERMCR:         .res    1              ; COM1's MCR as OODOS has it (SER_MCR, RTS off while held)
-SERFLOW:        .res    1              ; bit 0: COM1's RTS/CTS flow control on (DEVINI sets it)
-SERFCR:         .res    1              ; COM1's FCR as OODOS wrote it (FCR can't be read)
-TXFREE:         .res    1              ; COM1's transmit FIFO's free slots as TTYPUT counts them
-SERBAUD:        .res    1              ; COM1's baud rate code (CP/M 3's 1-15, CHRTBL's), for SERLINE
-RXHEAD2:        .res    1              ; COM2's, as COM1's above
-RXTAIL2:        .res    1
-RXLOST2:        .res    2
-RXFLG2:         .res    1
-SERMCR2:        .res    1
-SERFLOW2:       .res    1
-SERFCR2:        .res    1
-TXFREE2:        .res    1
-SERBAUD2:       .res    1
+; Each COM1's, then COM2's (function 85 indexes them by the port): the "2"
+; names are COM2's.
+RXHEAD:         .res    2              ; the next slot the interrupt writes
+RXTAIL:         .res    2              ; the next slot TTYIN reads
+RXFLG:          .res    2              ; RX_STOPPED: the ring full, the data interrupt off; RX_RTSHELD
+SERMCR:         .res    2              ; MCR as OODOS has it (SER_MCR, RTS off while held)
+SERFLOW:        .res    2              ; bit 0: RTS/CTS flow control on (SERLINE sets it, 85 changes it)
+SERFCR:         .res    2              ; FCR as OODOS wrote it (FCR can't be read)
+TXFREE:         .res    2              ; the transmit FIFO's free slots as TTYPUT counts them
+SERBAUD:        .res    2              ; the baud rate code (CP/M 3's 1-15, CHRTBL's), for SERLINE
+RXERR:          .res    2              ; LSR's OE, PE, FE and BI seen since 85 last told (SF_OVERRUN...)
+RXLOST:         .res    4              ; overruns the chip flagged (OE seen), since the last flush: 2 a port
+RXHEAD2         = RXHEAD + 1
+RXTAIL2         = RXTAIL + 1
+RXFLG2          = RXFLG + 1
+SERMCR2         = SERMCR + 1
+SERFLOW2        = SERFLOW + 1
+SERFCR2         = SERFCR + 1
+TXFREE2         = TXFREE + 1
+SERBAUD2        = SERBAUD + 1
+RXERR2          = RXERR + 1
+RXLOST2         = RXLOST + 2
 
 .segment "RES2"
 
@@ -114,7 +118,10 @@ RXPUT:          LDY     RXHEAD
                 INY
                 CPY     RXTAIL
                 BEQ     @full
-                AND     #UART_LSR_OE   ; the chip lost one before this (LSR's read cleared it)
+                AND     #UART_LSR_ERR  ; an error seen: kept for function 85; an OE counted (the chip
+                BEQ     @take          ;   lost one before this; LSR's read cleared it)
+                TSB     RXERR
+                AND     #UART_LSR_OE
                 BEQ     @take
                 INC     RXLOST
                 BNE     @take
@@ -155,7 +162,10 @@ SRPULL:         LDA     #RX_STOPPED
                 JSR     RXPUT
                 BCC     @more          ; until empty, or the ring full again
                 BRA     @room
-@none:          AND     #UART_LSR_OE
+@none:          AND     #UART_LSR_ERR
+                BEQ     @room
+                TSB     RXERR
+                AND     #UART_LSR_OE
                 BEQ     @room
                 INC     RXLOST
                 BNE     @room
@@ -188,6 +198,8 @@ SERLINE:        LDA     SERBAUD
                 STA     COM1 + UART_DLM
                 LDA     #UART_LCR_8N1
                 STA     COM1 + UART_LCR
+                LDA     #1             ; RTS/CTS on (the owner's answer 2)
+                STA     SERFLOW
                 RTS
 
 ; The divisors of 115,200 (the 1.8432 MHz crystal over 16) for CP/M 3's
@@ -209,6 +221,7 @@ RXFLUSH:        PHP
                 STZ     RXLOST
                 STZ     RXLOST + 1
                 STZ     RXFLG
+                STZ     RXERR
                 LDA     #SER_FCR
                 STA     SERFCR
                 ORA     #UART_FCR_RXRST
@@ -292,7 +305,10 @@ RXPUT2:         LDY     RXHEAD2
                 INY
                 CPY     RXTAIL2
                 BEQ     @full
-                AND     #UART_LSR_OE   ; the chip lost one before this (LSR's read cleared it)
+                AND     #UART_LSR_ERR  ; as RXPUT's
+                BEQ     @take
+                TSB     RXERR2
+                AND     #UART_LSR_OE
                 BEQ     @take
                 INC     RXLOST2
                 BNE     @take
@@ -329,7 +345,10 @@ SRPULL2:        LDA     #RX_STOPPED
                 JSR     RXPUT2
                 BCC     @more          ; until empty, or the ring full again
                 BRA     @room
-@none:          AND     #UART_LSR_OE
+@none:          AND     #UART_LSR_ERR
+                BEQ     @room
+                TSB     RXERR2
+                AND     #UART_LSR_OE
                 BEQ     @room
                 INC     RXLOST2
                 BNE     @room
@@ -357,6 +376,7 @@ SERLINE2:       LDA     SERBAUD2
                 STA     COM2 + UART_DLM
                 LDA     #UART_LCR_8N1
                 STA     COM2 + UART_LCR
+                STZ     SERFLOW2       ; no flow control (85 turns it on)
                 RTS
 
 RXFLUSH2:       PHP
@@ -366,6 +386,7 @@ RXFLUSH2:       PHP
                 STZ     RXLOST2
                 STZ     RXLOST2 + 1
                 STZ     RXFLG2
+                STZ     RXERR2
                 LDA     #SER_FCR
                 STA     SERFCR2
                 ORA     #UART_FCR_RXRST
@@ -398,82 +419,359 @@ RXDEAF2:        BIT     VIAL
 @off:           STZ     COM2 + UART_IER
                 RTS
 ; ---------------------------------------------------------------------------
-; Function 85, the serial line: X = 0, A the operation; else A/X a block, +0
-; the operation, its parameters after (oodos.inc's SR_*). With no block,
-; SR_STATUS and SR_FLUSH are COM1's. A = X = $FF for an operation that
-; isn't one or a port that isn't there.
+; Function 85, the serial line (OODOS 0.23, OOLIB interface 22, laid out
+; afresh for the TL16C552A: oodos.inc's SR_*): X = 0, A the operation, COM1's
+; (SR_INFO, SR_STATUS, SR_FLUSH); else A/X a block, +0 the operation, +1 the
+; port, its parameters after. A = X = $FF for an operation that isn't one, a
+; port that isn't there (no card, or 2 on), or a value refused. In BDOS2,
+; block 62's code window, which is W3 in every BDOS call: the ports' own
+; routines are called directly. The state each port has (RXHEAD ... RXLOST)
+; is indexed by the port (X), COM2's after COM1's; the UART's registers by
+; the port times 8 (Y).
 
-.segment "BDOS"
+.segment "SYSBSS"
+SRP:            .res    1              ; the port, 0 or 1
+SRB:            .res    8              ; SR_STATUS's snapshot, taken with interrupts off
 
-F_SERIO:        LDX     PX
-                BEQ     @op            ; X = 0: A is the operation
-                JSR     PGET           ; the block's +0; PP then at +1
+.segment "BDOS2"
+
+F_SERIO:        STZ     SRP
+                LDX     PX
+                BEQ     @op            ; X = 0: A is the operation, COM1's
+                JSR     PGET           ; +0; PP then at +1
 @op:            CMP     #SR_OPS
                 BCS     @ff
                 TAY
-                BEQ     SRINFO
+                BEQ     SRINFO         ; no port
                 LDX     PX
-                BEQ     @port0
-                PHY
-                JSR     PGET           ; +1, the port
+                BNE     @port
+                CPY     #SR_FLUSH + 1  ; X = 0: SR_STATUS and SR_FLUSH only
+                BCS     @ff
+                BRA     @go
+@port:          PHY
+                JSR     PGET           ; +1, the port; PP then at +2
                 PLY
                 CMP     #SR_PORTS
                 BCS     @ff
-@port0:         CPY     #SR_FLUSH
-                BEQ     SRFLUSH
-                BRA     SRSTAT
+                STA     SRP
+@go:            BIT     VIAL
+                BPL     @ff            ; no card, no port
+                TYA
+                ASL     A
+                TAX
+                JMP     (SROPS - 2,X)
 @ff:            JMP     RETFF
+SROPS:          .word   SRSTAT, SRFLUSH, SRSET, SRGET, SRMODEM, SRREAD, SRWRITE
 
-; SR_INFO: A = the ports (bit 0 COM1), X = the ring's size less 1; a block
-; gets them at +1 and +2.
-SRINFO:         LDX     PX
+; X the port, Y its registers' offset (the port times 8). Keeps A.
+SRXY:           PHA
+                LDA     SRP
+                TAX
+                ASL     A
+                ASL     A
+                ASL     A
+                TAY
+                PLA
+                RTS
+
+; The port's own SRPULL or RXFLUSH. Interrupts off for SRPULL.
+SRPULLP:        LDA     SRP
+                BNE     @two
+                JMP     SRPULL
+@two:           JMP     SRPULL2
+SRFLUP:         LDA     SRP
+                BNE     @two
+                JMP     RXFLUSH
+@two:           JMP     RXFLUSH2
+
+; SR_INFO: A = the ports, X = the ring's size less 1; a block gets them at
+; +1 and +2, and a FIFO's bytes at +3. No card: no ports.
+SRINFO:         LDA     #0
+                BIT     VIAL
+                BPL     @none
+                LDA     #SR_COM1 | SR_COM2
+@none:          STA     SRB
+                LDX     PX
                 BEQ     @ret
-                LDA     #SR_COM1
                 JSR     PPUT
                 LDA     #RXSIZE - 1
                 JSR     PPUT
-@ret:           LDA     #SR_COM1
+                LDA     #UART_FIFO
+                JSR     PPUT
+@ret:           LDA     SRB
                 LDX     #RXSIZE - 1
                 RTS
 
-; SR_STATUS: A = the bytes waiting, X = the flags (SF_*); a block gets +2
-; those waiting, +3 the room, +4-5 RXLOST, +6 the flags. One moment's.
+; SR_STATUS: the FIFO's bytes into the ring first (so the count is all that
+; waits), then one moment's: A = the bytes waiting, X = the flags (SF_*); a
+; block gets +2 those waiting, +3 the room, +4-5 RXLOST, +6 the flags, +7 the
+; errors seen since the last (cleared as told), +8 the transmit FIFO's room.
 SRSTAT:         PHP
                 SEI
-                LDA     RXHEAD
+                JSR     SRPULLP
+                JSR     SRXY
+                LDA     RXHEAD,X
                 SEC
-                SBC     RXTAIL
-                STA     T0
-                LDA     RXLOST
-                STA     T1
-                LDA     RXLOST + 1
-                STA     T2
-                LDA     RXFLG
-                AND     #RX_STOPPED
-                BEQ     @flags
+                SBC     RXTAIL,X
+                STA     SRB            ; waiting
+                EOR     #$FF           ; the room: 255 - waiting
+                STA     SRB + 1
+                TXA
+                ASL     A
+                PHX
+                TAX
+                LDA     RXLOST,X
+                STA     SRB + 2
+                LDA     RXLOST + 1,X
+                STA     SRB + 3
+                PLX
+                LDA     COM1 + UART_MSR,Y ; the lines, MSR's bits 4-7
+                AND     #SF_CTS | SF_DSR | SF_RI | SF_DCD
+                STA     SRB + 4
+                LDA     RXFLG,X
+                BPL     @run           ; RX_STOPPED is bit 7
                 LDA     #SF_STOPPED
-@flags:         STA     T3
+                TSB     SRB + 4
+                LDA     RXFLG,X
+@run:           AND     #RX_RTSHELD    ; SF_RTSHELD's place
+                ORA     SRB + 4
+                STA     SRB + 4
+                LDA     RXERR,X        ; told, so cleared
+                STA     SRB + 5
+                STZ     RXERR,X
+                LDA     COM1 + UART_LSR,Y
+                JSR     SRSEEN
+                AND     #UART_LSR_THRE
+                BEQ     @tx
+                LDA     #UART_FIFO     ; empty: the whole FIFO
+                BRA     @txr
+@tx:            LDA     TXFREE,X
+@txr:           STA     SRB + 6
                 PLP
                 LDX     PX
                 BEQ     @ret
-                LDA     T0
+                LDY     #0
+@put:           LDA     SRB,Y
                 JSR     PPUT
-                LDA     #RXSIZE - 1
-                SEC
-                SBC     T0
-                JSR     PPUT
-                LDA     T1
-                JSR     PPUT
-                LDA     T2
-                JSR     PPUT
-                LDA     T3
-                JSR     PPUT
-@ret:           LDA     T0
-                LDX     T3
+                INY
+                CPY     #7
+                BNE     @put
+@ret:           LDA     SRB
+                LDX     SRB + 4
+                RTS
+.assert SF_RTSHELD = RX_RTSHELD, error, "SR_STATUS ORs RXFLG's RX_RTSHELD in as SF_RTSHELD"
+
+; An LSR read outside the receive paths: its errors kept (RXERR), an OE
+; counted in RXLOST. A the LSR, X the port; keeps A and Y. Interrupts off.
+SRSEEN:         PHA
+                AND     #UART_LSR_ERR
+                BEQ     @done
+                ORA     RXERR,X
+                STA     RXERR,X
+                AND     #UART_LSR_OE
+                BEQ     @done
+                PHX
+                TXA
+                ASL     A
+                TAX
+                INC     RXLOST,X
+                BNE     @lo
+                INC     RXLOST + 1,X
+@lo:            PLX
+@done:          PLA
                 RTS
 
-; SR_FLUSH: RXFLUSH, in block 62 (W3 on it for the call). A = X = 0.
-SRFLUSH:        CALLRES RXFLUSH
+; SR_FLUSH: the port's RXFLUSH. A = X = 0.
+SRFLUSH:        JSR     SRFLUP
                 LDA     #0
                 TAX
+                RTS
+
+; SR_SETLINE: +2-3 the divisor (0 refused), +4 the format (LCR's bits 0-5),
+; +5 the flow control (SL_NONE, SL_RTSCTS; else refused). Flow off lets a
+; held RTS up. A = X = 0. (The warm boot puts the line back: SERLINE.)
+SRSET:          JSR     PGET
+                STA     SRB
+                JSR     PGET
+                STA     SRB + 1
+                ORA     SRB
+                BEQ     @ff            ; divisor 0
+                JSR     PGET
+                AND     #UART_LCR_FMT
+                STA     SRB + 2
+                JSR     PGET
+                CMP     #SL_RTSCTS + 1
+                BCS     @ff
+                STA     SRB + 3
+                PHP
+                SEI
+                JSR     SRXY
+                LDA     #UART_LCR_DLAB
+                STA     COM1 + UART_LCR,Y
+                LDA     SRB
+                STA     COM1 + UART_DLL,Y
+                LDA     SRB + 1
+                STA     COM1 + UART_DLM,Y
+                LDA     SRB + 2
+                STA     COM1 + UART_LCR,Y
+                LDA     SRB + 3
+                STA     SERFLOW,X
+                BNE     @done
+                JSR     SRRTSUP        ; no flow control: RTS not held for the ring
+@done:          PLP
+                LDA     #0
+                TAX
+                RTS
+@ff:            JMP     RETFF
+
+; RTS up and not held (RX_RTSHELD clear, SERMCR's RTS set, MCR written). X
+; the port, Y its offset; interrupts off.
+SRRTSUP:        LDA     RXFLG,X
+                AND     #<~RX_RTSHELD
+                STA     RXFLG,X
+                LDA     SERMCR,X
+                ORA     #UART_MCR_RTS
+                STA     SERMCR,X
+                STA     COM1 + UART_MCR,Y
+                RTS
+
+; SR_GETLINE: the divisor at +2-3, the format at +4, the flow control at +5,
+; as the chip and OODOS have them now. A = X = 0.
+SRGET:          PHP
+                SEI
+                JSR     SRXY
+                LDA     COM1 + UART_LCR,Y
+                STA     SRB + 2
+                ORA     #UART_LCR_DLAB
+                STA     COM1 + UART_LCR,Y
+                LDA     COM1 + UART_DLL,Y
+                STA     SRB
+                LDA     COM1 + UART_DLM,Y
+                STA     SRB + 1
+                LDA     SRB + 2
+                STA     COM1 + UART_LCR,Y
+                LDA     SERFLOW,X
+                AND     #1
+                STA     SRB + 3
+                PLP
+                LDA     SRB
+                JSR     PPUT
+                LDA     SRB + 1
+                JSR     PPUT
+                LDA     SRB + 2
+                AND     #UART_LCR_FMT
+                JSR     PPUT
+                LDA     SRB + 3
+                JSR     PPUT
+                LDA     #0
+                TAX
+                RTS
+
+; SR_MODEM: +2's SM_DTR to DTR; its SM_RTS to RTS while flow control is off
+; (with it on, RTS is the ring's). A = the lines now (SF_CTS ... SF_DCD), X = 0.
+SRMODEM:        JSR     PGET
+                STA     SRB
+                PHP
+                SEI
+                JSR     SRXY
+                LDA     #UART_MCR_DTR | UART_MCR_RTS
+                LDY     SERFLOW,X
+                BEQ     @mask
+                LDA     #UART_MCR_DTR  ; flow on: RTS left as the ring has it
+@mask:          STA     SRB + 1        ; the bits this sets
+                EOR     #$FF
+                AND     SERMCR,X
+                STA     SRB + 2
+                LDA     SRB
+                AND     SRB + 1
+                ORA     SRB + 2
+                STA     SERMCR,X
+                JSR     SRXY           ; Y again (LDY above)
+                STA     COM1 + UART_MCR,Y
+                LDA     COM1 + UART_MSR,Y
+                PLP
+                AND     #SF_CTS | SF_DSR | SF_RI | SF_DCD
+                LDX     #0
+                RTS
+.assert SM_DTR = UART_MCR_DTR && SM_RTS = UART_MCR_RTS, error, "SR_MODEM's bits are MCR's"
+
+; SR_READ: a byte from the port's ring, no wait (the FIFO's pulled in first
+; when it is empty): A = it, X = 0; or X = $FF with none. Taking it lets a
+; held RTS up at RX_HIGH, and a stopped receiver go again, as TTYIN does.
+SRREAD:         PHP
+                SEI
+                JSR     SRXY
+                LDA     RXHEAD,X
+                CMP     RXTAIL,X
+                BNE     @take
+                JSR     SRPULLP
+                JSR     SRXY
+                LDA     RXHEAD,X
+                CMP     RXTAIL,X
+                BNE     @take
+                PLP
+                LDA     #0
+                LDX     #$FF
+                RTS
+@take:          STZ     T0             ; the ring: RXBUF, COM2's a page on
+                TXA
+                CLC
+                ADC     #>RXBUF
+                STA     T1
+                LDA     RXTAIL,X
+                PHY
+                TAY
+                LDA     (T0),Y
+                PLY
+                STA     SRB
+                INC     RXTAIL,X       ; the consumer's index
+                LDA     #RX_RTSHELD
+                AND     RXFLG,X
+                BEQ     @pull
+                LDA     RXTAIL,X       ; the room: tail - head - 1
+                CLC
+                SBC     RXHEAD,X
+                CMP     #RX_HIGH
+                BCC     @pull
+                JSR     SRRTSUP
+@pull:          LDA     RXFLG,X
+                BPL     @done          ; RX_STOPPED
+                JSR     SRPULLP
+@done:          PLP
+                LDA     SRB
+                LDX     #0
+                RTS
+.assert RXBUF2 = RXBUF + $100, error, "COM2's ring a page on from COM1's"
+
+; SR_WRITE: +2 the byte into the port's transmit FIFO, no wait: A = 0 sent;
+; 1 not, with no room (TXFREE 0 and THRE clear) or, flow control on, CTS low.
+; X = 0.
+SRWRITE:        JSR     PGET
+                STA     SRB
+                PHP
+                SEI
+                JSR     SRXY
+                LDA     SERFLOW,X
+                BEQ     @free
+                LDA     COM1 + UART_MSR,Y
+                AND     #UART_MSR_CTS
+                BEQ     @no
+@free:          LDA     TXFREE,X
+                BNE     @room
+                LDA     COM1 + UART_LSR,Y
+                JSR     SRSEEN
+                AND     #UART_LSR_THRE
+                BEQ     @no
+                LDA     #UART_FIFO
+                STA     TXFREE,X
+@room:          DEC     TXFREE,X
+                LDA     SRB
+                STA     COM1 + UART_THR,Y
+                PLP
+                LDA     #0
+                TAX
+                RTS
+@no:            PLP
+                LDA     #1
+                LDX     #0
                 RTS

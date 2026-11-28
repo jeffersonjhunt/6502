@@ -563,11 +563,12 @@ TEST(with_no_event_area_nothing_is_written_where_one_was)
 
 TEST(function_85_says_the_ring_s_state_and_flushes_it)
 {
-    // R3-R5: T3's overflow (400 paced bytes into a full ring), then SERTEST's S: SR_INFO; SR_STATUS stopped,
-    // 255 waiting, no room, 1 overrun seen (the chip's OE, seen by the first LSR read after it: TTYPUT's, as the
-    // INFO lines go out); one byte read, so SRPULL takes one of the FIFO's 16: 255 waiting again, stopped again
-    // (15 still in the FIFO); port 1 and operation 3 refused; SR_FLUSH: empty, the count 0; and the line takes
-    // bytes again.
+    // R3-R5 (function 85 as OODOS 0.23 lays it out): T3's overflow (400 paced bytes into a full ring), then
+    // SERTEST's S: SR_INFO, both ports; SR_STATUS stopped and RTS held, 255 waiting, no room, 1 overrun seen (the
+    // chip's OE, seen by the first LSR read after it: TTYPUT's, as the INFO lines go out) and SF_OVERRUN among the
+    // errors; one byte read, so SRPULL takes one of the FIFO's 16: 255 waiting again, stopped again (15 still in
+    // the FIFO), the errors told so cleared; port 2 and operation 8 refused; SR_FLUSH: empty, the count 0, RTS
+    // up; and the line takes bytes again.
     CcpRig r;
     REQUIRE(r.ok);
     const std::string data = pattern(400, 11), after = pattern(50, 12);
@@ -579,20 +580,105 @@ TEST(function_85_says_the_ring_s_state_and_flushes_it)
     const std::string o = ran(r, from);
     char got[8];
     std::snprintf(got, sizeof got, "%02X", static_cast<uint8_t>(data[0]));
-    CHECK_EQ(field(o, "INFO"), std::string("01 FF"));
-    CHECK_EQ(field(o, "INFOB"), std::string("01FF"));
-    CHECK_EQ(field(o, "ST"), std::string("FF 01"));
-    CHECK_EQ(field(o, "STB"), std::string("FF00010001"));
+    CHECK_EQ(field(o, "INFO"), std::string("03 FF"));
+    CHECK_EQ(field(o, "INFOB"), std::string("03FF10")); // COM1 and COM2, the ring's 255, the FIFO's 16
+    CHECK_EQ(field(o, "ST"), std::string("FF B3"));       // stopped, RTS held, CTS, DSR and DCD
+    CHECK_EQ(field(o, "STB").substr(0, 12), std::string("FF000100B302")); // +7: the overrun (+8, the transmit room, varies)
     CHECK_EQ(field(o, "GOT"), std::string(got));
-    CHECK_EQ(field(o, "ST2"), std::string("FF 01"));
-    CHECK_EQ(field(o, "STB2"), std::string("FF00010001"));
-    CHECK_EQ(field(o, "BAD1"), std::string("FF FF"));
-    CHECK_EQ(field(o, "BAD3"), std::string("FF FF"));
+    CHECK_EQ(field(o, "ST2"), std::string("FF B3"));
+    CHECK_EQ(field(o, "STB2").substr(0, 12), std::string("FF000100B300")); // the errors told, so cleared
+    CHECK_EQ(field(o, "BAD2"), std::string("FF FF"));
+    CHECK_EQ(field(o, "BAD8"), std::string("FF FF"));
     CHECK_EQ(field(o, "FL"), std::string("00 00"));
-    CHECK_EQ(field(o, "ST3"), std::string("00 00"));
-    CHECK_EQ(field(o, "STB3"), std::string("00FF000000"));
+    CHECK_EQ(field(o, "ST3"), std::string("00 B0"));
+    CHECK_EQ(field(o, "STB3").substr(0, 12), std::string("00FF0000B000"));
     CHECK_EQ(field(o, "N"), sums(after));
     CHECK_EQ(r.com().overruns(), 129u);
+}
+
+// ---- U7: function 85 as OODOS 0.23 lays it out -----------------------------------------------------------
+
+TEST(sr_setline_reaches_the_divisor_and_lcr_and_sr_getline_reads_them_back)
+{
+    // U7: SR_SETLINE on COM2 (port 1): the divisor 12 (9,600), format $1A (7 bits, even parity), flow RTS/CTS: DLL,
+    // DLM and LCR as given, GETLINE's +2-5 the same; the divisor 0 and a flow of 2 refused; the warm boot puts
+    // TTY2's 19,200 8-N-1 back. Must fail with DLL and DLM swapped.
+    CcpRig r;
+    REQUIRE(r.ok);
+    const size_t from = start(r, "sertest.com", " L01");
+    const std::string o = ran(r, from);
+    CHECK_EQ(field(o, "SL"), std::string("00 00"));
+    CHECK_EQ(field(o, "GL"), std::string("0C001A01"));
+    CHECK_EQ(field(o, "SL0"), std::string("FF FF"));
+    CHECK_EQ(field(o, "SLF"), std::string("FF FF"));
+    CHECK_EQ(r.com(1).divisor(), 6); // the warm boot's
+    CHECK_EQ(r.com(1).lcr(), 0x03);
+}
+
+TEST(sr_setline_sets_the_chip_as_asked)
+{
+    // U7: the same, the chip looked at while the program is still running (before the warm boot).
+    CcpRig r;
+    REQUIRE(r.ok);
+    const size_t from = start(r, "sertest.com", " L01");
+    REQUIRE(r.until("\r\nGL ", ms(3000), from));
+    CHECK_EQ(r.com(1).divisor(), 12);
+    CHECK_EQ(r.com(1).lcr(), 0x1A);
+    ran(r, from);
+}
+
+TEST(sr_status_pulls_the_fifo_first_and_its_errors_clear_once_told)
+{
+    // U7: five bytes held in COM2's FIFO with its interrupt off (behind OODOS's back), one with a parity error:
+    // SR_STATUS takes them in first, so it says 5 waiting (EW), and its +7 says SF_PARITY the first time (E1) and
+    // nothing the second (E2). Must fail with no pull (0 waiting, no error seen), and with the errors never
+    // cleared (E2 $04).
+    CcpRig r;
+    REQUIRE(r.ok);
+    const size_t from = start(r, "sertest.com", " E04");
+    r.run(ms(20));
+    r.machine->bus().write(0xC309, 0x00); // COM2's IER 0
+    for (const uint8_t b : {'a', 'b', 'c'})
+        REQUIRE(r.com(1).receive(b));
+    REQUIRE(r.com(1).receive('d', UartChannel::LSR_PE));
+    REQUIRE(r.com(1).receive('e'));
+    const std::string o = ran(r, from);
+    CHECK_EQ(field(o, "EW"), std::string("05"));
+    CHECK_EQ(field(o, "E1"), std::string("04"));
+    CHECK_EQ(field(o, "E2"), std::string("00"));
+}
+
+TEST(sr_write_and_sr_read_dont_wait_and_sr_modem_sets_dtr)
+{
+    // U7: SR_WRITE on COM2 takes 16 bytes at once (the FIFO's room, as OODOS counts it) and refuses the 17th with
+    // 1 rather than wait; SR_READ with nothing waiting says X = $FF at once; SR_MODEM with SM_DTR alone (COM2's
+    // flow off) leaves MCR DTR and OUT2, RTS dropped, and gives the lines (CTS, DSR, DCD: $B0). Must fail with
+    // SR_WRITE waiting for room.
+    CcpRig r;
+    REQUIRE(r.ok);
+    const size_t from = start(r, "sertest.com", " W01");
+    const std::string o = ran(r, from);
+    CHECK_EQ(field(o, "WN"), std::string("10"));
+    CHECK_EQ(field(o, "WR"), std::string("01 00"));
+    CHECK_EQ(field(o, "RN"), std::string("00"));
+    CHECK_EQ(field(o, "MO"), std::string("B0 00"));
+}
+
+TEST(sr_info_says_no_ports_without_the_card)
+{
+    // U7: SR_INFO with VIAL 0, as CLKINIT leaves it with no serial card (put there while the program is busy, and
+    // back after): no ports, the ring's size as ever. Must fail with SR_INFO not looking.
+    CcpRig r;
+    REQUIRE(r.ok);
+    const uint32_t vial = SYS_BLOCK_PHYS + sym("VIAL");
+    const uint8_t was = r.phys(vial);
+    const size_t from = start(r, "sertest.com", " I04");
+    r.run(ms(20));
+    r.poke(vial, 0);
+    REQUIRE(r.until("\r\nINFO ", ms(3000), from));
+    r.poke(vial, was);
+    const std::string o = ran(r, from);
+    CHECK_EQ(field(o, "INFO"), std::string("00 FF"));
 }
 
 // ---- review round 1 ------------------------------------------------------------------------------------
@@ -629,7 +715,7 @@ TEST(a_byte_arriving_at_the_flush_s_fifo_reset_is_dropped_and_leaves_no_interrup
     CHECK(injected);
     CHECK_EQ(r.machine->bus().peek(0xC5B0), 0x0F); // still: no DEAFEN for the flush's byte
     const std::string o = ran(r, from);
-    CHECK_EQ(field(o, "ST3"), std::string("00 00"));
+    CHECK_EQ(field(o, "ST3"), std::string("00 B0")); // nothing waiting; CTS, DSR and DCD
     CHECK_EQ(field(o, "N").substr(0, 4), std::string("0000"));
 }
 

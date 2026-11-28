@@ -12,11 +12,22 @@
 ;       Fletcher sums (A the bytes' sum, B the sum of A after each, both
 ;       modulo 65,536); S7 xx, function 7 after
 ;   P   R's, then busy and read again: N2 nnnn A2 aaaa B2 bbbb
-;   S   busy, then function 85 (O_SERIAL): INFO aa xx, INFOB pp ss (SR_INFO,
-;       with no block and with one); ST aa xx and STB, SR_STATUS's +2-+6
-;       (waiting, room, lost low and high, flags); one byte by function 3,
-;       GOT cc; ST2 and STB2 after it; BAD1 aa xx (port 1), BAD3 aa xx
-;       (operation 3); FL aa xx (SR_FLUSH), ST3 and STB3; then R's reading
+;   S   busy, then function 85 (O_SERIAL, OODOS 0.23's layout): INFO aa xx,
+;       INFOB pp ss ff (SR_INFO, with no block and with one); ST aa xx and
+;       STB, SR_STATUS's +2-+8 (waiting, room, lost low and high, flags,
+;       errors, the transmit room) on COM1; one byte by function 3, GOT cc;
+;       ST2 and STB2 after it; BAD2 aa xx (port 2), BAD8 aa xx (operation
+;       8); FL aa xx (SR_FLUSH), ST3 and STB3; then R's reading
+;   L   busy, then COM2's line (port 1): SL aa xx (SR_SETLINE: divisor 12,
+;       format $1A, flow 1), GL dddd ff ll (SR_GETLINE's +2-5), SL0 aa xx (the
+;       divisor 0), SLF aa xx (flow 2); then R's reading
+;   E   busy, then SR_STATUS on COM2 twice: E1 ee and E2 ee, +7 each time
+;       (the errors, cleared as told), and EW nn, +2 (waiting); then R's
+;   W   busy, then SR_WRITE on COM2, the bytes $41 on until one isn't taken
+;       or 40 are: WN nn (taken) WR aa xx (the last call); then SR_READ on
+;       COM2 until X = $FF: RN nn (read), RS ssss (their sum); MO aa xx
+;       (SR_MODEM: DTR alone); then R's
+;   I   busy, then SR_INFO with no block: INFO aa xx; then R's
 ;   Z   busy, then the warm boot with nothing read
 ;   Q   S7 xx: function 7 at once, then the warm boot
 ;
@@ -78,6 +89,18 @@ start:  ldx     #1
         cmp     #'S'
         bne     :+
         jsr     case_s
+:       cmp     #'L'
+        bne     :+
+        jsr     case_l
+:       cmp     #'E'
+        bne     :+
+        jsr     case_e
+:       cmp     #'W'
+        bne     :+
+        jsr     case_w
+:       cmp     #'I'
+        bne     :+
+        jsr     info
 :       jsr     readall
         lda     #<sn
         ldx     #>sn
@@ -132,23 +155,11 @@ evopen: ldx     toff
         ldy     #O_FRAME
         jmp     BDOS
 
-; S: function 85 after busy (n units): INFO aa xx and INFOB pp ss (SR_INFO
-; with no block and with one); ST aa xx and STB, SR_STATUS's +2-+6 (waiting,
-; room, lost low and high, flags); one byte read by 3, GOT cc, and ST2 aa xx
-; STB2 the same after it; BAD1 aa xx (port 1), BAD3 aa xx (operation 3); FL
-; aa xx (SR_FLUSH), ST3 aa xx STB3; then R's reading: N A B, S7.
-case_s: lda     #SR_INFO
-        ldx     #0
-        ldy     #O_SERIAL
-        jsr     BDOS
-        phx
-        pha
-        lda     #<sinfo
-        ldx     #>sinfo
-        jsr     PUTS
-        pla
-        plx
-        jsr     pair
+; S: function 85 after busy (n units): INFO aa xx and INFOB pp ss ff (SR_INFO
+; with no block and with one); ST aa xx and STB, SR_STATUS's +2-+8; one byte
+; read by 3, GOT cc, and ST2 aa xx STB2 the same after it; BAD2 aa xx (port
+; 2), BAD8 aa xx (operation 8); FL aa xx (SR_FLUSH), ST3 aa xx STB3.
+case_s: jsr     info
         lda     #SR_INFO
         sta     srblk
         lda     #<srblk
@@ -158,10 +169,12 @@ case_s: lda     #SR_INFO
         lda     #<sinfob
         ldx     #>sinfob
         jsr     PUTS
-        lda     srblk + 1
-        jsr     HEX2
-        lda     srblk + 2
-        jsr     HEX2
+        ldx     #3
+        lda     #<(srblk + 1)
+        sta     PTR
+        lda     #>(srblk + 1)
+        sta     PTR + 1
+        jsr     HEXN
         jsr     CRLF
         lda     #<sst
         ldx     #>sst
@@ -178,18 +191,13 @@ case_s: lda     #SR_INFO
         lda     #<sst2
         ldx     #>sst2
         jsr     status
-        lda     #SR_STATUS              ; port 1: none
-        sta     srblk
-        lda     #1
-        sta     srblk + 1
-        lda     #<srblk
-        ldx     #>srblk
-        ldy     #O_SERIAL
-        jsr     BDOS
+        lda     #SR_STATUS              ; port 2: none
+        ldx     #2
+        jsr     op85
         phx
         pha
-        lda     #<sbad1
-        ldx     #>sbad1
+        lda     #<sbad2
+        ldx     #>sbad2
         jsr     PUTS
         pla
         plx
@@ -200,19 +208,15 @@ case_s: lda     #SR_INFO
         jsr     BDOS
         phx
         pha
-        lda     #<sbad3
-        ldx     #>sbad3
+        lda     #<sbad8
+        ldx     #>sbad8
         jsr     PUTS
         pla
         plx
         jsr     pair
         lda     #SR_FLUSH
-        sta     srblk
-        stz     srblk + 1
-        lda     #<srblk
-        ldx     #>srblk
-        ldy     #O_SERIAL
-        jsr     BDOS
+        ldx     #0
+        jsr     op85
         phx
         pha
         lda     #<sfl
@@ -225,6 +229,184 @@ case_s: lda     #SR_INFO
         ldx     #>sst3
         jsr     status
         rts
+
+; INFO aa xx: SR_INFO with no block.
+info:   lda     #SR_INFO
+        ldx     #0
+        ldy     #O_SERIAL
+        jsr     BDOS
+        phx
+        pha
+        lda     #<sinfo
+        ldx     #>sinfo
+        jsr     PUTS
+        pla
+        plx
+        jmp     pair
+
+; Function 85 by srblk: A the operation, X the port, srblk + 2 on already
+; set. @return A/X as 85 gives them.
+op85:   sta     srblk
+        stx     srblk + 1
+        lda     #<srblk
+        ldx     #>srblk
+        ldy     #O_SERIAL
+        jmp     BDOS
+
+; "label aa xx" for 85 at A (its label's address in PTR first).
+say85:  phx
+        pha
+        lda     PTR
+        ldx     PTR + 1
+        jsr     PUTS
+        pla
+        plx
+        jmp     pair
+
+; L: COM2's line set, read back, and two refusals.
+case_l: lda     #12                     ; 9,600
+        sta     srblk + 2
+        stz     srblk + 3
+        lda     #$1A                    ; 7 bits, even parity, 1 stop
+        sta     srblk + 4
+        lda     #SL_RTSCTS
+        sta     srblk + 5
+        lda     #SR_SETLINE
+        ldx     #1
+        jsr     op85
+        ldy     #<ssl
+        sty     PTR
+        ldy     #>ssl
+        sty     PTR + 1
+        jsr     say85
+        lda     #SR_GETLINE
+        ldx     #1
+        jsr     op85
+        lda     #<sgl
+        ldx     #>sgl
+        jsr     PUTS
+        ldx     #4
+        jsr     srhex
+        stz     srblk + 2               ; the divisor 0
+        lda     #SR_SETLINE
+        ldx     #1
+        jsr     op85
+        ldy     #<ssl0
+        sty     PTR
+        ldy     #>ssl0
+        sty     PTR + 1
+        jsr     say85
+        lda     #12
+        sta     srblk + 2
+        lda     #2                      ; a flow that isn't one
+        sta     srblk + 5
+        lda     #SR_SETLINE
+        ldx     #1
+        jsr     op85
+        ldy     #<sslf
+        sty     PTR
+        ldy     #>sslf
+        sty     PTR + 1
+        jmp     say85
+
+; E: COM2's status twice: the errors at +7, then none.
+case_e: lda     #SR_STATUS
+        ldx     #1
+        jsr     op85
+        lda     srblk + 7
+        pha
+        lda     srblk + 2
+        sta     cnt
+        lda     #SR_STATUS
+        ldx     #1
+        jsr     op85
+        lda     #<se1
+        ldx     #>se1
+        jsr     PUTS
+        pla
+        jsr     HEX2
+        jsr     CRLF
+        lda     #<se2
+        ldx     #>se2
+        jsr     PUTS
+        lda     srblk + 7
+        jsr     HEX2
+        jsr     CRLF
+        lda     #<sew
+        ldx     #>sew
+        jsr     PUTS
+        lda     cnt
+        jsr     HEX2
+        jmp     CRLF
+
+; W: COM2's writes until one isn't taken (or 40), then its reads until none.
+case_w: stz     cnt
+@w:     lda     cnt
+        clc
+        adc     #$41
+        sta     srblk + 2
+        lda     #SR_WRITE
+        ldx     #1
+        jsr     op85
+        sta     suma                    ; the last call's
+        stx     suma + 1
+        cmp     #0
+        bne     @wend
+        inc     cnt
+        lda     cnt
+        cmp     #40
+        bne     @w
+@wend:  lda     #<swn
+        ldx     #>swn
+        jsr     PUTS
+        lda     cnt
+        jsr     HEX2
+        jsr     CRLF
+        ldy     #<swr
+        sty     PTR
+        ldy     #>swr
+        sty     PTR + 1
+        lda     suma
+        ldx     suma + 1
+        jsr     say85
+        stz     cnt
+        stz     sumb
+        stz     sumb + 1
+@r:     lda     #SR_READ
+        ldx     #1
+        jsr     op85
+        cpx     #$FF
+        beq     @rend
+        clc
+        adc     sumb
+        sta     sumb
+        bcc     :+
+        inc     sumb + 1
+:       inc     cnt
+        bne     @r
+@rend:  lda     #<srn
+        ldx     #>srn
+        jsr     PUTS
+        lda     cnt
+        jsr     HEX2
+        jsr     CRLF
+        lda     #<srs
+        ldx     #>srs
+        jsr     PUTS
+        lda     sumb
+        ldx     sumb + 1
+        jsr     HEX4
+        jsr     CRLF
+        lda     #SM_DTR
+        sta     srblk + 2
+        lda     #SR_MODEM
+        ldx     #1
+        jsr     op85
+        ldy     #<smo
+        sty     PTR
+        ldy     #>smo
+        sty     PTR + 1
+        jmp     say85
 
 ; "label aa xx" for SR_STATUS on port 0 by a block, then "labelB" and its +2-+6.
 status: sta     PTR
@@ -245,7 +427,7 @@ status: sta     PTR
         plx
         jsr     pair
         jsr     nextl                  ; its second label
-        ldx     #5
+        ldx     #7
         ; fall through
 ; X bytes of srblk from +2 as hex, CR LF.
 srhex:  lda     #<(srblk + 2)
@@ -405,13 +587,25 @@ sst:    .byte   "ST $", "STB $"
 sst2:   .byte   "ST2 $", "STB2 $"
 sst3:   .byte   "ST3 $", "STB3 $"
 sgot:   .byte   "GOT $"
-sbad1:  .byte   "BAD1 $"
-sbad3:  .byte   "BAD3 $"
+sbad2:  .byte   "BAD2 $"
+sbad8:  .byte   "BAD8 $"
+ssl:    .byte   "SL $"
+sgl:    .byte   "GL $"
+ssl0:   .byte   "SL0 $"
+sslf:   .byte   "SLF $"
+se1:    .byte   "E1 $"
+se2:    .byte   "E2 $"
+sew:    .byte   "EW $"
+swn:    .byte   "WN $"
+swr:    .byte   "WR $"
+srn:    .byte   "RN $"
+srs:    .byte   "RS $"
+smo:    .byte   "MO $"
 sfl:    .byte   "FL $"
 
         .data
 scbblk: .byte   $22, 0, 0, 0           ; function 49: CONIN:'s vector
-srblk:  .res    7                      ; function 85's block
+srblk:  .res    9                      ; function 85's block
 evblk:  .byte   FT_OPEN
         .word   AREA
         .byte   16                     ; the size: 16, or 0 (256)
