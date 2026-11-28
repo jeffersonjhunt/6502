@@ -19,7 +19,6 @@
 ;       (operation 3); FL aa xx (SR_FLUSH), ST3 and STB3; then R's reading
 ;   Z   busy, then the warm boot with nothing read
 ;   Q   S7 xx: function 7 at once, then the warm boot
-;   C   CMD cc: the 6551's command register as the program finds it
 ;
 ; A fourth character, for R, P and Z, opens an event area at AREA ($2000,
 ; W0's block 0) first: 1 one of layout 1 (16 bytes), 2 one of layout 2 (256),
@@ -68,9 +67,6 @@ start:  ldx     #1
         bne     :+
         jsr     s7
         jmp     WBOOT
-:       cmp     #'C'
-        bne     :+
-        jmp     case_c
 :       pha
         jsr     evopen
         jsr     crtonly
@@ -135,15 +131,6 @@ evopen: ldx     toff
         ldx     #>evblk
         ldy     #O_FRAME
         jmp     BDOS
-
-; C: the 6551's command register, CMD cc.
-case_c: lda     #<scmd
-        ldx     #>scmd
-        jsr     PUTS
-        lda     ACIA_CMD
-        jsr     HEX2
-        jsr     CRLF
-        jmp     WBOOT
 
 ; S: function 85 after busy (n units): INFO aa xx and INFOB pp ss (SR_INFO
 ; with no block and with one); ST aa xx and STB, SR_STATUS's +2-+6 (waiting,
@@ -412,7 +399,6 @@ s7:     lda     #<ss7
 sn:     .byte   "N $", " A $", " B $"
 sn2:    .byte   "N2 $", " A2 $", " B2 $"
 ss7:    .byte   "S7 $"
-scmd:   .byte   "CMD $"
 sinfo:  .byte   "INFO $"
 sinfob: .byte   "INFOB $"
 sst:    .byte   "ST $", "STB $"

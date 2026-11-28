@@ -581,13 +581,13 @@ U2:
                 jmp     SCROFF
 @r:             rts
 
-; SR1: the serial card's ID, $61; the emulator's stand-in 6551 has none.
+; SR1: the serial card's ID, $61 (module 6, revision 1).
 SR1:
                 TB      "SR1  THE SERIAL CARD'S ID"
                 lda     HW_REV + 6
                 cmp     #1
                 beq     @card
-                TS      "THE STAND-IN 6551 (NO ID REGISTER)"
+                TS      "NO SERIAL CARD"
                 rts
 @card:          inc     T_ANY
                 SAY     " $61"
@@ -683,8 +683,11 @@ SR2:
 @same:          pla
                 rts
 
-; SR4: the TL16C552A's COM2 in its internal loopback (MCR bit 4), once the
-; card exists (the line's text avoids the word LOOP, the header's for a loop).
+; SR4: the TL16C552A's COM2 in its internal loopback (MCR bit 4): 256 bytes,
+; 0-255, each sent at 115,200 baud and read back, then COM2's line put back as
+; it was (its LCR, divisor, MCR and IER; FCR, which can't be read, from IIR's
+; bits 7-6). COM1, the console, isn't touched. (The line's text avoids the
+; word LOOP, the header's for a loop.)
 SR4:
                 TB      "SR4  THE TL16C552A'S COM2 SENDING TO ITSELF"
                 lda     HW_REV + 6
@@ -692,8 +695,97 @@ SR4:
                 beq     @card
                 TS      "NO TL16C552A CARD"
                 rts
-@card:          TS      "NOT IN THIS BUILD"
-                rts
+@card:          inc     T_ANY
+                lda     COM2 + UART_IER
+                pha
+                stz     COM2 + UART_IER
+                lda     COM2 + UART_MCR
+                pha
+                lda     COM2 + UART_IIR ; bits 7-6: the FIFOs were on
+                pha
+                lda     COM2 + UART_LCR
+                pha
+                ora     #UART_LCR_DLAB
+                sta     COM2 + UART_LCR
+                lda     COM2 + UART_DLL
+                pha
+                lda     COM2 + UART_DLM
+                pha
+                lda     #1             ; 115,200
+                sta     COM2 + UART_DLL
+                stz     COM2 + UART_DLM
+                lda     #UART_LCR_8N1
+                sta     COM2 + UART_LCR
+                lda     #UART_FCR_ON | UART_FCR_RXRST | UART_FCR_TXRST
+                sta     COM2 + UART_FCR
+                lda     #UART_MCR_LOOP
+                sta     COM2 + UART_MCR
+                lda     COM2 + UART_LSR ; any error flag cleared
+                ldx     #0             ; the byte sent
+@byte:          lda     COM2 + UART_LSR
+                and     #UART_LSR_THRE
+                beq     @byte
+                stx     COM2 + UART_THR
+                ldy     #0             ; about 2,800 cycles for it to come back (622 at 115,200)
+@wait:          lda     COM2 + UART_LSR
+                and     #UART_LSR_DR
+                bne     @back
+                dey
+                bne     @wait
+                bra     @lost
+@back:          lda     COM2 + UART_RBR
+                sta     T_D            ; what came back
+                stx     T_D + 1        ; what was sent
+                cpx     T_D
+                bne     @wrong
+                inx
+                bne     @byte
+                lda     #0             ; all 256: no fault
+                bra     @put
+@lost:          stx     T_D + 1
+                lda     #1
+                bra     @put
+@wrong:         lda     #2
+@put:           sta     T_GOOD         ; the result, while the line goes back
+                lda     #UART_FCR_ON | UART_FCR_RXRST | UART_FCR_TXRST
+                sta     COM2 + UART_FCR ; nothing of the test's left in either FIFO
+                lda     #UART_LCR_DLAB
+                sta     COM2 + UART_LCR
+                pla
+                sta     COM2 + UART_DLM
+                pla
+                sta     COM2 + UART_DLL
+                pla
+                sta     COM2 + UART_LCR
+                pla                    ; IIR's bits 7-6
+                and     #$C0
+                bne     @fifo
+                stz     COM2 + UART_FCR ; they were off
+@fifo:          pla
+                sta     COM2 + UART_MCR
+                pla
+                sta     COM2 + UART_IER
+                lda     T_GOOD
+                beq     @pass
+                cmp     #1
+                beq     @nolost
+                jsr     TDET
+                SAY     "SENT $"
+                lda     T_D + 1
+                jsr     HEX2
+                SAY     ", CAME BACK $"
+                lda     T_D
+                jsr     HEX2
+                jsr     CRLF
+                jmp     SCROFF
+@nolost:        jsr     TDET
+                SAY     "SENT $"
+                lda     T_D + 1
+                jsr     HEX2
+                SAY     ", NOTHING CAME BACK"
+                jsr     CRLF
+                jmp     SCROFF
+@pass:          jmp     TPASS
 
 ; P1: the panel's switches and its HALT/ENABLE and S INST/S BUS CYCLE: INFO.
 P1:
@@ -980,10 +1072,10 @@ U3:
                 jsr     TZERO
 @w:             lda     USB_KEY
                 bmi     @key
-                lda     ACIA_STATUS
-                and     #$08
+                lda     COM1 + UART_LSR
+                and     #UART_LSR_DR
                 beq     @t
-                lda     ACIA_DATA
+                lda     COM1 + UART_RBR
                 and     #$7F
                 jsr     ESCAPED
                 bcs     @r
@@ -1021,10 +1113,10 @@ SEEALL:
                 bne     @more
                 clc
                 rts
-@more:          lda     ACIA_STATUS
-                and     #$08
+@more:          lda     COM1 + UART_LSR
+                and     #UART_LSR_DR
                 beq     @t
-                lda     ACIA_DATA
+                lda     COM1 + UART_RBR
                 and     #$7F
                 jsr     ESCAPED
                 bcs     @r

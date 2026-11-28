@@ -120,7 +120,7 @@
 .exportzp TYEAR, TMONTH, TDATE, SRCP, DSTP, DCOUNT
 .exportzp DMABANK, CURBANK, XPEND      ; WARM resets them
 .export TESC                           ; and TTYOUT's escape state
-.import RXHEAD, RXTAIL, SRPULL, RXFLUSH  ; serial.s's
+.import RXHEAD, RXTAIL, RXLOST, SRPULL, RXFLUSH  ; serial.s's
 
 DPB_LEN         = 17
 DPH_LEN         = 25
@@ -343,9 +343,9 @@ CRTIN:          JSR     CRTIST
                 RTS
 
 ; The serial line: its receive ring (serial.s), which the dispatcher fills
-; from the 6551 stand-in. With the receiver's interrupt off (the ring was
-; full, or the monitor's $0B, or a program's), a byte in the chip would
-; never come: SRPULL takes it and turns the interrupt on again, TTYIST
+; from the serial card's COM1. With its data interrupt off (the ring was
+; full, or the monitor's IER 0, or a program's), bytes in the FIFO would
+; never come: SRPULL takes them and turns the interrupt on again, TTYIST
 ; when the ring is empty and TTYIN after each byte it takes.
 TTYIST:         LDA     RXHEAD
                 CMP     RXTAIL
@@ -364,10 +364,10 @@ TTYIN:          JSR     TTYIST
                 JSR     TTYPULL
                 PLA
                 RTS
-; SRPULL if the receiver's interrupt is off, with interrupts off. Keeps Y.
-TTYPULL:        LDA     ACIA_CMD
-                AND     #ACIA_CMD_RXOFF
-                BEQ     @on
+; SRPULL if COM1's data interrupt is off, with interrupts off. Keeps Y.
+TTYPULL:        LDA     COM1 + UART_IER
+                AND     #UART_IER_DATA
+                BNE     @on
                 PHY
                 PHP
                 SEI
@@ -471,29 +471,45 @@ TTYDEC:         LDX     #'0' - 1       ; the tens
 @units:         PLA
                 ; fall through
 
-; The W65C51N's transmit-empty flag is stuck, so wait out the character, as
-; the ROM's ECHO does: 3 x 256 x 5 cycles, 3,840, over 10 bits at 19,200.
-; Uses A and Y.
-TTYPUT:         STA     ACIA_DATA
-                LDY     #3
-@outer:         LDA     #0
-@inner:         DEC     A
-                BNE     @inner
-                DEY
-                BNE     @outer
+; COM1's transmit FIFO empty (LSR's THRE), then the character into it, as
+; the ROM's ECHO does: a few cycles while the line keeps up, a character's
+; time (3,729 cycles at 19,200) when it doesn't. Reading LSR clears its OE,
+; so an overrun seen here is counted in RXLOST, as RXPUT counts one (with
+; interrupts off: the dispatcher's RXPUT counts there too). Uses A; keeps X
+; and Y.
+TTYPUT:         PHA
+@thre:          LDA     COM1 + UART_LSR
+                BIT     #UART_LSR_OE
+                BNE     @lost
+@ok:            AND     #UART_LSR_THRE
+                BEQ     @thre
+                PLA
+                STA     COM1 + UART_THR
                 RTS
+@lost:          PHP
+                SEI
+                INC     RXLOST
+                BNE     @one
+                INC     RXLOST + 1
+@one:           PLP
+                BRA     @ok
 
 DEVINI:         CMP     #DEV_CRT
                 BNE     @tty
                 JMP     CRTINIT
 @tty:           CMP     #DEV_TTY
                 BNE     @done
-                LDA     #$1F           ; 8-N-1, 19,200
-                STA     ACIA_CTRL
-                LDA     #$0B           ; no parity, no echo, the transmitter on (RTS low), its
-                STA     ACIA_CMD       ; interrupt off; the receiver's turned on by RXFLUSH
-                CALLRES RXFLUSH        ; the ring empty, the receiver's interrupt on: CMD $09
-@done:          RTS
+                LDA     #UART_LCR_DLAB ; COM1: 19,200 (the divisor 6), 8-N-1
+                STA     COM1 + UART_LCR
+                LDA     #UART_DIV19200
+                STA     COM1 + UART_DLL
+                STZ     COM1 + UART_DLM
+                LDA     #UART_LCR_8N1
+                STA     COM1 + UART_LCR
+                LDA     #UART_MCR_DTR | UART_MCR_RTS | UART_MCR_OUT2
+                STA     COM1 + UART_MCR
+                CALLRES RXFLUSH        ; the FIFOs on and the receive one emptied, the ring empty,
+@done:          RTS                    ;   the data interrupt on
 
 DEVTBL:         LDA     #<CHRTBL
                 LDX     #>CHRTBL

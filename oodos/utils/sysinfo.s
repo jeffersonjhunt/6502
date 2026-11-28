@@ -736,13 +736,6 @@ cards:  lda     #<scards
         ldx     #>sdashes
         jsr     puts
         lda     mod
-        cmp     #6
-        bne     @nf
-        lda     #<sstandin
-        ldx     #>sstandin
-        jsr     puts
-        bra     @next
-@nf:    lda     mod
         jsr     HW_NAME
         jsr     HW_PUTS
         lda     #<snotfound
@@ -1694,7 +1687,6 @@ scards: .byte   "CARDS$"
 scardhd: .byte  "  ADDR   ID   CARD                          REVISION$"
 NAMECOL = 30                            ; the revision's column after the name's start
 sdashes: .byte  "--   $"
-sstandin: .byte "serial: the stand-in 6551 (no ID register)$"
 snotfound: .byte ": not found$"
 sunknown: .byte " (not known to SYSINFO)$"
 svideo: .byte   "VIDEO      $"

@@ -1,44 +1,55 @@
 # 9 Serial and the VIA
 
-The serial card (module 6, `$C300`): COM1, COM2 and LPT on a TL16C552A, the stand-in 6551 until that card exists,
-and the W65C22S VIA at `$C340` with the two joystick ports.
+The serial card (module 6, `$C300`, ID `$61`): COM1, COM2 and LPT on a TL16C552A, the card's own registers, and the
+W65C22S VIA at `$C340` with the two joystick ports.
 
 The design record, for the reasons: [hw/design.md, "The VIA and the joystick
 ports"](../../hw/design.md#the-via-and-the-joystick-ports).
 
 ## COM1, COM2 and LPT
 
-Status: **proposed**
+Status: **emulated**
 
-The design's serial card has a TI TL16C552A: two 16550-style UARTs with 16-byte FIFOs, and a bidirectional
-parallel port. They are COM1, COM2 and LPT, as on a PC. A 1.8432 MHz crystal gives the PC's divisors, so 1 is
-115,200 baud and 12 is 9,600. A CPLD turns the 65C02's bus into the chip's /IOR and /IOW, and adds the card's own
-registers ([hw/design.md, "Input and Ports"](../../hw/design.md#input-and-ports)).
+The serial card has a TI TL16C552A: two 16550-style UARTs with 16-byte FIFOs, and a bidirectional parallel port.
+They are COM1, COM2 and LPT, as on a PC. A 1.8432 MHz crystal gives the PC's divisors, so 1 is 115,200 baud, 6 is
+19,200 and 12 is 9,600. A CPLD turns the 65C02's bus into the chip's /IOR and /IOW, and adds the card's own
+registers ([hw/design.md, "Input and Ports"](../../hw/design.md#input-and-ports)). COM1 is the console's serial
+line: the terminal app's terminal, or the WebUI's Terminal. COM2 has no host connection in the emulator yet.
 
-None of it is emulated. Today `$C300–$C37F` is the 6551 stand-in ([below](#the-stand-in-6551)) and the VIA. The
-VIA's `$C340–$C34F` answer as the table says, and none of the other addresses in this section do.
-
-The design's block:
+The block:
 
 | Range | What |
 |---|---|
-| `$C300–$C307` | COM1's eight registers, in the PC's order |
-| `$C308–$C30F` | COM2's, the same |
-| `$C310–$C312` | LPT: data, status and control, as at a PC's LPT base |
-| `$C320–$C323` | the card's registers |
-| `$C324` | DMASTREAM, which of the card's two DMA streams it asks for (B2's design) |
-| `$C340–$C34F` | the VIA, as emulated now ([below](#the-via-and-the-joystick-ports)) |
-| `$C37F` | the card's ID |
+| `$C300–$C307` | COM1's eight registers, in the PC's order ([COM1](#reg-c300)) |
+| `$C308–$C30F` | COM2's, the same ([COM2](#reg-c308)) |
+| `$C310–$C312` | LPT: data, status and control, as at a PC's LPT base ([LPT](#reg-c310)) |
+| `$C320–$C324` | the card's registers: DMASEL1, DMASEL3, INTSTAT, LPTCTL, DMASTREAM |
+| `$C340–$C34F` | the VIA ([below](#the-via-and-the-joystick-ports)) |
+| `$C37F` | the card's ID, `$61` ([SER_ID](#reg-c37f)) |
 
-The chip's registers keep the PC's layout, so a 16550 or LPT driver needs only its base address changed. The card's
-own registers:
+Every other address in the block reads `$FF`, and a write there does nothing. The chip's registers keep the PC's
+layout, so a 16550 or LPT driver needs only its base address changed; `backplane.inc` names the bases (`COM1`,
+`COM2`, `LPT`) and the registers' offsets (`UART_LSR`, `LPT_STATUS` and so on), so COM1's line status is
+`COM1 + UART_LSR`.
 
-- **DMASEL1** (`$C320`) chooses what drives the card's first DMA stream, stream 0: nothing, COM1 or COM2 receiving
-  or sending, or LPT sending. **DMASEL3** (`$C321`) does the same for a second stream, stream 1. On the first design
-  these were the requests of DMA channels 1 and 3; on the new bus the card has one request, by its module 6, and
-  the names stay.
-- **DMASTREAM** (`$C324`, *proposed*, B2's design): bit 0 says which stream the card's DMA request and its fly-by
-  data register follow, 0 DMASEL1's, 1 DMASEL3's. Bits 7–1 read 0; it resets to 0. One stream runs at a time
+**A UART.** Each of COM1 and COM2 is a 16550: RBR and THR at offset 0 (DLL while LCR's DLAB, bit 7, is set), IER at
+1 (DLM with DLAB), IIR (read) and FCR (write) at 2, then LCR, MCR, LSR, MSR and SCR. With FCR's bit 0 set the FIFOs
+are 16 bytes each way, the receive interrupt coming at the trigger FCR's bits 7–6 choose, 1, 4, 8 or 14 bytes, or
+after 4 character times with fewer waiting and none read (IIR `$0C`, the timeout). A byte's parity, framing and break
+flags travel with it and show in LSR when it reaches the FIFO's top; a byte that arrives with the receive FIFO full
+is lost, setting LSR's OE, and the FIFO keeps what it has. IIR gives the most important source: line status, then
+data or the timeout, then the transmit FIFO empty, then the modem lines. MCR's OUT2 (bit 3) lets a UART's interrupt
+out to IRQL; its bit 4 turns the line back on itself (loopback: what is sent comes back, nothing reaches the far
+end). The chip has no automatic flow control: RTS and CTS are software's.
+
+The card's own registers:
+
+- **DMASEL1** (`$C320`) chooses what drives the card's first DMA stream, stream 0: 0 nothing, 1 COM1 receiving,
+  2 COM1 sending, 3 COM2 receiving, 4 COM2 sending, 5 LPT sending. **DMASEL3** (`$C321`) does the same for a second
+  stream, stream 1. On the first design these were the requests of DMA channels 1 and 3; on the new bus the card
+  has one request, by its module 6, and the names stay.
+- **DMASTREAM** (`$C324`, B2's design): bit 0 says which stream the card's DMA request and its fly-by data register
+  follow, 0 DMASEL1's, 1 DMASEL3's. Bits 7–1 read 0; it resets to 0. One stream runs at a time
   ([hw/design.md](../../hw/design.md#the-serial-cards-stream-select)). The stream registers take bytes, as the
   TL16C552A's registers are 8 bits.
 - **INTSTAT** (`$C322`) says which part is interrupting: bit 0 COM1, bit 1 COM2, bit 2 LPT, bit 3 the VIA. Any of
@@ -46,94 +57,49 @@ own registers:
   ([chapter 4](04-interrupts.md#the-serial-cards-intstat)).
 - **LPTCTL** (`$C323`) bit 0, AUTOSTROBE: with DMA, the card strobes the printer for each byte itself, since the
   chip's parallel port has no DMA request of its own.
-- **ID** (`$C37F`) is the card's type and revision. Today `$C37F` is the 6551's CTRL, through its mirror, so a
-  program can't find the serial card by its ID ([chapter 1](01-overview.md#slots-and-module-ids)).
+- **ID** (`$C37F`) is the card's type and revision, `$61` ([chapter 1](01-overview.md#slots-and-module-ids)).
 
 **Serial DMA.** The UARTs' ready outputs drive the card's request for the stream DMASTREAM names, as its DMASEL
-picks: the card pulls /DREQ and answers the controller's poll on D6, its module's line. In a grant cycle naming
-module 6 the CPLD selects that stream's data register, so the transfer is fly-by
-([chapter 5](05-dma.md#transfers-for-a-card)). The channel that serves it is the one whose CARD names module 6;
-none does from reset (channel 1's is the video card's, channel 3's none), so the driver writes CARD on the channel
-it uses, with WIDE 0: the card's registers take bytes ([16-bit transfers](05-dma.md#16-bit-transfers), *proposed*,
-B4). A receive ring buffer is that channel in AUTO mode, with the program reading the channel's current address
-to see how far it has got.
+picks: the card pulls /DREQ and answers the controller's poll on D6, its module's line. With FCR's bit 3 set (DMA
+mode 1) a receive stream asks at the trigger or the timeout and until the FIFO is empty, and a transmit stream while
+the FIFO has room; with it clear, a receive stream asks while a byte waits and a transmit stream while the FIFO is
+empty. In a grant cycle naming module 6 the card's CPLD selects that stream's data register, so the transfer is
+fly-by ([chapter 5](05-dma.md#transfers-for-a-card)). The channel that serves it is the one whose CARD names
+module 6; none does from reset (channel 1's is the video card's, channel 3's none), so the driver writes CARD on the
+channel it uses, with WIDE 0: the card's registers take bytes ([16-bit transfers](05-dma.md#16-bit-transfers)). A
+receive ring buffer is that channel in AUTO mode, with the program reading the channel's current address to see
+how far it has got. Nothing in OODOS uses the card's DMA yet.
 
-**DMASTREAM in the emulator.** Nothing of it is modelled. `$C324` is in the 6551 stand-in's mirror there: a write
-sends a byte to the terminal and a read takes a key ([below](#the-stand-in-6551)), so nothing may touch it until the
-card is modelled. It has no equate in `backplane.inc`.
+**Timing.** The chip needs its strobes longer than PHI2's high time, so every access to the card takes one wait
+state, by /WAIT, which the north bridge turns into RDY for the CPU and the DMA controller obeys in its grants
+([chapter 5](05-dma.md#the-controller)). The design adds a second when accesses come back to back; the emulator
+doesn't model that one, and gives the CPLD's own registers the chip's wait too. The VIA takes none. In Apple II mode
+the whole block is hidden. The backplane's /RESET reaches the chip: IER, LCR, MCR and FCR go to 0, both FIFOs are
+emptied, LSR reads `$60`; the divisor latches and SCR keep their values.
 
-**Timing.** The chip needs its strobes longer than PHI2's high time, so every access to it takes one wait state, and
-accesses back to back take another. The card asks for them by /WAIT, which the north bridge turns into RDY for the
-CPU and the DMA controller obeys in its grants ([chapter 5](05-dma.md#the-controller)); the north bridge's
-WAIT0–3 slow nothing since B2. The VIA takes none. In Apple II mode the whole block is hidden.
+**The BIOS** sets COM1 up at boot and each time the monitor starts, after BRK and Break too (backplane.inc's
+`SERSET`): 19,200 baud (the divisor 6), 8 data bits, no parity, 1 stop bit, the FIFOs on and emptied, DTR, RTS and
+OUT2 on, and its interrupts off. It polls LSR's DR (bit 0) for keys and reads RBR, and before each byte it sends it
+waits for LSR's THRE (bit 5), the transmit FIFO empty. ECHO sends a byte so:
 
-## The stand-in 6551
-
-Status: **emulated**
-
-Until the TL16C552A card exists, a W65C51N ACIA at `$C300–$C303` is the serial line: the terminal app's terminal,
-or the WebUI's Terminal. It decodes only two address lines, so it answers through the whole block, every four bytes,
-except at `$C340–$C34F`, where the VIA answers over it. `$C322`, the design's INTSTAT, is its CMD; `$C37F`, the
-card's ID, is its CTRL. Use `$C300–$C303` only.
-
-What the emulator models:
-
-- **Sending.** A byte written to DATA goes to the host at once, if CMD has DTR on and the transmitter on. Otherwise
-  it is dropped.
-- **The stuck transmit flag.** STATUS's TDRE (bit 4) always reads 1, as on the W65C51N, so a program can't tell when
-  the transmitter is free. It waits out a character time after each byte instead. The emulator never needs the wait,
-  since bytes leave at once, but the real part would, so the BIOS and OODOS keep it.
-- **Receiving.** A byte from the host sets RDRF (STATUS bit 3), and, with the receive interrupt on, STATUS's IRQ
-  (bit 7). Reading DATA clears RDRF; reading STATUS clears IRQ. While RDRF is set the host holds its next byte back,
-  so nothing is ever overrun: a paste into the terminal arrives whole. With DTR off, keys typed at the terminal are
-  lost. Enter arrives as CR, `$0D`.
-- **The paced line,** for tests (`Acia6551::send_paced`, the rig's `serial_paced`): a sender with no flow control,
-  as a real line is. Its bytes come one a character time, CTRL's rate and word at 7,159,090 Hz (3,729 cycles at
-  19,200 baud, 8 data bits, 1 stop bit), whatever RDRF says. A byte that comes while RDRF is still set is lost: the
-  held byte stays, OVRN (STATUS bit 2) is set, with no interrupt, and reading DATA clears OVRN, as WDC's datasheet
-  has the W65C51N do. The terminal, the WebUI and the rig's `type()` still wait.
-- **Interrupts.** Only receiving interrupts, on IRQL bit 6, which the VIA shares. The line stays low until STATUS is
-  read ([chapter 4](04-interrupts.md#finding-the-source-irql-and-irqh)).
-
-Not modelled: the waiting sender's character time, parity (the W65C51N has none) and framing errors, echo mode, and
-the modem lines, which read as asserted. The overrun is modelled on the paced line alone. CTRL and CMD's upper bits are stored and read back, and change nothing.
-
-**/RESET doesn't reset it.** The 6551 is the one device in the emulator that doesn't hear /RESET: the reset button,
-START, Ctrl-Reset and entering Apple II mode leave its CMD and CTRL as they were. Only a power-on sets them afresh,
-to `$02` and `$00`. [Chapter 4](04-interrupts.md#in-apple-ii-mode) has what that means for its interrupt in Apple II
-mode.
-
-**The BIOS** writes `$1F` to CTRL (8 data bits, 1 stop bit, 19,200 baud on the chip) and `$0B` to CMD (DTR on, the
-receive interrupt off, the transmitter on) at boot, and again each time the monitor starts, after BRK and Break too.
-So under the monitor CMD is `$0B` and CTRL `$1F`. It polls STATUS's RDRF for keys, and after each byte it sends it
-waits 3,840 cycles, a little over a character's 3,730 at 19,200 baud and 7.16 MHz. ECHO sends a byte so:
-
-<!-- listing: ../../backplane/bios/wozmon.s:185-201 -->
+<!-- listing: ../../backplane/bios/wozmon.s:183-194 -->
 ```
-; The W65C51N's transmit-empty flag is stuck, so wait out one character
-; instead: 10 bits at 19200 baud is 521 us, 3,730 cycles at 7.16 MHz. Three
-; passes of 256 x 5 cycles is 3,840. X is kept for the callers.
+; COM1's transmit FIFO: wait for it to be empty (THRE), then the character
+; into it, so ECHO costs a few cycles while the line keeps up and a character
+; time when it doesn't. A, X and Y are kept for the callers.
 ECHO:
                 JSR     VPUTC          ; The VGA screen (keeps A, X and Y).
                 PHA                    ; Save A.
-                PHX                    ; Save X.
-                STA     ACIA_DATA      ; Output character.
-                LDX     #$03           ; Outer passes.
-TXDELAY:        LDA     #$00           ; 256 inner loops.
-TXINNER:        DEC                    ; Decrement A.
-                BNE     TXINNER        ; Until A gets to 0.
-                DEX
-                BNE     TXDELAY
-                PLX                    ; Restore X.
+TXWAIT:         LDA     COM1 + UART_LSR
+                AND     #UART_LSR_THRE ; Transmit FIFO empty?
+                BEQ     TXWAIT         ; No: wait.
                 PLA                    ; Restore A.
-                RTS                    ; Return.
+                STA     COM1 + UART_THR ; Output character.
+ECHOED:         RTS                    ; Return.
 ```
 
-OODOS's BIOS does the same: its TTY device writes the same two values when it is initialized, and waits out each
-character the same way; since OODOS 0.15 it then turns the receive interrupt on (CMD `$09`) and takes the line's
-bytes by interrupt into a ring of 255 ([chapter 4](04-interrupts.md#under-oodos)) ([hw/oodos.md, "BIOS"](../../hw/oodos.md#bios)).
-
-The wait is in cycles, so at a slower clock it is longer in time and still enough.
+OODOS's BIOS does the same for its TTY device, and takes the line's bytes by COM1's data interrupt into a ring of
+255 ([chapter 4](04-interrupts.md#under-oodos)) ([hw/oodos.md, "BIOS"](../../hw/oodos.md#bios)).
 
 ## The VIA and the joystick ports
 
@@ -273,11 +239,11 @@ In the emulator the joysticks take both ports, and nothing else can be put on th
 Status: **emulated**
 
 <a id="reg-c300"></a>
-### $C300 ACIA_DATA: the 6551's received and sent byte
+### $C300 COM1: the first UART, the console's serial line
 
 #### Equates
 
-`ACIA`, `ACIA_DATA`
+`COM1`
 
 #### Module
 
@@ -285,16 +251,24 @@ Status: **emulated**
 
 #### Access
 
-R/W. A read gives the last byte received and clears STATUS's RDRF. A write sends the byte, if CMD has DTR and the
-transmitter on; otherwise the byte is dropped.
+R/W, by offset: `COM1 + UART_LSR` is its line status. The eight registers below.
 
 #### Bits
 
-All: the byte.
+| Offset | Name | Access | What |
+|---|---|---|---|
+| 0 | RBR / THR (`UART_RBR`, `UART_THR`) | R / W | the receive FIFO's next byte; a write goes into the transmit FIFO. With LCR's DLAB, DLL (`UART_DLL`), the divisor's low byte |
+| 1 | IER (`UART_IER`) | R/W | bits 0–3: data and the timeout (`UART_IER_DATA`), the transmit FIFO empty (`UART_IER_THRE`), line status, modem status. With DLAB, DLM (`UART_DLM`) |
+| 2 | IIR / FCR (`UART_IIR`, `UART_FCR`) | R / W | IIR: bit 0 clear while a source is pending, bits 3–1 which ($06 line status, $04 data, $0C timeout, $02 THR empty, $00 modem), bits 7–6 11 with the FIFOs on. FCR, write only: bit 0 the FIFOs on (`UART_FCR_ON`), 1 the receive FIFO emptied (`UART_FCR_RXRST`), 2 the transmit FIFO (`UART_FCR_TXRST`), 3 DMA mode 1, 7–6 the trigger, 1, 4, 8 or 14 bytes |
+| 3 | LCR (`UART_LCR`) | R/W | bits 1–0 the data bits less 5, 2 two stop bits (1.5 with 5 data bits), 3 parity on, 4 even, 5 stick, 6 break, 7 DLAB (`UART_LCR_DLAB`). `UART_LCR_8N1` is `$03` |
+| 4 | MCR (`UART_MCR`) | R/W | bit 0 DTR, 1 RTS, 2 OUT1, 3 OUT2 (lets the interrupt out), 4 loopback; bits 7–5 read 0 (no automatic flow control) |
+| 5 | LSR (`UART_LSR`) | R | bit 0 DR (a byte waiting), 1 OE, 2 PE, 3 FE, 4 BI (the byte at the FIFO's top), 5 THRE (the transmit FIFO empty), 6 TEMT (and the shift register), 7 an error somewhere in the FIFO. Reading it clears bits 1–4 |
+| 6 | MSR (`UART_MSR`) | R | bits 3–0 the changes since the last read (CTS, DSR, RI's trailing edge, DCD), bits 7–4 CTS, DSR, RI, DCD now. Reading it clears bits 3–0 |
+| 7 | SCR (`UART_SCR`) | R/W | scratch |
 
 #### Reset
 
-`$00` at power-on. /RESET doesn't change it.
+IER, LCR, MCR and FCR `$00`, IIR `$01`, LSR `$60`, both FIFOs empty; DLL, DLM and SCR keep their values. Under the monitor: 19,200 baud 8-N-1 (DLL 6), FCR `$07`, MCR `$0B` (DTR, RTS, OUT2), IER 0.
 
 #### Status
 
@@ -302,68 +276,27 @@ All: the byte.
 
 #### Notes
 
-Wait a character time after each byte written: STATUS's TDRE can't say when the transmitter is free
-([above](#the-stand-in-6551)). Mirrored every four bytes through `$C304–$C33F` and `$C350–$C37F`.
-
-<a id="reg-c301"></a>
-### $C301 ACIA_STATUS: the 6551's status, and its programmed reset
-
-#### Equates
-
-`ACIA_STATUS`
-
-#### Module
-
-6, the serial card
-
-#### Access
-
-R/W. A read clears IRQ (bit 7). A write, of any value, is a programmed reset: CMD's bits 0–4 are cleared, which
-turns off DTR and the transmitter, and IRQ is cleared. CTRL, RDRF and the received byte are kept.
-
-#### Bits
-
-| Bit | Name | Meaning |
-|---|---|---|
-| 7 | IRQ | 1: a byte was received with the receive interrupt on. Reading STATUS clears it |
-| 6 | DSR | 0, always: asserted |
-| 5 | DCD | 0, always: asserted |
-| 4 | TDRE | 1, always: the W65C51N's stuck flag |
-| 3 | RDRF | 1: a received byte is waiting in DATA. Reading DATA clears it |
-| 2 | OVRN | 1: a byte on the paced line came while RDRF was set, and was lost. Reading DATA clears it; no interrupt. 0, always, from the waiting sender |
-| 1 | FE | 0, always: no framing errors |
-| 0 | PE | 0, always: no parity errors |
-
-#### Reset
-
-`$10` at power-on. /RESET doesn't change it. Under the monitor it reads `$10`, or `$18` with a key waiting.
-
-#### Status
-
-**emulated**
-
-#### Notes
-
-The 6551 pulls IRQL bit 6 while IRQ is set, so a handler reads STATUS once, keeps the value, and then reads DATA if
-RDRF is set. The BIOS's key routine tests bit 3 and nothing else:
+The console. The BIOS's key routine polls LSR's DR and reads RBR:
 
 <!-- listing: ../../backplane/bios/input.s:27-33 -->
 ```
 KEYHIT:
-                LDA     ACIA_STATUS
-                AND     #$08           ; a serial key?
+                LDA     COM1 + UART_LSR
+                AND     #UART_LSR_DR   ; a serial key?
                 BEQ     @usb
-                LDA     ACIA_DATA
+                LDA     COM1 + UART_RBR
                 SEC
                 RTS
 ```
 
-<a id="reg-c302"></a>
-### $C302 ACIA_CMD: the 6551's command register
+The chip needs 425 ns between reading RBR and reading LSR or IIR with the FIFOs on; a load and its wait state take longer. Under OODOS its data interrupt fills the receive ring ([hw/oodos.md, "The serial receive buffer"](../../hw/oodos.md#the-serial-receive-buffer)).
+
+<a id="reg-c308"></a>
+### $C308 COM2: the second UART
 
 #### Equates
 
-`ACIA_CMD`
+`COM2`
 
 #### Module
 
@@ -371,21 +304,15 @@ KEYHIT:
 
 #### Access
 
-R/W.
+R/W, by offset, as [COM1](#reg-c300).
 
 #### Bits
 
-| Bit | Name | Meaning |
-|---|---|---|
-| 7–5 | PARITY | parity, on the chip. Stored, not modelled |
-| 4 | ECHO | echo mode, on the chip. Stored, not modelled |
-| 3–2 | TX | the transmitter: `%00` off, so bytes written to DATA are dropped; any other value on. On the chip it also sets RTS, `%01` asks for a transmit interrupt, which the W65C51N doesn't give, and `%11` sends a break; the emulator sends the byte |
-| 1 | IRQOFF | 1: the receive interrupt is off. 0: a received byte sets STATUS's IRQ |
-| 0 | DTR | 1: the receiver and transmitter work. 0: nothing is sent or received |
+As COM1's.
 
 #### Reset
 
-`$02` at power-on: DTR off, the receive interrupt off. /RESET doesn't change it. Under the monitor it is `$0B`.
+As COM1's. The monitor leaves it as /RESET does.
 
 #### Status
 
@@ -393,21 +320,14 @@ R/W.
 
 #### Notes
 
-The BIOS writes `$0B`: DTR on, the receive interrupt off, the transmitter on, no parity, no echo. A program under the
-monitor that turns the receive interrupt on brings its own IRQ handler ([chapter 4](04-interrupts.md#irq-and-nmi)),
-and turns it off again before it leaves. **OODOS** (0.15 on) keeps `$09`, the receive interrupt on, for its receive
-buffer ([chapter 4](04-interrupts.md#under-oodos)): the command register is OODOS's. The warm boot sets the
-transmitter's control back to `%10` and the receive interrupt to OODOS's (on, off while the ring is full), keeps the
-other bits as a program left them (parity, echo and DTR: a program that clears DTR leaves the receiver off until
-DEVINI), and empties the ring. The 6551 doesn't hear /RESET: the BIOS writes `$0B` again when it boots and when the
-monitor starts, but the reset that enters Apple II mode runs the IIe's ROM, which leaves CMD as it was.
+No host connection in the emulator yet: a program reaches it in loopback (MCR bit 4), as the diagnostics' SR4 does.
 
-<a id="reg-c303"></a>
-### $C303 ACIA_CTRL: the 6551's control register
+<a id="reg-c310"></a>
+### $C310 LPT: the parallel port
 
 #### Equates
 
-`ACIA_CTRL`
+`LPT`
 
 #### Module
 
@@ -415,20 +335,19 @@ monitor starts, but the reset that enters Apple II mode runs the IIe's ROM, whic
 
 #### Access
 
-R/W. Stored and read back; the emulator has no baud rate, so it changes nothing.
+R/W, by offset: `LPT + LPT_DATA` (0), `LPT + LPT_STATUS` (1, read only), `LPT + LPT_CTRL` (2).
 
 #### Bits
 
-| Bit | Name | Meaning |
+| Offset | Name | What |
 |---|---|---|
-| 7 | SBN | the stop bits, on the chip: 0 one, 1 two |
-| 6–5 | WL | the data bits, on the chip: `%00` 8, `%01` 7, `%10` 6, `%11` 5 |
-| 4 | RCS | the receiver's clock, on the chip: 1 the baud rate generator |
-| 3–0 | SBR | the baud rate, on the chip: `%1111` 19,200 |
+| 0 | data | the byte to the printer; with control bit 5 set, a read gives the port's input |
+| 1 | status | bit 7 not BUSY, 6 ACK high, 5 PE, 4 SLCT, 3 not ERROR, 2 the ACK interrupt (0 while it is latched; a status read clears it) |
+| 2 | control | bit 0 STROBE, 1 AUTOFD, 2 INIT high (0 resets the printer), 3 SLIN, 4 the ACK interrupt on, 5 the direction (1: input) |
 
 #### Reset
 
-`$00` at power-on. /RESET doesn't change it. Under the monitor it is `$1F`.
+Data and control `$00`.
 
 #### Status
 
@@ -436,8 +355,208 @@ R/W. Stored and read back; the emulator has no baud rate, so it changes nothing.
 
 #### Notes
 
-The BIOS and OODOS write `$1F`: 8 data bits, 1 stop bit, 19,200 baud. Its mirror at `$C37F` is where the design's
-serial card has its ID ([above](#com1-com2-and-lpt)), so `$C37F` reads `$1F` under the monitor, not an ID.
+With no printer SLCT and not-ERROR read 0. The emulator's printer latches the byte on STROBE, holds BUSY a while, then pulses ACK.
+
+<a id="reg-c320"></a>
+### $C320 SER_DMASEL1: stream 0's source
+
+#### Equates
+
+`SER_DMASEL1`
+
+#### Module
+
+6, the serial card
+
+#### Access
+
+R/W
+
+#### Bits
+
+| Bits | Meaning |
+|---|---|
+| 2–0 | 0 none, 1 COM1 receive, 2 COM1 transmit, 3 COM2 receive, 4 COM2 transmit, 5 LPT; 6 and 7 none |
+| 7–3 | read 0 |
+
+#### Reset
+
+`$00`
+
+#### Status
+
+**emulated**
+
+#### Notes
+
+Stream 0 is the one DMASTREAM 0 picks ([above](#com1-com2-and-lpt)).
+
+<a id="reg-c321"></a>
+### $C321 SER_DMASEL3: stream 1's source
+
+#### Equates
+
+`SER_DMASEL3`
+
+#### Module
+
+6, the serial card
+
+#### Access
+
+R/W
+
+#### Bits
+
+As DMASEL1's.
+
+#### Reset
+
+`$00`
+
+#### Status
+
+**emulated**
+
+#### Notes
+
+Stream 1, DMASTREAM 1's.
+
+<a id="reg-c322"></a>
+### $C322 SER_INTSTAT: which part is interrupting
+
+#### Equates
+
+`SER_INTSTAT`
+
+#### Module
+
+6, the serial card
+
+#### Access
+
+R
+
+#### Bits
+
+| Bit | Meaning |
+|---|---|
+| 0 | COM1 (`SER_INT_COM1`) |
+| 1 | COM2 (`SER_INT_COM2`) |
+| 2 | LPT (`SER_INT_LPT`) |
+| 3 | the VIA (`SER_INT_VIA`) |
+| 7–4 | 0 |
+
+#### Reset
+
+`$00`
+
+#### Status
+
+**emulated**
+
+#### Notes
+
+Any of them pulls IRQL bit 6. A UART shows here only with its OUT2 on.
+
+<a id="reg-c323"></a>
+### $C323 SER_LPTCTL: the LPT's DMA
+
+#### Equates
+
+`SER_LPTCTL`
+
+#### Module
+
+6, the serial card
+
+#### Access
+
+R/W
+
+#### Bits
+
+| Bit | Meaning |
+|---|---|
+| 0 | AUTOSTROBE: a DMA grant to the LPT latches the byte and strobes it; the card asks while a printer is on line and not BUSY |
+| 7–1 | 0 |
+
+#### Reset
+
+`$00`
+
+#### Status
+
+**emulated**
+
+#### Notes
+
+The chip's port has no DMA request of its own.
+
+<a id="reg-c324"></a>
+### $C324 SER_DMASTREAM: the stream the card's DMA follows
+
+#### Equates
+
+`SER_DMASTREAM`
+
+#### Module
+
+6, the serial card
+
+#### Access
+
+R/W
+
+#### Bits
+
+| Bit | Meaning |
+|---|---|
+| 0 | 0 DMASEL1's, 1 DMASEL3's |
+| 7–1 | 0 |
+
+#### Reset
+
+`$00`
+
+#### Status
+
+**emulated**
+
+#### Notes
+
+One stream at a time.
+
+<a id="reg-c37f"></a>
+### $C37F SER_ID: the card's ID
+
+#### Equates
+
+`SER_ID`
+
+#### Module
+
+6, the serial card
+
+#### Access
+
+R
+
+#### Bits
+
+`$61` (`SER_ID_V1`): module 6, revision 1.
+
+#### Reset
+
+`$61`
+
+#### Status
+
+**emulated**
+
+#### Notes
+
+HW_PROBE and the diagnostics' SR1 read it.
 
 <a id="reg-c340"></a>
 ### $C340 VIA_ORB: port B, joystick 2

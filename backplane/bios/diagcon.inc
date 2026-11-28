@@ -18,7 +18,10 @@ PUTC:
                 lda     DG_SCR         ; bit 5: the serial line muted (a card stage's screen line)
                 and     #DG_MUTE
                 bne     @cr
-                stx     ACIA_DATA
+@thre:          lda     COM1 + UART_LSR ; COM1's transmit FIFO empty
+                and     #UART_LSR_THRE
+                beq     @thre
+                stx     COM1 + UART_THR
 @cr:            txa
                 cmp     #$0D
                 bne     @char
@@ -47,15 +50,7 @@ PUTC:
                 lda     #DG_ATTR
                 sta     VIDEO_PDATA
 @col:           inc     DG_COL         ; the column counts on the serial line too
-@tx:            lda     DG_SCR
-                and     #DG_MUTE
-                bne     @done
-                ldx     #3             ; 10 bits at 19,200 baud, as the BIOS's ECHO waits
-@d1:            lda     #0
-@d2:            dec     a
-                bne     @d2
-                dex
-                bne     @d1
+@tx:
 @done:          plx
                 pla
                 rts
@@ -374,10 +369,10 @@ HEXDIG:         and     #$0F
 ; A key: the serial line, the USB keyboard, or the panel's CONT (as CR) and
 ; EXAM (as Esc). Carry set and A the key if there was one.
 KEYGET:
-                lda     ACIA_STATUS
-                and     #$08
+                lda     COM1 + UART_LSR
+                and     #UART_LSR_DR
                 beq     @usb
-                lda     ACIA_DATA
+                lda     COM1 + UART_RBR
                 and     #$7F
                 bra     @got
 @usb:           lda     USB_ID

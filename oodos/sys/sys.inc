@@ -201,10 +201,8 @@ R61_BELL        = 12                   ;   SBELL: the console's bell (crt.s's BE
 R61_HKON        = 14                   ;   a debug build's HKON and HOOKCOST: a hook's cycles
 R61_HKCOST      = 16                   ;   counted (irq.s)
 
-; The serial line (serial.s): the 6551's status bits, RXFLG's
-ACIA_OVRN       = $04                  ; STATUS: a byte lost (cleared by reading data)
-ACIA_RDRF       = $08                  ; STATUS: a byte received
-RX_STOPPED      = ACIA_CMD_RXOFF       ; RXFLG: the ring full, the receiver's interrupt off
+; The serial line (serial.s): RXFLG's
+RX_STOPPED      = $01                  ; RXFLG: the ring full, COM1's data interrupt off
 
 ; Block 62's routine `target` from block 60 or 61 (the BDOS's or the BIOS's
 ; code: not W3), with W3 on block 62 for the call and back after. Uses A.

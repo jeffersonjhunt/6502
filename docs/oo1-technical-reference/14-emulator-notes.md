@@ -36,8 +36,8 @@ Each line of `backplane.machine` is a part of the OO-1:
 | `ram 00000-3FFFF name=ram_a` to `ram_d` | the RAM card, 1 MB at physical `$000000–$0FFFFF`, in four lines, RAM A–D, 256 KB each. Memory answers by address, so the lines carry no `module=` since B2 (*proposed*, [the 24-bit bus](#the-24-bit-bus)) |
 | `flash 00000-7FFFF space=flash name=rom_a bios.rom` | ROM A, the 512 KB flash, two chips that can be written ([below](#the-flash)), from the BIOS's image: memory `$F00000–$F7FFFF`. Its blocks 0–5, erased in `bios.rom`, take the IIe images and sets from `--apple-rom` and `--apple-chars` (since B5, *proposed*) |
 | `flash 80000-FFFFF space=flash name=rom_b -` | ROM B, the game cartridge, memory `$F80000–$FFFFFF`, two chips as ROM A: `-` is erased flash, all `$FF`. Before B5 both were `rom` lines, and `--apple-rom` filled ROM B |
-| `acia6551 300-37F space=io … irq` | the 6551 stand-in, mirrored through the serial card's block ([chapter 9](09-serial-and-via.md#the-stand-in-6551)) |
-| `via6522 340-34F space=io … irq` | the serial card's VIA, over the 6551's mirror: where two lines overlap, the later one answers |
+| `serial 300-37F space=io … irq drq wait=1` | the serial card: its TL16C552A (COM1, COM2, LPT), its CPLD's registers and ID, one wait state an access ([chapter 9](09-serial-and-via.md#com1-com2-and-lpt)) |
+| `via6522 340-34F space=io … irq` | the serial card's VIA, in its block with no wait: where two lines overlap, the later one answers |
 | `joyports … via=via` | the two joysticks, on the VIA's PA0–PA4 and PB0–PB4 ([chapter 9](09-serial-and-via.md#the-joysticks)) |
 | `sd 380-3FF … irq drq` | the mass storage card, its DMA request on /DREQ, served by channel 0 (CARD `$07`) ([chapter 10](10-storage.md)) |
 | `dma 400-47F … irq` | the DMA controller ([chapter 5](05-dma.md)) |
@@ -340,13 +340,14 @@ emulator; each link goes to the note.
   - The 558 is timed in software. A keyboard and a mouse are always there, so DEVICES reads `$03` and ISR's device
     bit is never set. The FIFO's DRQ reaches no channel ([Proposed](08-usb.md#proposed)).
 - **Serial and the VIA** ([chapter 9](09-serial-and-via.md))
-  - A 6551 stands in for the TL16C552A, mirrored through the block, so `$C37F` reads its CTRL, not an ID
-    ([COM1, COM2 and LPT](09-serial-and-via.md#com1-com2-and-lpt), [`$C303`](09-serial-and-via.md#reg-c303)).
-  - The 6551 sends a byte at once. Its character time from the terminal, parity, framing errors, echo mode and
-    modem lines aren't modelled; the overrun and the character time are, on the tests' paced line only ([The stand-in 6551](09-serial-and-via.md#the-stand-in-6551),
-    [`$C302`](09-serial-and-via.md#reg-c302)).
-  - The 6551 doesn't hear /RESET: only a power-on sets its CMD and CTRL
-    ([The stand-in 6551](09-serial-and-via.md#the-stand-in-6551)).
+  - A byte COM1 sends reaches the host as it is written; THRE, TEMT and the FIFO's room still follow the line's
+    rate. The terminal's keys arrive at once, waiting while the FIFO is full or RTS is low; the tests' paced line
+    sends a byte a character time whatever the chip holds ([COM1](09-serial-and-via.md#reg-c300)).
+  - COM2 has no host connection yet; loopback works. The second wait state for back-to-back accesses isn't
+    modelled, and the CPLD's own registers take the chip's wait ([COM1, COM2 and
+    LPT](09-serial-and-via.md#com1-com2-and-lpt)).
+  - Break generation beyond LCR's bit, PE and ERROR changing, and the LPT's input modes past the direction bit
+    aren't modelled ([LPT](09-serial-and-via.md#reg-c310)).
   - The VIA's shift register is a plain byte, and its flag is never set ([`$C34A`](09-serial-and-via.md#reg-c34a)).
   - CA1, CA2, CB1 and CB2 aren't connected, and latching the ports' inputs is stored and does nothing
     ([The shift register and the control lines](09-serial-and-via.md#the-shift-register-and-the-control-lines)).
@@ -453,8 +454,8 @@ Not bugs, but what BIOS 0.13 does, and 0.14 as well, which a program run from th
 - **The SD card's ERR is set under the monitor** after a power-on with a card that has no `/BOOT.BIN`, from the
   BIOS's MOUNT, and ISR's bit 0 is set after any of the BIOS's commands
   ([What the BIOS leaves](10-storage.md#what-the-bios-leaves)).
-- **The 6551's receive interrupt is off** under the monitor (CMD `$0B`), and stays off into Apple II mode
-  ([The stand-in 6551](09-serial-and-via.md#the-stand-in-6551)).
+- **COM1's interrupts are off** under the monitor (IER 0), and /RESET clears both UARTs' on the way into Apple II
+  mode ([COM1](09-serial-and-via.md#reg-c300)).
 - **A breakpoint on `$BD1A5` is turned off by every reset,** since BIOS 0.14: it is the ROM
   diagnostics' own P3 address, and the BIOS clears BPCTRL only for it ([Reset](12-front-panel.md#reset)).
 

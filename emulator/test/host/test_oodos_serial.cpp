@@ -1,15 +1,17 @@
 /**
  * @file test_oodos_serial.cpp
  * @brief OODOS's serial receive buffer (hw/oodos.md, "OODOS: a receive buffer for the serial line"): the ring
- * the dispatcher fills from the 6551 stand-in and the BIOS empties, its overflow rule, the warm boot's flush,
- * its costs.
+ * the dispatcher fills from the serial card's COM1 (the TL16C552A, OODOS 0.23) and the BIOS empties, its
+ * overflow rule, the warm boot's flush, its costs.
  * @copyright Copyright (c) 2024-2026 Jefferson J. Hunt (MIT)
  *
  * SERTEST (oodos/sys/test/sertest.s) is busy for a while with interrupts on and no BDOS call, so what comes on
  * the line meanwhile has only the ring to keep it, then reads AUX: by functions 7 and 3 and prints the count
  * and two Fletcher sums (the bytes' sum, and the sum of that after each: order counts). The line is either
- * paced (Acia6551::send_paced: one byte a character time whatever the chip holds, so a byte not taken in time
- * is lost to an overrun, as on a real line) or the waiting sender (receive(), retried until taken).
+ * paced (UartChannel::send_paced: one byte a character time whatever the chip holds, so a byte that finds the
+ * 16-byte FIFO full is lost to an overrun, as on a real line) or the waiting sender (receive(), retried until
+ * taken). With the ring full, OODOS leaves the bytes in the FIFO with its data interrupt off: 255 in the ring
+ * and 16 in the FIFO are kept, where the 6551 kept 255 and 1.
  *
  * A SERTEST unit of busy is 329,728 cycles (about 46 ms) and a little; a byte at 19,200 baud 3,729 cycles.
  */
@@ -132,20 +134,6 @@ namespace
         return out;
     }
 
-    /// backplane.machine without the VIA (and the joysticks on it): the 6551 answers all of $C300-$C37F.
-    std::string no_via_machine()
-    {
-        std::string text = read_text(EMU_MACHINE_DIR "/backplane.machine");
-        for (const char *line : {"\nvia6522 ", "\njoyports "})
-        {
-            const size_t at = text.find(line);
-            if (at == std::string::npos)
-                return {};
-            text.erase(at + 1, text.find('\n', at + 1) - at);
-        }
-        return text;
-    }
-
     /// A stand-in IIe ROM (16 KB): the IIe's ID byte and a loop at reset, in a file of the test's own, removed
     /// when it goes.
     struct IieRom
@@ -177,63 +165,44 @@ TEST(a_paced_burst_while_a_program_is_busy_arrives_whole_and_in_order)
     REQUIRE(r.ok);
     const std::string data = pattern(200);
     const size_t from = start(r, "sertest.com", " R06");
-    r.serial_paced(data);
+    r.com().send_paced(data);
     const std::string o = ran(r, from);
     CHECK_EQ(field(o, "N"), sums(data));
     CHECK_EQ(field(o, "S7"), std::string("00"));
-    CHECK_EQ(r.acia().overruns(), 0u);
+    CHECK_EQ(r.com().overruns(), 0u);
 }
 
 TEST(a_paste_longer_than_the_ring_by_the_waiting_sender_arrives_whole)
 {
     // T2: 600 bytes by the waiting sender (each offered until the chip takes it, as the console and the
-    // WebUI's Terminal send) into a program busy for about 0.9 s: the ring fills, the last byte waits in the
-    // chip with the receiver's interrupt off, the sender waits, and reading pulls the rest through: 600 in
-    // order, none dropped at full.
+    // WebUI's Terminal send) into a program busy for about 0.9 s: the ring fills, the last bytes wait in the
+    // FIFO with its data interrupt off, the sender waits, and reading pulls the rest through: 600 in order,
+    // none dropped at full.
     CcpRig r;
     REQUIRE(r.ok);
     const std::string data = pattern(600, 1);
     const size_t from = start(r, "sertest.com", " R14");
     for (const char c : data)
-        for (int i = 0; i < 100'000 && !r.acia().receive(static_cast<uint8_t>(c)); ++i)
+        for (int i = 0; i < 100'000 && !r.com().receive(static_cast<uint8_t>(c)); ++i)
             r.run(200);
     const std::string o = ran(r, from);
     CHECK_EQ(field(o, "N"), sums(data));
     CHECK_EQ(field(o, "S7"), std::string("00"));
 }
 
-TEST(a_paced_stream_past_a_full_ring_keeps_its_first_256_and_the_chip_overruns_the_rest)
+TEST(a_paced_stream_past_a_full_ring_keeps_its_first_271_and_the_chip_overruns_the_rest)
 {
     // T3: 400 bytes at 19,200 (208 ms) into a program busy for 10 units (about 460 ms): 255 in the ring, the
-    // 256th left in the chip with the receiver's interrupt off, and the other 144 lost to the chip's overrun,
-    // as on a real line with no flow control. Nothing in the ring is written over.
+    // next 16 left in the FIFO with its data interrupt off, and the other 129 lost to the chip's overrun, as
+    // on a real line with no flow control. Nothing in the ring is written over.
     CcpRig r;
     REQUIRE(r.ok);
     const std::string data = pattern(400, 2);
     const size_t from = start(r, "sertest.com", " R0A");
-    r.serial_paced(data);
+    r.com().send_paced(data);
     const std::string o = ran(r, from);
-    CHECK_EQ(field(o, "N"), sums(data.substr(0, 256)));
-    CHECK_EQ(r.acia().overruns(), 144u);
-}
-
-TEST(without_the_via_a_paced_burst_arrives_whole_and_the_frame_clock_runs)
-{
-    // T4: no VIA, so ID 6 is the 6551's alone and the dispatcher goes to it without VIASRV: T1's burst, whole.
-    const std::string text = no_via_machine();
-    REQUIRE(!text.empty());
-    CcpRig r({}, text);
-    REQUIRE(r.ok);
-    REQUIRE(r.phys(SYS_BLOCK_PHYS + sym("CLOCKS")) == 0x03); // the frame clock, and the bridge's ms (N9)
-    const uint32_t frames = SYS_BLOCK_PHYS + sym("FRAMES");
-    const uint8_t f0 = r.phys(frames);
-    const std::string data = pattern(200, 3);
-    const size_t from = start(r, "sertest.com", " R06");
-    r.serial_paced(data);
-    const std::string o = ran(r, from);
-    CHECK_EQ(field(o, "N"), sums(data));
-    CHECK_EQ(r.acia().overruns(), 0u);
-    CHECK(static_cast<uint8_t>(r.phys(frames) - f0) >= 10);
+    CHECK_EQ(field(o, "N"), sums(data.substr(0, 271)));
+    CHECK_EQ(r.com().overruns(), 129u);
 }
 
 TEST(a_paced_stream_costs_the_tick_nothing)
@@ -261,7 +230,7 @@ TEST(a_paced_stream_costs_the_tick_nothing)
     const size_t from = start(r, "sertest.com", " R16");
     const uint64_t cyc0 = r.cpu->cycles();
     const uint32_t ms0 = ms_count(r);
-    r.serial_paced(pattern(250, 4), 28'636);
+    r.com().send_paced(pattern(250, 4), 28'636);
     r.run(ms(1000));
     const double want = static_cast<double>(r.cpu->cycles() - cyc0) / 7159.09;
     const uint32_t got = ms_count(r) - ms0;
@@ -273,7 +242,7 @@ TEST(a_paced_stream_costs_the_tick_nothing)
     std::printf("  a tick: %u cycles (x%u); %u ms counted in %.1f\n", best, n, got, want);
     CHECK(ticks.empty()); // no tick alone (143 cycles at revision 3, 142 at N10; 162 with timer 1's)
     ran(r, from);
-    CHECK_EQ(r.acia().overruns(), 0u);
+    CHECK_EQ(r.com().overruns(), 0u);
 }
 
 TEST(a_byte_costs_the_dispatcher_320_cycles_at_most_and_no_pass_reaches_a_character_time)
@@ -281,38 +250,43 @@ TEST(a_byte_costs_the_dispatcher_320_cycles_at_most_and_no_pass_reaches_a_charac
     // T6: the dispatcher's pass for a byte alone (no tick, no frame with it), the interrupt's 7 and the RTI
     // included, with no event area and with a layout 1 area (EV_RXCNT written through W1): at most 320
     // cycles, the plan's gate. And no pass of any kind through the stream is as long as a character time
-    // (3,729 at 19,200), or the next byte would overrun the 6551.
+    // (3,729 at 19,200): the FIFO would cover a few, but the ring's service shouldn't need it.
     for (const char *tail : {" R06", " R061"})
     {
         CcpRig r;
         REQUIRE(r.ok);
         const size_t from = start(r, "sertest.com", tail);
-        r.serial_paced(pattern(200, 5));
-        const Passes p = time_passes(r, [&] { return r.acia().paced_waiting() == 0; }, ms(400));
+        r.com().send_paced(pattern(200, 5));
+        const Passes p = time_passes(r, [&] { return r.com().paced_waiting() == 0; }, ms(400));
         p.print(tail);
         CHECK(p.n() >= 150);
         CHECK(p.max_byte() <= 320);
         CHECK(p.longest < BYTE_CYCLES);
         ran(r, from);
-        CHECK_EQ(r.acia().overruns(), 0u);
+        CHECK_EQ(r.com().overruns(), 0u);
     }
 }
 
-TEST(apple_ii_mode_leaves_the_6551_s_receiver_interrupt_off)
+TEST(apple_ii_mode_leaves_both_uarts_interrupts_off)
 {
-    // T7: the 6551 isn't reset by /RESET, so leaving OODOS for Apple II mode (APPLE2: function 75, A = 1)
-    // turns its receiver's interrupt off, or a byte on the line would pull /IRQ in Apple II mode.
+    // T7: leaving OODOS for Apple II mode (APPLE2: function 75, A = 1) turns both UARTs' interrupts off
+    // (CLKOFF), or a byte on the line would pull /IRQ in Apple II mode. The /RESET on the way in reaches the
+    // TL16C552A too (the owner's answer 3, 2026-11-28), which clears IER and MCR whatever CLKOFF did.
     const IieRom iie;
     CcpRig r({iie.path});
     REQUIRE(r.ok);
-    CHECK_EQ(r.acia().command() & Acia6551::CMD_RX_IRQ_OFF, 0); // on under OODOS
+    CHECK_EQ(r.com().ier(), UartChannel::IER_DATA); // on under OODOS
+    r.machine->bus().write(0xC309, UartChannel::IER_DATA); // COM2's too, as a program might leave it
     r.type("APPLE2\r");
     for (int i = 0; i < 40 && !r.bridge().apple(); ++i)
         r.run(ms(50));
     REQUIRE(r.bridge().apple());
-    CHECK(r.acia().command() & Acia6551::CMD_RX_IRQ_OFF);
-    CHECK(r.acia().receive('x'));
-    CHECK(!r.acia().irq());
+    CHECK_EQ(r.com(0).ier(), 0);
+    CHECK_EQ(r.com(1).ier(), 0);
+    r.com().send_paced("x", 100); // a byte on the line, which the monitor's IER 0 leaves quiet (RTS is low: paced)
+    r.run(1000);
+    CHECK_EQ(r.com().rx_count(), 1u);
+    CHECK(!r.machine->serial_card()->irq());
 }
 
 TEST(the_warm_boot_empties_the_ring)
@@ -325,7 +299,7 @@ TEST(the_warm_boot_empties_the_ring)
     const std::string line = "SERIALDATAABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789XYZ\r";
     REQUIRE(line.size() == 50);
     const size_t from = start(r, "sertest.com", " Z06");
-    r.serial_paced(line);
+    r.com().send_paced(line);
     const std::string o = ran(r, from);
     r.run(ms(300)); // the CCP's prompt waiting: anything it took would be echoed by now
     const std::string after = r.out.substr(from);
@@ -338,33 +312,41 @@ TEST(the_warm_boot_empties_the_ring)
 
 TEST(a_stopped_receiver_starts_again_when_the_program_reads)
 {
-    // T9: T3's overflow, the receiver stopped with a byte in the chip; the program reads (256 come, the chip's
+    // T9: T3's overflow, the receiver stopped with 16 bytes in the FIFO; the program reads (271 come, the FIFO's
     // through SRPULL) and is busy again: 100 more bytes paced then all come, the line taking bytes again.
     CcpRig r;
     REQUIRE(r.ok);
     const std::string first = pattern(400, 6), second = pattern(100, 7);
     const size_t from = start(r, "sertest.com", " P0A");
-    r.serial_paced(first);
+    r.com().send_paced(first);
     REQUIRE(r.until("\r\nN ", ms(4000), from));
-    r.serial_paced(second);
+    r.com().send_paced(second);
     const std::string o = ran(r, from);
-    CHECK_EQ(field(o, "N"), sums(first.substr(0, 256)));
+    CHECK_EQ(field(o, "N"), sums(first.substr(0, 271)));
     CHECK_EQ(field(o, "N2"), sums(second, "2"));
-    CHECK_EQ(r.acia().overruns(), 144u);
+    CHECK_EQ(r.com().overruns(), 129u);
 }
 
-TEST(the_warm_boot_quiets_a_program_s_6551_and_keeps_oodos_s_receiver_interrupt)
+TEST(the_warm_boot_undoes_a_program_s_ier_and_mcr_and_keeps_oodos_s_data_interrupt)
 {
-    // T10: a program leaves the 6551's command as it likes (here the receiver's interrupt off and the
-    // transmitter's on, TIC 01, against the rules): the warm boot's DEAFEN puts OODOS's back, $09 (DTR, the
-    // receiver's interrupt on, TIC 10: RTS low, the transmitter's interrupt off).
+    // T10: a program leaves COM1 as it likes, against the rules: the line in loopback, and IER with THR empty
+    // and modem status on (THR empty interrupting at once). DEAFEN, from the stray source (SERID6 finds no
+    // byte waiting) and at the warm boot, puts OODOS's back: IER the data interrupt alone, MCR DTR,
+    // RTS and OUT2.
+    using U = UartChannel;
     CcpRig r;
     REQUIRE(r.ok);
-    CHECK_EQ(r.acia().command(), 0x09);
-    r.machine->bus().write(0xC302, 0x07); // behind OODOS's back, as a program would: DTR, the receiver's interrupt off, TIC 01
-    const size_t from = start(r, "sertest.com", " Q"); // a program's end: the warm boot
+    CHECK_EQ(r.com().ier(), U::IER_DATA);
+    CHECK_EQ(r.com().mcr(), U::MCR_DTR | U::MCR_RTS | U::MCR_OUT2);
+    const size_t from = start(r, "sertest.com", " Z02"); // busy, then a program's end: the warm boot
+    r.run(ms(10));
+    r.machine->bus().write(0xC304, U::MCR_DTR | U::MCR_RTS | U::MCR_OUT2 | U::MCR_LOOP); // behind OODOS's back
+    r.machine->bus().write(0xC301, U::IER_DATA | U::IER_THRE | U::IER_MODEM);
     ran(r, from);
-    CHECK_EQ(r.acia().command(), 0x09);
+    CHECK_EQ(r.com().ier(), U::IER_DATA);
+    CHECK_EQ(r.com().mcr(), U::MCR_DTR | U::MCR_RTS | U::MCR_OUT2);
+    const std::string d = r.cmd("dir m:"); // the line both ways again: echoed, answered, prompted
+    CHECK(d.find("dir m:\r\n") == 0);
 }
 
 // ---- S3: the event area's EV_RXCNT and function 85 ------------------------------------------------------
@@ -384,7 +366,7 @@ TEST(the_event_area_s_plus_13_counts_each_byte_from_0_at_the_open)
         size_t from = start(r, "sertest.com", std::string(" R06") + layout);
         for (int i = 0; i < 100 && !r.phys(evon); ++i)
             r.run(1000);
-        r.serial_paced(pattern(200, 8));
+        r.com().send_paced(pattern(200, 8));
         CHECK_EQ(field(ran(r, from), "N").substr(0, 4), std::string("00C8"));
         CHECK_EQ(r.phys(AREA + EV_RXCNT), 200);
         CHECK_EQ(r.phys(AREA + EV_RXCNT2), 0);
@@ -393,7 +375,7 @@ TEST(the_event_area_s_plus_13_counts_each_byte_from_0_at_the_open)
         from = start(r, "sertest.com", std::string(" R02") + layout);
         for (int i = 0; i < 100 && !r.phys(evon); ++i)
             r.run(1000);
-        r.serial_paced(pattern(10, 9));
+        r.com().send_paced(pattern(10, 9));
         CHECK_EQ(field(ran(r, from), "N").substr(0, 4), std::string("000A"));
         CHECK_EQ(r.phys(AREA + EV_RXCNT), 10);
     }
@@ -405,7 +387,7 @@ TEST(with_no_event_area_nothing_is_written_where_one_was)
     CcpRig r;
     REQUIRE(r.ok);
     const size_t from = start(r, "sertest.com", " R06X");
-    r.serial_paced(pattern(200, 10));
+    r.com().send_paced(pattern(200, 10));
     CHECK_EQ(field(ran(r, from), "N").substr(0, 4), std::string("00C8"));
     bool kept = true;
     for (unsigned i = 0; i < 256; ++i)
@@ -416,91 +398,97 @@ TEST(with_no_event_area_nothing_is_written_where_one_was)
 TEST(function_85_says_the_ring_s_state_and_flushes_it)
 {
     // R3-R5: T3's overflow (400 paced bytes into a full ring), then SERTEST's S: SR_INFO; SR_STATUS stopped,
-    // 255 waiting, no room, nothing lost yet (the chip's OVRN is seen when its byte is taken); one byte read, so
-    // SRPULL takes the chip's: 255 waiting again, not stopped, 1 overrun seen; port 1 and operation 3 refused;
-    // SR_FLUSH: empty, the count 0; and the line takes bytes again.
+    // 255 waiting, no room, 1 overrun seen (the chip's OE, seen by the first LSR read after it: TTYPUT's, as the
+    // INFO lines go out); one byte read, so SRPULL takes one of the FIFO's 16: 255 waiting again, stopped again
+    // (15 still in the FIFO); port 1 and operation 3 refused; SR_FLUSH: empty, the count 0; and the line takes
+    // bytes again.
     CcpRig r;
     REQUIRE(r.ok);
     const std::string data = pattern(400, 11), after = pattern(50, 12);
     const size_t from = start(r, "sertest.com", " S0A");
-    r.serial_paced(data);
+    r.com().send_paced(data);
     REQUIRE(r.until("\r\nSTB3 ", ms(6000), from));
     REQUIRE(r.until("\r\n", ms(500), r.out.rfind("STB3 ")));
-    r.serial_paced(after);
+    r.com().send_paced(after);
     const std::string o = ran(r, from);
     char got[8];
     std::snprintf(got, sizeof got, "%02X", static_cast<uint8_t>(data[0]));
     CHECK_EQ(field(o, "INFO"), std::string("01 FF"));
     CHECK_EQ(field(o, "INFOB"), std::string("01FF"));
     CHECK_EQ(field(o, "ST"), std::string("FF 01"));
-    CHECK_EQ(field(o, "STB"), std::string("FF00000001"));
+    CHECK_EQ(field(o, "STB"), std::string("FF00010001"));
     CHECK_EQ(field(o, "GOT"), std::string(got));
-    CHECK_EQ(field(o, "ST2"), std::string("FF 00"));
-    CHECK_EQ(field(o, "STB2"), std::string("FF00010000"));
+    CHECK_EQ(field(o, "ST2"), std::string("FF 01"));
+    CHECK_EQ(field(o, "STB2"), std::string("FF00010001"));
     CHECK_EQ(field(o, "BAD1"), std::string("FF FF"));
     CHECK_EQ(field(o, "BAD3"), std::string("FF FF"));
     CHECK_EQ(field(o, "FL"), std::string("00 00"));
     CHECK_EQ(field(o, "ST3"), std::string("00 00"));
     CHECK_EQ(field(o, "STB3"), std::string("00FF000000"));
     CHECK_EQ(field(o, "N"), sums(after));
-    CHECK_EQ(r.acia().overruns(), 144u);
+    CHECK_EQ(r.com().overruns(), 129u);
 }
 
 // ---- review round 1 ------------------------------------------------------------------------------------
 
-TEST(a_byte_in_the_flush_s_window_leaves_no_interrupt_for_deafen)
+TEST(a_byte_arriving_at_the_flush_s_fifo_reset_is_dropped_and_leaves_no_interrupt_for_deafen)
 {
-    // Round 1's S1: a byte that comes inside SR_FLUSH's reads (here at its first read of DATA, put there by the
-    // test, as a sender a cycle sooner or later would) is dropped with the rest, and the flush leaves the
-    // 6551's IRQ flag clear. Were it left set with RDRF clear, SERID6 would take the interrupt for a stray and
-    // DEAFEN would turn off the USB card's events for the program's open layout-2 area.
+    // Round 1's S1, for the TL16C552A: a byte that comes inside SR_FLUSH (here as its FCR write, the receive
+    // FIFO's reset, is about to run, put there by the test, as a sender a cycle sooner or later would) is
+    // dropped with the rest: nothing waits after the flush (ST3, N), and no DEAFEN turns off the USB card's
+    // events for the program's open layout-2 area. A flush that drained the FIFO by RBR reads and then wrote
+    // FCR without its reset would keep it.
     CcpRig r;
     REQUIRE(r.ok);
     const uint16_t flush = sym("RXFLUSH");
     const uint32_t at = 0xF8000u + (flush - 0xC000u); // block 62's code, physical
-    uint16_t data_read = 0;
-    for (uint16_t i = 0; i < 64 && !data_read; ++i)
-        if (r.phys(at + i) == 0xAD && r.phys(at + i + 1) == 0x00 && r.phys(at + i + 2) == 0xC3) // LDA ACIA_DATA
-            data_read = static_cast<uint16_t>(flush + i);
-    REQUIRE(data_read != 0);
-    bool injected = false;
+    uint16_t fcr_write = 0;
+    for (uint16_t i = 0; i < 64 && !fcr_write; ++i)
+        if (r.phys(at + i) == 0x8D && r.phys(at + i + 1) == 0x02 && r.phys(at + i + 2) == 0xC3) // STA COM1+FCR
+            fcr_write = static_cast<uint16_t>(flush + i);
+    REQUIRE(fcr_write != 0);
+    bool armed = false, injected = false;
     r.watch = [&](uint16_t pc) {
-        if (!injected && pc == data_read && r.nb(3) == 62 && r.acia().command() == 0x09)
-            injected = r.acia().receive(0x55);
+        if (armed && !injected && pc == fcr_write && r.nb(3) == 62)
+            injected = r.com().receive(0x55);
     };
     const size_t from = start(r, "sertest.com", " S012");
-    r.serial_paced("AB"); // for its function 3 (GOT); the other is flushed
+    r.com().send_paced("AB"); // for its function 3 (GOT); the other is flushed
     REQUIRE(r.until("\r\nINFO ", ms(3000), from));
+    armed = true; // SR_FLUSH's, not the warm boot's before the program
     CHECK_EQ(r.machine->bus().peek(0xC5B0), 0x0F); // USB_IEN: the layout-2 area's events on
     REQUIRE(r.until("\r\nFL ", ms(3000), from));
     r.run(ms(5));
     r.watch = nullptr;
     CHECK(injected);
     CHECK_EQ(r.machine->bus().peek(0xC5B0), 0x0F); // still: no DEAFEN for the flush's byte
-    ran(r, from);
+    const std::string o = ran(r, from);
+    CHECK_EQ(field(o, "ST3"), std::string("00 00"));
+    CHECK_EQ(field(o, "N").substr(0, 4), std::string("0000"));
 }
 
 TEST(a_byte_held_with_the_receive_interrupt_off_is_found_by_function_7)
 {
-    // Round 1's S2: the ring empty, the receiver's interrupt turned off behind OODOS's back (as the monitor's
-    // $0B or a program's write leaves it, not a full ring), and a byte held in the chip, which raises nothing:
-    // function 7 (TTYIST) looks at the chip itself (TTYPULL, keyed on CMD bit 1), so it says $FF and 3 gets
+    // Round 1's S2: the ring empty, COM1's data interrupt turned off behind OODOS's back (as the monitor's IER 0
+    // or a program's write leaves it, not a full ring), and a byte held in the FIFO, which raises nothing:
+    // function 7 (TTYIST) looks at the chip itself (TTYPULL, keyed on IER bit 0), so it says $FF and 3 gets
     // the byte; the interrupt is on again, and the line takes a stream after it.
     CcpRig r;
     REQUIRE(r.ok);
     const size_t from = start(r, "sertest.com", " P04");
     r.run(ms(20)); // SERTEST busy, CONIN: on CRT alone: nothing reads TTY now
-    r.machine->bus().write(0xC302, static_cast<uint8_t>(r.acia().command() | Acia6551::CMD_RX_IRQ_OFF));
-    REQUIRE(r.acia().receive('Q'));
-    CHECK(!r.acia().irq());
+    r.machine->bus().write(0xC301, 0x00); // IER 0
+    REQUIRE(r.com().receive('Q'));
+    r.run(100);
+    CHECK(!r.com().irq());
     REQUIRE(r.until("\r\nN ", ms(4000), from));
-    CHECK_EQ(r.acia().command() & Acia6551::CMD_RX_IRQ_OFF, 0);
+    CHECK_EQ(r.com().ier(), UartChannel::IER_DATA);
     const std::string after = pattern(20, 13);
-    r.serial_paced(after);
+    r.com().send_paced(after);
     const std::string o = ran(r, from);
     CHECK_EQ(field(o, "N"), sums("Q"));
     CHECK_EQ(field(o, "N2"), sums(after, "2"));
-    CHECK_EQ(r.acia().overruns(), 0u);
+    CHECK_EQ(r.com().overruns(), 0u);
 }
 
 int main() { return run_all(); }

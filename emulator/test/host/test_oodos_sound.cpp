@@ -2131,13 +2131,16 @@ TEST(a_bel_while_the_frame_sends_its_records_reaches_the_card_whole)
     CmdRecords recs;
     r.cpu->set_observer(&recs);
     unsigned hits = 0, tries = 0;
-    for (int d = -40; d <= 40; ++d, ++tries)
+    // The offsets swept: from 300 cycles early to 40 late, two at a time. Since OODOS 0.23 the BEL's path to SBELL
+    // waits on COM1's THRE, not a fixed 3,840-cycle loop, so where the frame's interrupt falls inside SBELL moved
+    // about 150 cycles earlier than -40..40 reaches (a test-method change: the window found, not assumed).
+    for (int d = -300; d <= 40; d += 2, ++tries)
     {
         frames.clear();
         watch_frames();
         while (frames.empty())
             r.run(100);
-        const uint64_t at = frames.back() + period - lead + static_cast<uint64_t>(40 + d) - 40;
+        const uint64_t at = frames.back() + period - lead + static_cast<uint64_t>(300 + d) - 300;
         r.watch = nullptr;
         while (r.cpu->cycles() + 2100 < at)
             r.run(2000);

@@ -86,8 +86,8 @@
 .zeropage
 EVP:            .res    2              ; the event area, in W1's view ($4000-$7FFF)
 VIAL:           .res    1              ; IRQL for the VIA alone, <~NB_IRQ_VIA, if cold boot found
-                                       ; one; else 0, which no IRQL is (modules 0-5 never
-                                       ; interrupt): ID 6 is the 6551's then, not the VIA's
+                                       ; the serial card (its ID, SER_ID_V1), which brings the VIA;
+                                       ; else 0, which no IRQL is (modules 0-5 never interrupt)
 
 ; A hook's record in HK: sys.inc's HK_*, HF, HT, HD
 
@@ -171,8 +171,8 @@ DISPATCH:       PHY
                 BNE     @novia
                 BIT     VIAL
                 BMI     @isvia
-                JSR     DEAF62         ; no VIA: the 6551 (SERID6, or DEAFEN), its registers under
-                BRA     @novia         ; $C34x; then the video card's, as with a VIA
+                JSR     DEAF62         ; no serial card: SERID6 finds none, so DEAFEN
+                BRA     @novia         ; then the video card's, as with one
 @isvia:         JSR     VIASRV
 @novia:         LDA     NB_IRQH
                 AND     #NB_IRQ_VIDEO
@@ -198,11 +198,11 @@ DISPATCH:       PHY
                 STZ     NB_SHEXIT      ; the interrupted W0 and WIN1H: its stack page, under the same S
 IRQEND:         RTI                    ; (test_oodos_input times the dispatcher to here)
 
-; The VIA (cold boot found one: VIAL): OODOS enables none of its interrupts
-; (the tick is the bridge's), so any flag enabled is a stray: turned off, its
-; flag cleared. A program's timer 1 is polled only, so this never reads T1CL.
-; Nothing at all: the stand-in 6551, on the same ID: its byte into the ring
-; (SERID6), or DEAFEN.
+; The VIA (cold boot found the serial card: VIAL): OODOS enables none of its
+; interrupts (the tick is the bridge's), so any flag enabled is a stray:
+; turned off, its flag cleared. A program's timer 1 is polled only, so this
+; never reads T1CL. Nothing at all: the card's COM1, on the same ID: its
+; bytes into the ring (SERID6), or DEAFEN.
 VIASRV:         LDA     VIA_IFR
                 AND     VIA_IER
                 AND     #<~VIA_IER_SET
@@ -212,8 +212,8 @@ VIASRV:         LDA     VIA_IFR
                 RTS
 @none:          ; fall through
 
-; ID 6's other source, the 6551 (serial.s's SERID6, which DEAFENs if it
-; isn't the 6551), in block 62's code window, whatever W3 has; CALL62,
+; ID 6's other source, the card's COM1 (serial.s's SERID6, which DEAFENs if
+; it isn't COM1), in block 62's code window, whatever W3 has; CALL62,
 ; input.s's R62 routine X there.
 DEAF62:         LDX     #R62_ID6
 CALL62:         LDA     NB_WIN3
@@ -582,13 +582,13 @@ DEAFEN:         LDA     #NB_RTC_TICK   ; the clock: TICK cleared, TIE off (SET 0
                 EOR     DMA_IEN        ; the enables going off
                 STX     DMA_IEN
                 STA     DMA_STATUS     ; their counts cleared: none left to interrupt
-@acia:          JSR     RXDEAF         ; the stand-in 6551's: OODOS's receiver interrupt on (off
-                                       ; while the ring is full), its transmitter's off (serial.s)
+@acia:          JSR     RXDEAF         ; COM1's: OODOS's data interrupt on (off while the ring is
+                                       ; full), its FCR and MCR as OODOS sets them (serial.s)
                 JSR     SHON           ; the window shadow on (every time: a program may have written it)
                 LDA     #NB_TB_MSIE    ; MSIE alone: a tick pending stays pending
                 STA     NB_TBCTL       ; the tick on (the bridge's timebase)
                 BIT     VIAL
-                BPL     @video         ; no VIA: $C34E would be the 6551's command
+                BPL     @video         ; no serial card, so no VIA
                 LDA     #<~VIA_IER_SET
                 STA     VIA_IER        ; every VIA interrupt off
                 STA     VIA_IFR
@@ -602,13 +602,12 @@ DEAFEN:         LDA     #NB_RTC_TICK   ; the clock: TICK cleared, TIE off (SET 0
 @done:          RTS
 
 ; OODOS's own interrupts off, for leaving it (Apple II mode, function 75):
-; the clocks' (TBCTL $C0: the tick's MSIE off), the USB card's (a layout-2 area's), and the serial line's
-; receiver (the 6551 isn't reset by /RESET; the monitor's own command, $0B,
-; has it off too). Keeps X and Y.
+; the clocks' (TBCTL $C0: the tick's MSIE off), the USB card's (a layout-2 area's), and both UARTs'
+; (the monitor's SERSET has them off too). Keeps X and Y.
 CLKOFF:         STZ     USB_IEN
                 STZ     SOUND_IEN      ; and the sound card's (L3's)
-                LDA     #ACIA_CMD_RXOFF
-                TSB     ACIA_CMD
+                STZ     COM1 + UART_IER
+                STZ     COM2 + UART_IER
                 LDA     #NB_TB_MSF | NB_TB_OVR
                 STA     NB_TBCTL       ; the tick off
                 STZ     NB_MIRCTL      ; and the mirror
@@ -629,8 +628,9 @@ CLKINIT:        STZ     CLOCKS
 @via:           JSR     CMAPDEF        ; the controllers as question 12 has them (the warm boot's too)
                 LDX     #R61_INIT      ; the sound card and the DMA controller (sound.s)
                 JSR     CALL61
-                LDA     VIA_IER
-                BPL     @tick
+                LDA     SER_ID         ; the serial card, which brings the VIA
+                CMP     #SER_ID_V1
+                BNE     @tick
                 LDA     #<~VIA_IER_SET
                 STA     VIA_IER        ; all off, all flags cleared
                 STA     VIA_IFR
