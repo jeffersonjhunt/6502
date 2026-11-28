@@ -3739,7 +3739,11 @@ isn't the program's (the I/O hole, flash), and:
   buffer, when the path needs one, of 0 or more than 8 sectors, at an odd address, outside what a DMA segment may
   reach, in an aperture window of OODOS's, or over an FCB of the call's. A file's errors are as functions 33 and 34
   give them, as the error mode says ([function 45](#bdos-45)): a physical error said and, in modes `$FE` and `$FF`,
-  A = `$FF`, X the error's code, and +1–3 the bytes moved before it.
+  A = `$FF`, X the error's code, and +1–3 the bytes moved before it. Such an error partway through a move into a
+  file leaves the program's FCB as it was before the call: the records written before the error are on the drive,
+  but the FCB doesn't name the blocks the call took for them, so a close after it writes the file without those
+  records (records written over the file's own blocks stay). Write them again, from the record the call started
+  at, before closing the file.
 
 [Function 80's](#bdos-80) `FT_INFO` says whether there is DMA and loading (`OA_DMA`).
 

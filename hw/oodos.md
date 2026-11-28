@@ -6350,15 +6350,33 @@ interface 21: function 83's `DM_MOVE` and function 82's loads from a source endp
 - **The tests** are in test_oodos_video, test_oodos_load and test_oodos_sound, beside the operations they shorten,
   rather than a new test_oodos_move.
 
+### Review r1 ###
+
+- **F1 (a fix):** the RAM-to-file path (MWFILL) advanced its source, length and count by DCOUNT after WRDONE; the
+  first write after a function 15 open stamps the update in the directory, and on M: (MDISK's COPY512) or an
+  apple-do drive (COPY) that write leaves DCOUNT its own. The record's count is kept in MRLEFT across it. The other
+  paths that keep state across a BDOS or BIOS call were read for the same fault (MFFILL's runs and records, the
+  writes' WRSTEP, LDADV, LDEND and RWPOS's positioning, the sound row, a file to a file); each takes its count
+  again, or keeps it in the engine's own state.
+- **F2 (a fix):** `DM_MOVE`'s port piece that doesn't end gives A = X = `$FF` (DM_MOVEX had given X 0); a physical
+  error in modes `$FE` and `$FF` writes the bytes moved before it to +1-3 (DERR's call of the engine's MVFAIL, for
+  function 83 with a block whose +0 is `DM_MOVE`; a file to a file keeps its written count in MWROTE while it
+  reads).
+- **F3 (the books only):** a physical error partway through a `DM_MOVE` into a file, in modes `$FE` and `$FF`,
+  returns without LDEND, so the program's FCB is as it was before the call and a close writes the file without the
+  blocks the call had taken. Function 34's multi-record
+  write keeps its records (MERR's MBACK); `DM_MOVE` doesn't, as rare as the error is. The Programmer's Guide says it
+  (#bdos-83, `DM_MOVE`'s errors): write those records again before closing.
+
 ### Memory (`make -C oodos/sys sizes`) ###
 
-| Part | 0.21 | F1 | F2 | F3 | F4 (0.22) |
-|---|---|---|---|---|---|
-| Block 60 (BDOS) | 15,868 | 15,868 | 15,730 | 15,747 | 15,821 |
-| Block 61 (BIOS) | 5,030 | 4,842 | 4,842 | 4,842 | 4,842 |
-| Block 62's code | 2,129 | 2,336 | 3,832 | 4,418 | 5,090 |
-| Block 58 (media) | 6,816 | 6,628 | 6,108 | 6,066 | 6,071 |
-| Block 59 (CCP) | 8,813 | 8,832 | 8,832 | 8,832 | 8,832 |
+| Part | 0.21 | F1 | F2 | F3 | F4 (0.22) | r1 |
+|---|---|---|---|---|---|---|
+| Block 60 (BDOS) | 15,868 | 15,868 | 15,730 | 15,747 | 15,821 | 15,824 |
+| Block 61 (BIOS) | 5,030 | 4,842 | 4,842 | 4,842 | 4,842 | 4,842 |
+| Block 62's code | 2,129 | 2,336 | 3,832 | 4,418 | 5,090 | 5,162 |
+| Block 58 (media) | 6,816 | 6,628 | 6,108 | 6,066 | 6,071 | 6,077 |
+| Block 59 (CCP) | 8,813 | 8,832 | 8,832 | 8,832 | 8,832 | 8,832 |
 
 SYSBSS: 7 bytes freed (DMAGO's), COLDCH, XOPEN and LDSTEP's LMAX taken. The engine's state is RESBSS's.
 
@@ -6394,7 +6412,8 @@ Measured on the fast build, once (none of these re-set a ceiling):
   the frame's copies; a file to video across banks with slot 3 put back and W2 restored; a file to RAM of no whole
   records; the refusals; RAM to RAM at both parities; a `.sid` of no whole records from a file; a file that ends
   first; busy with nothing read; the lent buffer's rule; a disk error mid-load in mode `$FE`; RAM to a file and
-  back with the file's bytes kept; video to a file and a file to a file; a full drive.
+  back with the file's bytes kept; video to a file and a file to a file; a full drive. Review r1's: an M: file
+  opened by 15 given 300 and 1,000 bytes; a port piece's FF FF; +1-3 after a physical error.
 
 ### The transfer framework ###
 
