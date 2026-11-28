@@ -465,6 +465,41 @@ TEST(dm_move_from_ram_to_a_file_and_back_keeps_the_file_s_bytes_past_its_length)
     CHECK(same(mem(r, 0x41000, 4 * 128), want40, "records 40-43: 500 bytes, zeros past them"));
 }
 
+TEST(dm_move_into_an_m_file_opened_by_15_writes_its_length_and_no_more)
+{
+    // Review b F1: the first write after function 15's open stamps the update in the directory (WROTE), and on M: that
+    // write goes through MDISK's COPY512, which leaves DCOUNT at 512. The engine keeps the record's count itself
+    // (MRLEFT), so the source, the length and +1-3 move on by 128 a record. An M: file made (22), written, closed
+    // (16), then opened by 15: 300 bytes into it, then 1,000, each read back byte for byte. Must fail with MWFILL's
+    // advance taken from DCOUNT after WRDONE.
+    CcpRig r;
+    REQUIRE(r.ok);
+    open(r, "X");
+    name_fcb(r, FCB, 13, "STAMP   BIN");
+    CHECK_EQ(gcall(r, 22, FCB), std::string("00 00"));
+    r.poke(0x30000, noise(2048, 61));
+    CHECK_EQ(dm_move(r, 2048, ep(EP_RAM, 0x30000), ep_file(0)).ret, std::string("00 00"));
+    CHECK_EQ(gcall(r, 16, FCB), std::string("00 00"));
+    for (const unsigned len : {300u, 1000u})
+    {
+        open_file(r, 13, "STAMP   BIN");
+        const std::vector<uint8_t> src = noise(len, 62 + len);
+        r.poke(0x31000, src);
+        const Move m = dm_move(r, len, ep(EP_RAM, 0x31000), ep_file(0));
+        CHECK_EQ(m.ret, std::string("00 00"));
+        CHECK_EQ(m.moved, len);
+        CHECK_EQ(gcall(r, 16, FCB), std::string("00 00"));
+        open_file(r, 13, "STAMP   BIN");
+        r.poke(0x40000, std::vector<uint8_t>(2048, 0xEE));
+        const Move back = dm_move(r, 2048, ep_file(0), ep(EP_RAM, 0x40000));
+        CHECK_EQ(back.ret, std::string("00 00"));
+        std::vector<uint8_t> want = mem(r, 0x30000, 2048); // the file's first 2,048 bytes (1,000 cover the 300)
+        for (unsigned i = 0; i < len; ++i)
+            want[i] = src[i];
+        CHECK(same(mem(r, 0x40000, 2048), want, len == 300 ? "300 bytes, the rest the file's" : "1,000 bytes, the rest the file's"));
+    }
+}
+
 TEST(dm_move_to_a_file_leaves_the_program_s_dma_address_and_segment)
 {
     // The write side borrows nothing of the program's: its DMA address (26) and DMA segment (51) as it set them.

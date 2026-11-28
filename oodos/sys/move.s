@@ -49,7 +49,7 @@ MPCTL:          .res    1
 MSTEP:          .res    1
 MPIECE:         .res    1              ;   and a piece's high byte (the video copy's too)
 MFLAG:          .res    1              ; RAMCK's: bit 7 a destination
-MRLEFT:         .res    1              ; the file path's: the record's bytes still to move
+MRLEFT:         .res    1              ; the file path's: the record's bytes still to move (MWFILL's: to write)
 MSLOT:          .res    2              ; aperture slot 3 as the file path found it
 MBUF:           .res    3              ; the lent buffer: its physical address and its size in 512-byte
 MBSZ:           .res    1              ;   sectors (1-8), a load's from a file (sound.s's SNBUF)
@@ -1508,7 +1508,8 @@ MWFILL:
                 CMP     MLEN
                 BCC     @n
                 LDA     MLEN
-@n:             STA     DCOUNT
+@n:             STA     MRLEFT         ; (kept: WRDONE's directory write, on M: or an apple-do drive, goes
+                STA     DCOUNT         ;   through COPY, which leaves DCOUNT its own: review b F1)
                 STZ     DCOUNT + 1
                 LDX     #2
 @d:             LDA     SRCP,X         ; to the record, from MWP
@@ -1521,7 +1522,10 @@ MWFILL:
                 JSR     WRDONE
                 LDA     #1
                 JSR     LDADV
-                CLC                    ; MWP on by the record's bytes
+                LDA     MRLEFT         ; the record's bytes again
+                STA     DCOUNT
+                STZ     DCOUNT + 1
+                CLC                    ; MWP on by them
                 LDA     MWP
                 ADC     DCOUNT
                 STA     MWP
