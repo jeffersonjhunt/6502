@@ -1069,6 +1069,41 @@ TEST(the_card_s_urgent_need_and_its_ms_buffered_reach_the_area_and_sn_status)
     CHECK_EQ(kept(), 0u);
 }
 
+#ifdef EMU_FAULT_HOOKS
+TEST(a_need_read_after_the_warm_boot_records_nothing)
+{
+    // The warm boot's race (sound.s's NEED handler, OODOS 0.23): a NEED the card sent before SNDQUIET closed its
+    // stream, read after it, is dropped while no stream is open: no NURG, no NEEDS copy, no NEEDP, no feed. The card's
+    // test hook (SoundCard3::inject_need) delivers that NEED, urgent, after the warm boot. Must fail with the handler's
+    // SOPEN check removed (NURG 1 and the NEED's ms kept).
+    CcpRig r;
+    REQUIRE(r.ok);
+    streaming(r);
+    r.run(ms(40));
+    CHECK_EQ(sv(r, "NURG"), 1); // the open stream's own NEED, recorded
+    wboot(r);
+    const uint32_t nms = MEDIA_PHYS + sym("NMS") - 0x8000u;
+    auto kept = [&] {
+        unsigned v = sv(r, "NURG") | sv(r, "NEEDP");
+        for (unsigned i = 0; i < 8; ++i)
+            v |= r.phys(nms + i);
+        return v;
+    };
+    CHECK_EQ(kept(), 0u);
+    CHECK_EQ(sv(r, "SOPEN"), 0);
+    const uint32_t lost = fw(r).events_lost();
+    dev(r).inject_need(0);
+    CHECK_EQ(fw(r).events_lost(), lost); // delivered, not masked or lost
+    CHECK(fw(r).evt_len() > 0);
+    for (int i = 0; i < 20 && fw(r).evt_len(); ++i)
+        r.run(ms(1));
+    CHECK_EQ(fw(r).evt_len(), 0u); // read
+    r.run(ms(40));
+    std::printf("  after the late NEED: NURG %u, NEEDP %u\n", sv(r, "NURG"), sv(r, "NEEDP"));
+    CHECK_EQ(kept(), 0u);
+}
+#endif
+
 TEST(two_files_queued_by_sn_next_join_with_no_gap)
 {
     // The first stream's data, SN_END, then SN_NEXT: the second opened and queued behind it, fed by SN_BUFFER; the
