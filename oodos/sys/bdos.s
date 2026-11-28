@@ -81,12 +81,11 @@
 .import F_INPUT                        ; input.s's
 .import F_SOUND                        ; sound.s's (the media block: T_SOUND)
 .import F_DMAOP                        ; video.s's (the media block: T_DMAOP)
-.import LOADGO                         ; bdosfile.s's, for video.s's DM_LOAD (LDGO60)
 .import F_RANDOM                       ; irq.s's (78: oodos.inc's RN_ names there)
 .import VOUCH                          ; bios.s's: O: or P: + 1 checked in this call
 .importzp ROMVER                       ; cold.s's: the ROM BIOS's version, for 77
 .export BDOSENT
-.export W2OWN, LDGO60
+.export W2OWN
 
 ASCII_CR        = $0D
 ASCII_LF        = $0A
@@ -275,13 +274,6 @@ T_DMAOP:        LDX     #MEDIA_BLOCK
                 STX     W2OWN
                 STX     NB_WIN2
                 JMP     F_DMAOP
-; DM_LOAD's file work (video.s's, to bdosfile.s's LOADGO): W2 and W2OWN back
-; on the BIOS's block first, as LOADGO has always run.
-LDGO60:         LDX     #BIOS_BLOCK
-                STX     W2OWN
-                STX     NB_WIN2
-                JMP     LOADGO
-
 ; 0: the warm boot. The RSXs saw this call on its way here, so the CCP's
 ; warm boot doesn't send them another (WBF, loader.s; ours).
 F_TERM:         LDA     #CCP_BLOCK     ; WBF is the loader's, in the CCP's block: W3 there for

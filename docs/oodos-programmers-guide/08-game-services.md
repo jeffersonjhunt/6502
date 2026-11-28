@@ -340,9 +340,9 @@ registers. It asks OODOS, through function 82, and OODOS sends the card command 
 events. The card does the playing: once a tune, a block of notes or an effect is loaded and started, it costs the
 65C02 nothing.
 
-This is OOLIB's interface 20 (OODOS 0.20). Interface 18 (OODOS 0.17) numbered function 82 afresh; 19 keeps its
+This is OOLIB's interface 21 (OODOS 0.22). Interface 18 (OODOS 0.17) numbered function 82 afresh; 19 keeps its
 operations, and its loads, like function 51's segments, no longer reach blocks 58–63; 20 changes nothing here (the
-event area's counter is the north bridge's mirror). Before OODOS 1.0 a program ships with
+event area's counter is the north bridge's mirror); 21 adds function 83's `DM_MOVE`, the transfer framework. Before OODOS 1.0 a program ships with
 the OODOS it was built for and checks no version: `FT_INFO` reports the interface, it isn't a gate.
 
 **The parts.** Three things on the card are taken by one program at a time: **the tune player** (`SC_TUNE`, `$01`:

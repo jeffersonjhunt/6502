@@ -13,14 +13,41 @@
 
 .setcpu "65C02"
 .include "sys.inc"
+.include "oodos.inc"
+.include "vmem.inc"
 .importzp SRCP, DSTP, DCOUNT           ; bios.s's
-.import BINIT, MFORMAT, CLKINIT
+.importzp T0, T1, T2, SG              ; the BDOS's (bdos.inc)
+.import BINIT, MFORMAT, CLKINIT, RDRUN ; bios.s's
+.import PGET, PPUT, SEGOK, OSWIN, W2OWN ; the BDOS's (block 60)
+.import LDOPEN, LDSTEP, LDADV, LDEND, LDIOERR ; bdosfile.s's: the file side
+.import LFCB, LREC                     ; video.s's (SYSBSS): the file side's
+.import PORTGO, CSRCOK, CDSTOK, VLEN, VLEFT ; video.s's (the media block): the video row's
+.import CVA                            ; crt.s's: the aperture's bank for DMA
 .export DMAGO, COLD62, COLDCH
+.export DMMOVE, MPORT, MVCOPY, MFILE, MLEN, MDONE, MSA, MDA, MDK
 
 .segment "SYSBSS"
 COLDCH:         .res    1              ; cold boot's PUT: its character, through the door (CALL62 uses A)
 
 .segment "RESBSS"
+; The engine's (block 62, RESBSS: not in SYSBSS, which has little room)
+MLEN:           .res    3              ; the bytes still to move
+MSK:            .res    1              ; DM_MOVE's source: its kind (EP_*) and its +1-5,
+MSE:            .res    EP_LEN - 1
+MDK:            .res    1              ;   its destination (the file path's too: EP_RAM or EP_VIDEO)
+MDE:            .res    EP_LEN - 1
+MDONE:          .res    3              ; the bytes moved
+MSA:            .res    3              ; the source's and the destination's addresses as a path goes (card
+MDA:            .res    3              ;   addresses for video, physical ones for RAM)
+MMODE:          .res    1              ; the port's path: channel 1's mode, the port's PCTL and PSTEP,
+MPCTL:          .res    1
+MSTEP:          .res    1
+MPIECE:         .res    1              ;   and a piece's high byte (the video copy's too)
+MFLAG:          .res    1              ; RAMCK's: bit 7 a destination
+MRLEFT:         .res    1              ; the file path's: the record's bytes still to move
+MSLOT:          .res    2              ; aperture slot 3 as the file path found it
+.assert MSK = MLEN + 3 && MSE = MSK + 1 && MDK = MSE + EP_LEN - 1 && MDE = MDK + 1, error, "DMMOVE reads +1-15 in one run"
+.assert MDA = MSA + 3, error, "the addresses' helpers reach MDA from MSA"
 DLEFT:          .res    2              ; DMAGO's bytes still to copy, less 1
 DSAVE:          .res    4              ; and SRCP's and DSTP's +1-2 as it was given them
 DPIECE:         .res    1              ; DMAGO's block's high byte: >DMA_CHUNK_W or >DMA_CHUNK_B
@@ -139,3 +166,765 @@ C62TAB:         .word   CLKINIT, BINIT, MFORMAT, COLDPUT
 COLDPUT:        LDA     COLDCH
                 JMP     JT(BIOS::CONOUT)
 
+; ---------------------------------------------------------------------------
+; The engine (the transfer framework, function 83's DM_MOVE and its shorthands; the DMA campaign's branch (b)). A
+; source and a destination, each an endpoint (oodos.inc's EP_*), and a length in bytes: the engine checks both
+; ends, finds the path, tests the channels it needs (ACTIVE), and runs it a piece at a time. Each path's own
+; routine is entered directly by the shorthands (video.s), which keep their blocks and their checks:
+;
+;   RAM to RAM            MEMRUN: DMAGO, channel 3 (DM_COPY calls DMAGO itself)
+;   RAM to and from video MPORT: fly-by through the card's port on channel 1, each piece armed and masked
+;                         (DM_VWRITE, DM_VREAD; DM_VFILL and DM_VFILLW's passes, a held source)
+;   video to video        MVCOPY: memory to memory through aperture slots 2 and 3, borrowed (DM_VCOPY)
+;   a file to RAM, video  MFILE: the file side's steps (bdosfile.s), whole sectors straight to the destination
+;                         on channel 0 (RDRUN), other records from the BDOS's buffer by DMAGO; video by aperture
+;                         slot 3, borrowed for each, unmasked (DM_LOAD)
+;
+; Every path is entered with W2 and W2OWN on the media block (function 83's thunk), and leaves them there: the
+; file path moves them to the BIOS's block for the file side, as the BDOS runs, and puts them back before it
+; returns into the media block. The paths are never an interrupt's.
+
+; DMMOVE, DM_MOVE (video.s's DM_MOVEX; PP at the block's +1): carry clear, A the result (0; 1 the file ended first; 3 or 6
+; as 33) and MDONE the bytes moved, the path run; carry set, nothing done, A = $FE and X = $FF busy, A = X = $FF
+; refused. In DM_MOVE a kind is EP_RAM, EP_FILE (a source: as a destination from F4) or EP_VIDEO; EP_SOUND is
+; only function 82's, and EP_OOAP is reserved.
+DMMOVE:         LDX     #0
+@blk:           JSR     PGET           ; +1-3 the length, +4-15 the endpoints
+                STA     MLEN,X
+                INX
+                CPX     #3 + 2 * EP_LEN
+                BNE     @blk
+                STZ     MDONE
+                STZ     MDONE + 1
+                STZ     MDONE + 2
+                LDA     DMA_ID         ; every path's bytes go by DMA
+                CMP     #DMA_ID_V3
+                BNE     MREFUSE
+                LDA     MLEN
+                ORA     MLEN + 1
+                ORA     MLEN + 2
+                BEQ     MREFUSE
+                LDA     MDK
+                CMP     #MKINDS
+                BCS     MREFUSE
+                LDA     MSK
+                CMP     #MKINDS
+                BCS     MREFUSE
+                ASL     A              ; the path: MPATHS[source x MKINDS + destination]
+                ADC     MSK            ; (carry clear: the kind under MKINDS)
+                ADC     MDK
+                TAX
+                LDA     MPATHS,X
+                BEQ     MREFUSE
+                TAX
+                JMP     (MPJUMP - 2,X)
+MKINDS          = 3                    ; EP_RAM, EP_FILE, EP_VIDEO
+.assert EP_RAM = 0 && EP_FILE = 1 && EP_VIDEO = 2 && MKINDS = 3, error, "MPATHS is by EP_RAM, EP_FILE, EP_VIDEO"
+MPATHS:         .byte   2, 0, 4        ; from RAM: to RAM, a file (F4), video
+                .byte   8, 0, 10       ; from a file: to RAM, a file, video
+                .byte   6, 0, 12       ; from video: to RAM, a file, video
+MPJUMP:         .word   PMEM, PPORTW, PPORTR, PFRAM, PFVID, PVCOPY
+
+MREFUSE:        LDA     #$FF
+                TAX
+                SEC
+                RTS
+MBUSY:          LDA     #$FE
+                LDX     #$FF
+                SEC
+                RTS
+; Carry set (busy: MBUSY's) if a channel of A's (DMA_CH*) is running.
+MCHAN:          AND     DMA_ACTIVE
+                CLC
+                BEQ     @free
+                SEC
+@free:          RTS
+MOK:            LDA     #0
+                TAX
+                CLC
+                RTS
+
+; RAM to RAM.
+PMEM:           JSR     SRCRAM
+                BCS     MREFUSE
+                JSR     DSTRAM
+                BCS     MREFUSE
+                LDA     #DMA_CH3
+                JSR     MCHAN
+                BCS     MBUSY
+                LDX     #2
+@a:             LDA     MSE,X
+                STA     SRCP,X
+                LDA     MDE,X
+                STA     DSTP,X
+                DEX
+                BPL     @a
+                JSR     MEMRUN
+                BRA     MOK
+; RAM to video, through the port.
+PPORTW:         JSR     SRCRAM
+                BCS     MREFUSE
+                JSR     DSTVID
+                BCS     MREFUSE
+                LDA     #DMA_CH1
+                JSR     MCHAN
+                BCS     MBUSY
+                LDX     #2
+@a:             LDA     MSE,X          ; SRCP physical, DSTP the card's
+                STA     SRCP,X
+                LDA     MDE,X
+                STA     DSTP,X
+                DEX
+                BPL     @a
+                LDA     #DMA_DEMAND_OUT
+                LDX     #VIDEO_PCTL_DRQ
+MPORT1:         JSR     MPORTN
+                BCC     MOK
+                LDA     #$FF           ; a piece that didn't end: refused, the pieces before it done
+                TAX
+                CLC
+                RTS
+; Video to RAM, through the port.
+PPORTR:         JSR     SRCVID
+                BCS     MREFUSE
+                JSR     DSTRAM
+                BCS     MREFUSE
+                LDA     #DMA_CH1
+                JSR     MCHAN
+                BCS     MBUSY
+                LDX     #2
+@a:             LDA     MDE,X          ; SRCP physical (the destination), DSTP the card's
+                STA     SRCP,X
+                LDA     MSE,X
+                STA     DSTP,X
+                DEX
+                BPL     @a
+                LDA     #DMA_DEMAND_IN
+                LDX     #VIDEO_PCTL_DRQ | VIDEO_PCTL_FROM
+                BRA     MPORT1
+; Video to video.
+PVCOPY:         JSR     SRCVID
+                BCS     @no
+                JSR     DSTVID
+                BCS     @no
+                LDA     #DMA_CH3
+                JSR     MCHAN
+                BCS     @busy
+                LDX     #2
+@a:             LDA     MSE,X
+                STA     MSA,X
+                LDA     MDE,X
+                STA     MDA,X
+                DEX
+                BPL     @a
+                JSR     MVCOPY
+                JMP     MOK
+@no:            JMP     MREFUSE
+@busy:          JMP     MBUSY
+; A file to RAM, or to video.
+PFRAM:          JSR     DSTRAM
+                BRA     PFILE
+PFVID:          JSR     DSTVID
+PFILE:          BCS     @no
+                LDA     #DMA_CH0 | DMA_CH3 ; the SD card's and M:'s and the records'
+                JSR     MCHAN
+                BCS     @busy
+                LDX     #4
+@fcb:           LDA     MSE,X          ; +1-2 the FCB, +3-5 the record
+                STA     LFCB,X
+                DEX
+                BPL     @fcb
+                LDX     #2
+@a:             LDA     MDE,X
+                STA     MDA,X
+                DEX
+                BPL     @a
+                JSR     MFILE
+                LDX     #0
+                CLC
+                RTS
+@no:            JMP     MREFUSE
+@busy:          JMP     MBUSY
+.assert LREC = LFCB + 2, lderror, "PFILE copies the FCB and the record in one run"
+
+; The endpoints' checks: carry set if refused. SRCRAM and DSTRAM: MSE's or MDE's MLEN bytes all memory a DMA
+; segment may reach (51: SEGOK, 64 KB at a time), and for a destination none of an aperture window that shows
+; OODOS's card memory (OSWIN). SRCVID and DSTVID: MSE's or MDE's MLEN bytes all in the fitted card memory, and for a
+; destination in the program's part (CSRCOK, CDSTOK; with no video card or no DMA controller, refused).
+SRCRAM:         LDX     #MSE - MSE
+                CLC
+                BRA     RAMCK
+DSTRAM:         LDX     #MDE - MSE
+                SEC
+RAMCK:          ROR     MFLAG
+                JSR     MSG
+                LDX     MLEN + 2       ; whole 64 KBs first (SEGOK and OSWIN keep X)
+                BEQ     @tail
+@whole:         LDA     #$FF
+                TAY
+                JSR     SEGOK
+                BCS     @out
+                BIT     MFLAG
+                BPL     @next
+                LDA     #$FF
+                TAY
+                JSR     OSWIN
+                BCS     @out
+@next:          INC     SG + 2
+                DEX
+                BNE     @whole
+@tail:          LDA     MLEN
+                ORA     MLEN + 1
+                CLC
+                BEQ     @out
+                JSR     @last
+                JSR     SEGOK
+                BCS     @out
+                BIT     MFLAG
+                BPL     @out
+                JSR     @last
+                JMP     OSWIN
+@out:           RTS
+@last:          LDA     MLEN           ; A/Y: the rest less 1, its last byte's offset
+                SEC
+                SBC     #1
+                PHA
+                LDA     MLEN + 1
+                SBC     #0
+                TAY
+                PLA
+                RTS
+SRCVID:         LDX     #MSE - MSE
+                JSR     VIDCK
+                JMP     CSRCOK
+DSTVID:         LDX     #MDE - MSE
+                JSR     VIDCK
+                JMP     CDSTOK
+VIDCK:          JSR     MSG            ; VLEN (video.s's, 24 bits here): the length less 1
+                SEC
+                LDA     MLEN
+                SBC     #1
+                STA     VLEN
+                LDA     MLEN + 1
+                SBC     #0
+                STA     VLEN + 1
+                LDA     MLEN + 2
+                SBC     #0
+                STA     VLEN + 2
+                RTS
+; SG = the endpoint's address at MSE + X.
+MSG:            LDA     MSE,X
+                STA     SG
+                LDA     MSE + 1,X
+                STA     SG + 1
+                LDA     MSE + 2,X
+                STA     SG + 2
+                RTS
+
+; SRCP to DSTP, physical, MLEN bytes, by DMAGO (64 KB a call at most). MDONE on by them.
+MEMRUN:         LDA     MLEN + 2
+                BEQ     @last
+                STZ     DCOUNT         ; 65,536
+                STZ     DCOUNT + 1
+                JSR     DMAGO
+                INC     SRCP + 2
+                INC     DSTP + 2
+                DEC     MLEN + 2
+                INC     MDONE + 2
+                BRA     MEMRUN
+@last:          LDA     MLEN
+                STA     DCOUNT
+                ORA     MLEN + 1
+                BEQ     @done
+                LDA     MLEN + 1
+                STA     DCOUNT + 1
+                JSR     DMAGO
+                JMP     MADV
+@done:          RTS
+
+; DCOUNT = A pages (256 bytes each), or MLEN if that is less.
+MCOUNT:         STA     T0
+                LDA     MLEN + 2
+                BNE     @full
+                LDA     MLEN + 1
+                CMP     T0
+                BCS     @full
+                LDA     MLEN
+                STA     DCOUNT
+                LDA     MLEN + 1
+                STA     DCOUNT + 1
+                RTS
+@full:          STZ     DCOUNT
+                LDA     T0
+                STA     DCOUNT + 1
+                RTS
+
+; MLEN less DCOUNT (1-65,535), MDONE more; Z set when none is left.
+MADV:           SEC
+                LDA     MLEN
+                SBC     DCOUNT
+                STA     MLEN
+                LDA     MLEN + 1
+                SBC     DCOUNT + 1
+                STA     MLEN + 1
+                BCS     @done
+                DEC     MLEN + 2
+@done:          CLC
+                LDA     MDONE
+                ADC     DCOUNT
+                STA     MDONE
+                LDA     MDONE + 1
+                ADC     DCOUNT + 1
+                STA     MDONE + 1
+                BCC     @left
+                INC     MDONE + 2
+@left:          LDA     MLEN
+                ORA     MLEN + 1
+                ORA     MLEN + 2
+                RTS
+
+; SRCP (physical) and DSTP (card) on, VLEFT bytes (video.s's, 0: 65,536) through the video card's port by channel
+; 1, A its mode and X the port's PCTL, Y its step (1, or 2: DM_VFILLW's passes, each piece's card address on by twice
+; its bytes): in pieces of PORT_PIECE_W at most (words: channel 1's CARD is $19, WIDE) or, for a fill (HOLD moves
+; bytes), PORT_PIECE_B, 2,048 cycles either way (the piece rule for a masked piece, sys.inc), each masked, the port
+; and the channel set for it (video.s's PORTGO), so that the frame handler's copies may come between and never meet
+; the port half set. Carry set if a piece didn't end (PORTGO), the pieces after it not run, VLEFT the bytes left
+; with it; clear when all ran, VLEFT 0. The shorthands' one count (DM_VWRITE, DM_VREAD, DM_VFILL, DM_VFILLW), in
+; the video row's own variable, so that a short call (GW-BASIC's PEEK and POKE of its screen page) pays little more
+; than it did before the engine; DM_MOVE's MPORTN gives it 64 KB at a time. W2 on the media block.
+PORT_PIECE_W    = 4096                 ; words, a cycle each (the port takes a word as two PDATA accesses)
+PORT_PIECE_B    = 2048                 ; bytes: a fill
+.assert PORT_PIECE_W / 2 <= PIECE_MASKED && PORT_PIECE_B <= PIECE_MASKED, error, "a port piece is masked"
+.assert <PORT_PIECE_W = 0 && <PORT_PIECE_B = 0, error, "the port's pieces are whole pages"
+MPORT:          STA     MMODE
+                STX     MPCTL
+                STY     MSTEP
+                AND     #DMA_HOLD      ; the piece: words, or a fill's bytes
+                BEQ     @words
+                LDA     #>PORT_PIECE_B
+                BRA     @size
+@words:         LDA     #>PORT_PIECE_W
+@size:          STA     MPIECE
+@piece:         LDA     VLEFT + 1      ; this piece: MPIECE pages, or what is left
+                BEQ     @last          ; (0: 65,536 left, a whole piece)
+                CMP     MPIECE
+                BCC     @last
+                STZ     DCOUNT
+                LDA     MPIECE
+                STA     DCOUNT + 1
+                BRA     @go
+@last:          LDA     VLEFT
+                ORA     VLEFT + 1
+                BEQ     @full
+                LDA     VLEFT
+                STA     DCOUNT
+                LDA     VLEFT + 1
+                STA     DCOUNT + 1
+                BRA     @go
+@full:          STZ     DCOUNT
+                LDA     MPIECE
+                STA     DCOUNT + 1
+@go:            PHP
+                SEI
+                LDX     #2             ; channel 1's own block
+@regs:          LDA     SRCP,X
+                STA     DMA_ADDR + DMA_B1,X
+                LDA     DSTP,X
+                STA     VIDEO_PADDR,X
+                DEX
+                BPL     @regs
+                LDA     DCOUNT
+                STA     DMA_COUNT + DMA_B1
+                LDA     DCOUNT + 1
+                STA     DMA_COUNT + DMA_B1 + 1
+                LDA     MSTEP
+                STA     VIDEO_PSTEP
+                STZ     VIDEO_PSTEP + 1
+                LDA     MMODE
+                LDX     MPCTL
+                JSR     PORTGO
+                BCS     @late
+                PLP
+                LDY     MSTEP          ; on by the piece, times the step: the card's address
+@step:          CLC
+                LDA     DSTP
+                ADC     DCOUNT
+                STA     DSTP
+                LDA     DSTP + 1
+                ADC     DCOUNT + 1
+                STA     DSTP + 1
+                BCC     @stepped
+                INC     DSTP + 2
+@stepped:       DEY
+                BNE     @step
+                LDA     MMODE          ; and the physical one, unless held (a fill)
+                AND     #DMA_HOLD
+                BNE     @left
+                CLC
+                LDA     SRCP
+                ADC     DCOUNT
+                STA     SRCP
+                LDA     SRCP + 1
+                ADC     DCOUNT + 1
+                STA     SRCP + 1
+                BCC     @left
+                INC     SRCP + 2
+@left:          SEC
+                LDA     VLEFT
+                SBC     DCOUNT
+                STA     VLEFT
+                LDA     VLEFT + 1
+                SBC     DCOUNT + 1
+                STA     VLEFT + 1
+                ORA     VLEFT
+                BEQ     @end
+                JMP     @piece
+@end:           CLC
+                RTS
+@late:          PLP                    ; a piece that didn't end: carry set
+                SEC
+                RTS
+
+; DM_MOVE's port path: MLEN bytes by MPORT at step 1, 64 KB a call at most, A the mode and X the PCTL. Carry set if a
+; piece didn't end. MDONE the bytes moved: each call's, less what it left when a piece didn't end.
+MPORTN:         STA     MMODE
+                STX     MPCTL
+@call:          LDA     MLEN           ; this call's: 65,536 while MLEN has more, else MLEN
+                STA     VLEFT
+                STA     DCOUNT
+                LDA     MLEN + 1
+                STA     VLEFT + 1
+                STA     DCOUNT + 1
+                LDA     MLEN + 2
+                BEQ     @last
+                STZ     VLEFT
+                STZ     VLEFT + 1
+                DEC     MLEN + 2
+                INC     MDONE + 2
+                BRA     @go
+@last:          STZ     MLEN
+                STZ     MLEN + 1
+                JSR     MDONEUP
+@go:            LDA     MMODE
+                LDX     MPCTL
+                LDY     #1
+                JSR     MPORT
+                BCS     @late
+                LDA     MLEN
+                ORA     MLEN + 1
+                ORA     MLEN + 2
+                BNE     @call
+                RTS                    ; (carry clear: MPORT's)
+@late:          SEC                    ; the bytes it left (VLEFT; 0: 65,536) back off MDONE
+                LDA     MDONE
+                SBC     VLEFT
+                STA     MDONE
+                LDA     MDONE + 1
+                SBC     VLEFT + 1
+                STA     MDONE + 1
+                BCS     @dec
+                DEC     MDONE + 2
+@dec:           LDA     VLEFT
+                ORA     VLEFT + 1
+                BNE     @no
+                DEC     MDONE + 2
+@no:            SEC
+                RTS
+; MDONE more by DCOUNT.
+MDONEUP:        CLC
+                LDA     MDONE
+                ADC     DCOUNT
+                STA     MDONE
+                LDA     MDONE + 1
+                ADC     DCOUNT + 1
+                STA     MDONE + 1
+                BCC     @done
+                INC     MDONE + 2
+@done:          RTS
+
+; MSA to MDA, card addresses, MLEN bytes: a piece at a time, none crossing a bank of either, the source's bank in
+; aperture slot 2 and the destination's in slot 3, by DMAGO from one window to the other, masked, the slots put
+; back after each. A piece is VC_PIECE_W with the two of one parity (words), else VC_PIECE_B (bytes): masked, so
+; it keeps the masked piece's bound, 2,048 cycles; within DMAGO's block, so DMAGO runs it as one. Forward: a copy
+; down over itself comes out exact. MDONE on by each piece. W2 on the media block.
+VC_PIECE_W      = 2048
+VC_PIECE_B      = 1024
+.assert VC_PIECE_W / 2 * 2 <= PIECE_MASKED && VC_PIECE_B * 2 <= PIECE_MASKED, error, "DM_VCOPY's piece is masked"
+.assert VC_PIECE_W <= DMA_CHUNK_W && VC_PIECE_B <= DMA_CHUNK_B, error, "DMAGO runs a DM_VCOPY piece as one block"
+MVCOPY:         LDA     MSA            ; the piece, by the parities (both move on alike)
+                EOR     MDA
+                LSR     A
+                LDA     #>VC_PIECE_W
+                BCC     @size
+                LDA     #>VC_PIECE_B
+@size:          STA     MPIECE
+@piece:         LDA     MPIECE
+                JSR     MCOUNT
+                LDX     #MSA - MSA
+                JSR     BANKLIM
+                LDX     #MDA - MSA
+                JSR     BANKLIM
+                LDA     MSA            ; the windows: slots 2 and 3's + the offsets (CVA the bank)
+                STA     SRCP
+                LDA     MSA + 1
+                AND     #$3F
+                ORA     #>(VM_APERTURE + 2 * VM_BANK)
+                STA     SRCP + 1
+                LDA     CVA
+                STA     SRCP + 2
+                JSR     MWIN3
+                PHP
+                SEI
+                LDX     #3
+@save:          LDA     VIDEO_SLOT2,X
+                PHA
+                DEX
+                BPL     @save
+                LDX     #MSA - MSA
+                LDY     #0
+                JSR     SLOTSET
+                LDX     #MDA - MSA
+                LDY     #2
+                JSR     SLOTSET
+                JSR     DMAGO
+                LDX     #0
+@back:          PLA
+                STA     VIDEO_SLOT2,X
+                INX
+                CPX     #4
+                BNE     @back
+                PLP
+                LDX     #MSA - MSA
+                JSR     MSTEPA
+                LDX     #MDA - MSA
+                JSR     MSTEPA
+                JSR     MADV
+                BNE     @piece
+                RTS
+.assert VIDEO_SLOT3 = VIDEO_SLOT2 + 2, error, "MVCOPY keeps slots 2 and 3 as four bytes"
+.assert ((VM_APERTURE + 2 * VM_BANK) & $3FFF) = 0 && ((VM_APERTURE + 3 * VM_BANK) & $3FFF) = 0, error, "the windows on banks"
+
+; The video row's: DCOUNT no more than the bytes from the card address at MSA + X to its bank's end (an aperture
+; slot shows a 16 KB bank).
+BANKLIM:        JSR     BANKLEFT
+                LDA     T0
+                CMP     DCOUNT
+                LDA     T1
+                SBC     DCOUNT + 1
+                BCS     @keep
+                LDA     T0
+                STA     DCOUNT
+                LDA     T1
+                STA     DCOUNT + 1
+@keep:          RTS
+; T0/T1 = $4000 - (the card address at MSA + X AND $3FFF): its bank's bytes left, 1-16,384.
+BANKLEFT:       SEC
+                LDA     #0
+                SBC     MSA,X
+                STA     T0
+                LDA     MSA + 1,X
+                AND     #$3F
+                STA     T1
+                LDA     #>VM_BANK
+                SBC     T1
+                STA     T1
+                RTS
+; Aperture slot Y / 2 + 2 (Y 0 slot 2, 2 slot 3) on the bank of the card address at MSA + X: the address / $4000,
+; its top two bytes shifted, 10 bits.
+SLOTSET:        LDA     MSA + 1,X
+                ASL     A
+                LDA     MSA + 2,X
+                ROL     A
+                STA     T0
+                LDA     #0
+                ROL     A
+                STA     T1
+                LDA     MSA + 1,X
+                ASL     A
+                ASL     A
+                LDA     T0
+                ROL     A
+                STA     VIDEO_SLOT2,Y
+                LDA     T1
+                ROL     A
+                STA     VIDEO_SLOT2 + 1,Y
+                RTS
+; DSTP = slot 3's window's address for the card address MDA.
+MWIN3:          LDA     MDA
+                STA     DSTP
+                LDA     MDA + 1
+                AND     #$3F
+                ORA     #>(VM_APERTURE + 3 * VM_BANK)
+                STA     DSTP + 1
+                LDA     CVA
+                STA     DSTP + 2
+                RTS
+; The address at MSA + X on by DCOUNT.
+MSTEPA:         CLC
+                LDA     MSA,X
+                ADC     DCOUNT
+                STA     MSA,X
+                LDA     MSA + 1,X
+                ADC     DCOUNT + 1
+                STA     MSA + 1,X
+                BCC     @done
+                INC     MSA + 2,X
+@done:          RTS
+
+; LFCB's file from its record LREC to MDK's destination, MDA (EP_RAM: a physical address; EP_VIDEO: a card
+; address), MLEN bytes, by the file side's steps (bdosfile.s's LDOPEN, LDSTEP, LDADV, LDEND, in block 60, with W2
+; and W2OWN on the BIOS's block, as the BDOS runs: put back on the media block before this returns into it). A run
+; of whole sectors goes straight to the destination by the BIOS's RDRUN (channel 0; DMAGO for M:), a record from
+; the BDOS's buffer by DMAGO; only the length's bytes are moved, the rest of the last record dropped. To video, by
+; aperture slot 3, borrowed for each run or record and put back after it, unmasked (no interrupt touches slots 2
+; and 3): no run or record crosses a 16 KB bank, and a run is 4 sectors at most (2 KB, 2,048 cycles on channel 0,
+; the masked bound). A physical error ends the call (Disk I/O, DERR) with the slot put back. A = 0; 1 the file
+; ended first; 3 or 6 as 33. MDONE on by the bytes moved. LDONE the records.
+MVRUN           = 16                   ; a run's records at most into slot 3: 4 sectors
+.assert MVRUN / 4 * 512 <= PIECE_MASKED, error, "an SD run into the aperture keeps the masked bound"
+MFILE:          LDA     #BIOS_BLOCK
+                STA     W2OWN
+                STA     NB_WIN2
+                JSR     LDOPEN
+                LDA     VIDEO_SLOT3    ; slot 3 as it is (for video; read, harmless, else)
+                STA     MSLOT
+                LDA     VIDEO_SLOT3 + 1
+                STA     MSLOT + 1
+@step:          LDA     MLEN
+                ORA     MLEN + 1
+                ORA     MLEN + 2
+                BNE     @more
+                JMP     @all
+@more:          JSR     MRUNCAP
+                JSR     LDSTEP
+                BCC     @got
+                JMP     @end           ; 1, 3 or 6
+@got:           TXA
+                BNE     @rec
+                JSR     @runlen        ; a run: T2 sectors, from BW1, the drive selected
+                JSR     MDEST
+                LDX     #2
+@d:             LDA     DSTP,X         ; RDRUN's destination is SRCP
+                STA     SRCP,X
+                DEX
+                BPL     @d
+                LDA     #BIOS_BLOCK    ; (GETBUF moves W2)
+                STA     NB_WIN2
+                LDA     T2
+                JSR     RDRUN
+                PHA
+                JSR     MUNSLOT
+                PLA
+                BEQ     @ran
+                JMP     LDIOERR        ; the slot back first
+@ran:           JSR     @runlen
+                LDA     T2             ; 4 records a sector
+                ASL     A
+                ASL     A
+                JSR     LDADV
+                LDX     #MDA - MSA
+                JSR     MSTEPA
+                JSR     MADV
+                BRA     @step
+@rec:           LDA     #128           ; a record, SRCP its physical address: MLEN's bytes of it at most
+                LDX     MLEN + 2
+                BNE     @rlen
+                LDX     MLEN + 1
+                BNE     @rlen
+                CMP     MLEN
+                BCC     @rlen
+                LDA     MLEN
+@rlen:          STA     MRLEFT
+@part:          LDA     MRLEFT
+                STA     DCOUNT
+                STZ     DCOUNT + 1
+                LDA     MDK
+                CMP     #EP_VIDEO
+                BNE     @go
+                LDX     #MDA - MSA     ; to its bank's end at most
+                JSR     BANKLIM
+@go:            JSR     MDEST
+                JSR     DMAGO
+                JSR     MUNSLOT
+                CLC
+                LDA     SRCP
+                ADC     DCOUNT
+                STA     SRCP
+                BCC     @src
+                INC     SRCP + 1
+@src:           SEC
+                LDA     MRLEFT
+                SBC     DCOUNT
+                STA     MRLEFT
+                LDX     #MDA - MSA
+                JSR     MSTEPA
+                JSR     MADV
+                LDA     MRLEFT
+                BNE     @part          ; the rest of a record a bank's end cut
+                LDA     #1
+                JSR     LDADV
+                JMP     @step
+@all:           LDA     #0
+@end:           JSR     LDEND          ; the FCB back (A kept)
+                LDX     #MEDIA_BLOCK
+                STX     W2OWN
+                STX     NB_WIN2
+                RTS
+@runlen:        STZ     DCOUNT         ; T2 sectors' bytes
+                LDA     T2
+                ASL     A
+                STA     DCOUNT + 1
+                RTS
+
+; A = the records LDSTEP's run may take: the whole records MLEN holds (255 at most); to video MVRUN at most, and
+; no more than the destination's bank has.
+MRUNCAP:        LDA     MLEN + 2
+                BNE     @max
+                LDA     MLEN + 1
+                BMI     @max           ; 32 KB or more: 255
+                LDA     MLEN           ; MLEN / 128
+                ASL     A
+                LDA     MLEN + 1
+                ROL     A
+                BRA     @have
+@max:           LDA     #$FF
+@have:          LDX     MDK
+                CPX     #EP_VIDEO
+                BNE     @done
+                CMP     #MVRUN
+                BCC     @bank
+                LDA     #MVRUN
+@bank:          PHA
+                LDX     #MDA - MSA     ; the bank's whole records left: T0/T1 / 128
+                JSR     BANKLEFT
+                ASL     T0
+                ROL     T1
+                PLA
+                CMP     T1
+                BCC     @done
+                LDA     T1
+@done:          RTS
+
+; DSTP = the file path's destination for DCOUNT bytes: MDA (RAM), or slot 3's window with slot 3 on MDA's bank
+; (video). MUNSLOT: slot 3 back as the path found it (video).
+MDEST:          LDA     MDK
+                CMP     #EP_VIDEO
+                BEQ     @vid
+                LDX     #2
+@c:             LDA     MDA,X
+                STA     DSTP,X
+                DEX
+                BPL     @c
+                RTS
+@vid:           LDX     #MDA - MSA
+                LDY     #2
+                JSR     SLOTSET
+                JMP     MWIN3
+MUNSLOT:        LDA     MDK
+                CMP     #EP_VIDEO
+                BNE     @done
+                LDA     MSLOT
+                STA     VIDEO_SLOT3
+                LDA     MSLOT + 1
+                STA     VIDEO_SLOT3 + 1
+@done:          RTS

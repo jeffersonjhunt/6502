@@ -2257,37 +2257,36 @@ GENCHK:         LDA     CSLOT
 ; ---------------------------------------------------------------------------
 ; Function 83's DM_LOAD (hw/oolib.md, L4): the file's part, block 60's, as
 ; it positions by the extents and reads through the buffers, which move W2.
-; Video.s's DM_LOADX (block 61) has read the block and checked the count
-; (1-512) and the destination's 128 x count bytes: LFCB, LREC, LCNT, LDST.
+; The file side of the transfers (move.s's engine, block 62, which calls each of these with W2 and W2OWN on the
+; BIOS's block, as the BDOS always runs): a file read from LFCB's FCB, from its record LREC, a step at a time, the
+; engine moving each step's data and choosing when to stop (the length is its, in bytes).
 ;
-; The FCB is read whole (36 bytes) and its drive selected, as 33's; the
-; drive's changed buffers are written back first, so the load sees every
-; write. Then a step at a time, from record LREC, each positioned as 33
-; positions (RANDPOS, SAMEEXT, POSITION): on an SD unit of OODOS's own
-; formats or M:, from a record that starts a sector, the whole sectors of
-; its block that the extent has and the count wants, at most 8 (4 KB) a
-; step, go straight to the destination by the BIOS's RDRUN (one READ on
-; channel 0, or DMAGO for M:); anything else, a record at a time through a
-; buffer (GETBUF) and MOVE to the physical destination, as 33 with a DMA
-; segment does, the DMA segment itself untouched. apple-do drives (O:, P:,
-; an apple-do unit) always go the second way: their sectors are in the
-; track buffer. A = 0; 1 at a record past the extent's RC, a block never
-; written, or an extent never written (as 33's 1 and 4), the step's records
-; done; 3 or 6 as 33 gives them; a physical error as 33's (DERR). An FCB
-; never opened has no blocks: 1, nothing loaded (the owner's decision: the
-; FCB has no mark of being open the BDOS could trust). +6-7 of the block
-; get the records loaded; the FCB is written back as a random read of the
-; last record loaded leaves it (R0-R2 and CR that record's, F on its
-; extent), or of the first if none was.
-.import LFCB, LREC, LCNT, LDST, LDONE  ; video.s's
-.export LOADGO
+; LDOPEN: the FCB read whole (36 bytes) and its drive selected, as 33's; the drive's changed buffers written back
+; first, so the read sees every write (a physical error ends the call: DERR). LDONE 0.
+;
+; LDSTEP (A: the records a run may take, 0-255): LREC positioned as 33 positions it (RANDPOS, SAMEEXT, POSITION).
+; Carry set and A the end: 1 at a record past the extent's RC, a block never written, or an extent never written
+; (as 33's 1 and 4); 3 or 6 as 33 gives them. Else carry clear and X: 0, a run: on an SD unit of OODOS's own
+; formats or M:, from a record that starts a sector, the whole sectors of its block that the extent has and A
+; allows, at most 8 (4 KB), T2 of them from sector LBA (BW1 too), the BIOS's drive selected (RUNSEL), for the
+; engine's RDRUN; 1, a record: in a buffer (GETBUF), SRCP its physical address, for the engine's DMAGO. apple-do
+; drives (O:, P:, an apple-do unit) always give records: their sectors are in the track buffer. An FCB never opened
+; has no blocks: 1, nothing read (the owner's decision: the FCB has no mark of being open the BDOS could trust).
+;
+; LDADV (A records done, 1-32): LREC and LDONE on by them.
+;
+; LDEND (A the result, kept): the FCB written back as a random read of the last record read leaves it (R0-R2 and
+; CR that record's, F on its extent), or of the first if none was.
+.import LFCB, LREC, LDONE              ; video.s's
+.export LDOPEN, LDSTEP, LDADV, LDEND, LDIOERR
 
 .segment "SYSBSS"
 LDIR:           .res    1              ; bit 7: the drive's whole sectors may go straight
+LMAX:           .res    1              ; LDSTEP's A: the records a run may take
 
 .segment "BDOS"
 
-LOADGO:         LDA     LFCB
+LDOPEN:         LDA     LFCB
                 STA     PP
                 LDA     LFCB + 1
                 STA     PP + 1
@@ -2308,17 +2307,15 @@ LOADGO:         LDA     LFCB
                 CMP     #DRV_M
                 BEQ     @direct
                 CMP     #SD_DRIVES
-                BCS     LDSTEP
+                BCS     @done
                 TAX
                 LDA     DRVAPL,X
-                BMI     LDSTEP         ; apple-do: through its track buffer
+                BMI     @done          ; apple-do: through its track buffer
 @direct:        DEC     LDIR
-LDSTEP:         LDA     LCNT
-                ORA     LCNT + 1
-                BNE     @more
-                LDA     #0
-                JMP     LDEND
-@more:          LDX     #2
+@done:          RTS
+
+LDSTEP:         STA     LMAX
+                LDX     #2
 @r:             LDA     LREC,X
                 STA     FC + FCB_R,X
                 DEX
@@ -2335,16 +2332,19 @@ LDSTEP:         LDA     LCNT
                 STA     FC + FCB_CR
                 PLA
                 CMP     #4
-                BEQ     @eof0
-                JMP     LDEND          ; 3: as 33
+                BEQ     @eof
+                SEC                    ; 3: as 33
+                RTS
 @far:           LDA     #6
-                JMP     LDEND
-@eof0:          JMP     LDEOF          ; (for the branches below)
-@buf0:          JMP     LDBUF
+                SEC
+                RTS
+@eof:           LDA     #1
+                SEC
+                RTS
 @here:          LDA     RRCR
                 STA     FC + FCB_CR
                 CMP     FC + FCB_RC
-                BCS     @eof0
+                BCS     @eof
                 JSR     FPIDX
                 JSR     FPTR
                 LDA     T0
@@ -2352,57 +2352,38 @@ LDSTEP:         LDA     LCNT
                 LDA     T1
                 STA     BLK + 1
                 ORA     BLK
-                BEQ     @eof0         ; a block never written
+                BEQ     @eof           ; a block never written
                 BIT     LDIR
-                BPL     @buf0
-                LDA     LCNT + 1       ; the count's records, 255 at most here
-                BEQ     @few
-                LDA     #$FF
-                BRA     @len
-@few:           LDA     LCNT
-@len:           JSR     RUNLEN         ; T2: the whole sectors from CR
-                BEQ     @buf0          ; none: CR inside a sector, or less than one
+                BPL     @buf
+                LDA     LMAX
+                JSR     RUNLEN         ; T2: the whole sectors from CR
+                BEQ     @buf           ; none: CR inside a sector, or less than one
                 JSR     RECSEC         ; LBA: CR's sector (T4 0)
-                LDX     #2
-@d:             LDA     LDST,X
-                STA     SRCP,X
-                DEX
-                BPL     @d
-                JSR     RUNGO
-                LDA     T2             ; 4 records a sector
-                ASL     A
-                ASL     A
-                JSR     LDADV
-                JMP     LDSTEP
-
-; One record through a buffer to the destination.
-LDBUF:         JSR     RECSEC
+                JSR     RUNSEL
+                LDX     #0
+                CLC
+                RTS
+@buf:           JSR     RECSEC         ; one record, in a buffer: its physical address
                 LDA     #0
                 JSR     GETBUF
                 JSR     RECPTR
-                LDA     RECP
-                STA     BW1
+                LDA     RECP           ; BCB_BLOCK's, W2's $8000-$BFFF there
+                STA     SRCP
                 LDA     RECP + 1
-                STA     BW1 + 1
-                LDA     LDST
-                STA     BW2
-                LDA     LDST + 1
-                STA     BW2 + 1
-                LDA     LDST + 2       ; a physical bank: $80 + A16-A19
-                ORA     #$80
-                TAX
-                LDA     #BANK_SYS
-                JSR     B_XMOVE
-                LDA     #128
-                LDX     #0
-                JSR     B_MOVE
-                LDA     #1
-                JSR     LDADV
-                JMP     LDSTEP
+                AND     #$3F
+                ORA     #<(BCB_PHYS >> 8)
+                STA     SRCP + 1
+                LDA     #^BCB_PHYS
+                STA     SRCP + 2
+                LDX     #1
+                CLC
+                RTS
+BCB_PHYS        = BCB_BLOCK * $4000
+.assert (BCB_PHYS & $3FFF) = 0, error, "LDSTEP puts a buffer's offset in its block's address"
 
 ; A and T2 = the whole sectors (0-8) from record CR of F's extent that the
 ; extent (RC), CR's block and A records hold; 0 if CR doesn't start a
-; sector. Z as A. LOADGO's and DIRECT's: at most 8 sectors, 4 KB, a run,
+; sector. Z as A. LDSTEP's and DIRECT's: at most 8 sectors, 4 KB, a run,
 ; which holds the CPU under a tick (one READ on channel 0, DMAGO's blocks
 ; for M:). Uses T3.
 RUNLEN:         STA     T2
@@ -2442,7 +2423,16 @@ RUNLEN:         STA     T2
 ; BIOS's RDRUN, the BIOS's drive selected first as DISKOP selects it (a
 ; select of a known drive, X bit 0 set, changes nothing but the drive, so
 ; SRCP holds). A physical error ends the call (Disk I/O, DERR). Keeps T2.
-RUNGO:          LDA     CDRV
+RUNGO:          JSR     RUNSEL
+                LDA     #BIOS_BLOCK    ; block 61's RDRUN, called directly
+                STA     NB_WIN2
+                LDA     T2
+                JSR     RDRUN
+                CMP     #0
+                BNE     LDIOERR
+                RTS
+; RUNGO's first half, LDSTEP's for the engine: the drive selected, BW1 = LBA. Keeps T2.
+RUNSEL:         LDA     CDRV
                 INC     A
                 CMP     BIOSDRV
                 BEQ     @sel
@@ -2454,22 +2444,16 @@ RUNGO:          LDA     CDRV
                 ORA     T3
                 BNE     @sel
                 STZ     BIOSDRV
-                BRA     @err
+                BRA     LDIOERR
 @sel:           LDA     LBA
                 STA     BW1
                 LDA     LBA + 1
                 STA     BW1 + 1
-                LDA     #BIOS_BLOCK    ; block 61's RDRUN, called directly
-                STA     NB_WIN2
-                LDA     T2
-                JSR     RDRUN
-                CMP     #0
-                BNE     @err
                 RTS
-@err:           LDA     #ER_IO
+; A physical error in a run: Disk I/O (the engine's, after putting back what it borrowed).
+LDIOERR:        LDA     #ER_IO
                 JMP     DERR
 
-LDEOF:          LDA     #1
 LDEND:          PHA
                 LDA     LDONE
                 ORA     LDONE + 1
@@ -2492,53 +2476,21 @@ LDEND:          PHA
 @cr:            LDA     RRCR
                 STA     FC + FCB_CR
 @out:           JSR     FCBOUT
-                CLC                    ; the block's +6-7: the records loaded
-                LDA     PA
-                ADC     #6
-                STA     PP
-                LDA     PX
-                ADC     #0
-                STA     PP + 1
-                LDA     LDONE
-                JSR     PPUT
-                LDA     LDONE + 1
-                JSR     PPUT
                 PLA
-                JMP     RETA
+                RTS
 
-; A records done (1-32): the record, the count, the records loaded and the
-; destination (A x 128 bytes) moved on.
 LDADV:          STA     T3
                 CLC
                 ADC     LREC
                 STA     LREC
-                BCC     @cnt
+                BCC     @done
                 INC     LREC + 1
-                BNE     @cnt
+                BNE     @done
                 INC     LREC + 2
-@cnt:           SEC
-                LDA     LCNT
-                SBC     T3
-                STA     LCNT
-                BCS     @done
-                DEC     LCNT + 1
 @done:          CLC
                 LDA     LDONE
                 ADC     T3
                 STA     LDONE
-                BCC     @dst
-                INC     LDONE + 1
-@dst:           LDA     T3             ; A x 128: (A / 2) x 256 + (A & 1) x 128
-                LSR     A
-                TAY
-                LDA     #0
-                ROR     A
-                CLC
-                ADC     LDST
-                STA     LDST
-                TYA
-                ADC     LDST + 1
-                STA     LDST + 1
                 BCC     @end
-                INC     LDST + 2
+                INC     LDONE + 1
 @end:           RTS

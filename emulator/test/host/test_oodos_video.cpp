@@ -36,7 +36,7 @@ namespace
     constexpr unsigned EV_VBGO = 12;
     // oodos.inc's
     constexpr uint8_t DM_INFO = 0, DM_COPY = 2, DM_FILL = 3, DM_VBSET = 4, DM_POINTER = 5, DM_CONSOLE = 6, DM_VWRITE = 7,
-                      DM_VREAD = 8, DM_VFILL = 9, DM_VCOPY = 10, DM_VFILLW = 12, DM_OPS = 13;
+                      DM_VREAD = 8, DM_VFILL = 9, DM_VCOPY = 10, DM_VFILLW = 12, DM_MOVE = 13, DM_OPS = 14;
     // backplane.inc's revision 2 registers, as offsets in the card's block
     constexpr uint8_t V_PALBASE = 0x0A, V_SPRBASE = 0x0C, V_L0 = 0x10, V_L1 = 0x20, V_SLOT0 = 0x30, V_PCTL = 0x3E;
     constexpr uint8_t IN_MOUSE = 4, MC_ALLOC = 55, MC_FREE = 57;
@@ -197,6 +197,16 @@ namespace
     {
         return cat({{DM_VBSET, slot}, a3(src), a3(dst), w2(len)});
     }
+
+    // The transfer framework's DM_MOVE (OODOS 0.22, interface 21): endpoints, oodos.inc's EP_*.
+    constexpr uint8_t EP_RAM = 0, EP_FILE = 1, EP_VIDEO = 2, EP_SOUND = 3, EP_OOAP = 4;
+    std::vector<uint8_t> ep(uint8_t kind, uint32_t a) { return cat({{kind}, a3(a), {0, 0}}); }
+    std::vector<uint8_t> dm_move(unsigned len, const std::vector<uint8_t> &src, const std::vector<uint8_t> &dst)
+    {
+        return cat({{DM_MOVE}, a3(len), src, dst, {0, 0, 0, 0}});
+    }
+    /// +1-3 of the block DM_MOVE was given: the bytes it says it moved.
+    unsigned moved(Rig &r) { return r.phys(KBLK + 1) | r.phys(KBLK + 2) << 8 | r.phys(KBLK + 3) << 16; }
 } // namespace
 
 TEST(dm_info_ft_info_and_the_w1_map)
@@ -204,7 +214,7 @@ TEST(dm_info_ft_info_and_the_w1_map)
     CcpRig r;
     REQUIRE(r.ok);
     open(r, "X");
-    CHECK_EQ(command(r, 'F', "F"), std::string("14 2F")); // interface 20, areas frame, input, sound, DMA, serial
+    CHECK_EQ(command(r, 'F', "F"), std::string("15 2F")); // interface 21, areas frame, input, sound, DMA, serial
     CHECK_EQ(f83op(r, DM_INFO), std::string("20 04"));       // 2 MB of card memory, 4 slots
     // +1 32, +2 4 slots, +3 4 pages, +4 no pointer, +5-12 the map: block 1, block 33 (aperture slot 1's window,
     // the program's card bank) and 36-47 (banks 9-B), not 32, 34 or 35 (slots 0, 2 and 3's: OODOS's card banks,
@@ -566,15 +576,119 @@ TEST(dm_vfillw_fills_a_word_pattern)
     CHECK_EQ(vreg(r, V_PCTL), 0);
 }
 
-TEST(op_13_is_refused)
+TEST(dm_move_ram_to_video_lands_every_byte_with_the_frame_s_slots_copied)
 {
-    // DM_OPS is 13: operation 12 is DM_VFILLW, and 13 the first that isn't one, with a block or without.
+    // The transfer framework's port path (OODOS 0.22): 192 KB from RAM to video memory in one DM_MOVE (about 35 ms,
+    // a frame or more), with a layout-2 area open and all four vertical-blank slots copied each frame, which move
+    // the port's PADDR between the pieces. Every byte lands where its card address says: each piece's PADDR is set
+    // again (masked). The slots' destinations too.
+    CcpRig r;
+    REQUIRE(r.ok);
+    open(r, "2");
+    const std::vector<uint8_t> src = noise(3 * 65536, 7);
+    r.poke(0x10000, src);
+    r.poke(0x40000, noise(1024, 8));
+    for (uint8_t k = 0; k < 4; ++k)
+        CHECK_EQ(f83(r, vbset(k, 0x40000 + k * 0x100u, 0x180000 + k * 0x1000u, 256)), std::string("00 00"));
+    unsigned copies = 0;
+    r.poke(AREA + EV_VBGO, 0x0F);
+    r.watch = [&](uint16_t) {
+        if (!(r.phys(AREA + EV_VBGO) & 0x0F))
+        {
+            ++copies;
+            r.poke(AREA + EV_VBGO, 0x0F);
+        }
+    };
+    CHECK_EQ(f83(r, dm_move(3 * 65536, ep(EP_RAM, 0x10000), ep(EP_VIDEO, 0x0C0000))), std::string("00 00"));
+    r.watch = nullptr;
+    std::printf("  192 KB RAM to video by DM_MOVE: the slots copied %u times during it\n", copies);
+    CHECK(copies >= 1); // the premise: the frame's copies came between the pieces
+    CHECK_EQ(moved(r), 3u * 65536);
+    CHECK(cmem(r, 0x0C0000, 3 * 65536) == src);
+    for (uint8_t k = 0; k < 4; ++k)
+        CHECK(cmem(r, 0x180000 + k * 0x1000u, 256) == mem(r, 0x40000 + k * 0x100u, 256));
+    CHECK_EQ(vreg(r, V_PCTL), 0);
+}
+
+TEST(dm_move_ram_to_ram_at_both_parities_and_video_to_ram_and_to_video)
+{
+    // RAM to RAM by DMAGO: 70,000 bytes (past one call's 64 KB) of one parity (words) and of two (bytes), each
+    // byte for byte with its neighbours untouched. Video to RAM through the port and video to video through slots
+    // 2 and 3, with +1-3 the bytes moved each time.
+    CcpRig r;
+    REQUIRE(r.ok);
+    open(r, "X");
+    const std::vector<uint8_t> src = noise(70000, 9);
+    r.poke(0x10000, src);
+    for (const uint32_t dst : {0x30000u, 0x30001u})
+    {
+        r.poke(dst - 1, std::vector<uint8_t>(70002, 0xEE));
+        CHECK_EQ(f83(r, dm_move(70000, ep(EP_RAM, 0x10000), ep(EP_RAM, dst))), std::string("00 00"));
+        CHECK_EQ(moved(r), 70000u);
+        CHECK(mem(r, dst, 70000) == src);
+        CHECK_EQ(r.phys(dst - 1), 0xEE);
+        CHECK_EQ(r.phys(dst + 70000), 0xEE);
+    }
+    cpoke(r, 0x050001, std::vector<uint8_t>(src.begin(), src.begin() + 20000));
+    CHECK_EQ(f83(r, dm_move(20000, ep(EP_VIDEO, 0x050001), ep(EP_RAM, 0x50000))), std::string("00 00"));
+    CHECK_EQ(moved(r), 20000u);
+    CHECK(mem(r, 0x50000, 20000) == std::vector<uint8_t>(src.begin(), src.begin() + 20000));
+    vset2(r, V_SLOT0 + 4, 50);
+    vset2(r, V_SLOT0 + 6, 51);
+    CHECK_EQ(f83(r, dm_move(20000, ep(EP_VIDEO, 0x050001), ep(EP_VIDEO, 0x0A3F00))), std::string("00 00"));
+    CHECK_EQ(moved(r), 20000u);
+    CHECK(cmem(r, 0x0A3F00, 20000) == std::vector<uint8_t>(src.begin(), src.begin() + 20000));
+    CHECK_EQ(vreg2(r, V_SLOT0 + 4), 50u);
+    CHECK_EQ(vreg2(r, V_SLOT0 + 6), 51u);
+}
+
+TEST(dm_move_refuses_what_isnt_a_path_and_does_nothing)
+{
+    // Refused, A = X = $FF, nothing done and +1-3 as given: a length of 0; a kind DM_MOVE doesn't take as either end
+    // (EP_SOUND, only function 82's loads name it; EP_OOAP, reserved; 5 and up); a file as the destination (not
+    // yet a path); and the ends' own checks (a RAM destination in OODOS's memory, a card one outside the program's).
+    CcpRig r;
+    REQUIRE(r.ok);
+    open(r, "X");
+    r.poke(0x10000, noise(256, 3));
+    r.poke(0x30000, std::vector<uint8_t>(256, 0xEE));
+    cpoke(r, 0x050000, std::vector<uint8_t>(256, 0xEE));
+    const std::vector<uint8_t> ram = ep(EP_RAM, 0x10000), to_ram = ep(EP_RAM, 0x30000), to_vid = ep(EP_VIDEO, 0x050000);
+    struct Case
+    {
+        unsigned len;
+        std::vector<uint8_t> src, dst;
+    };
+    for (const Case &c : std::vector<Case>{{0, ram, to_ram},
+                                           {256, ram, ep(EP_SOUND, 0)},
+                                           {256, ep(EP_SOUND, 0x10000), to_ram},
+                                           {256, ram, ep(EP_OOAP, 0)},
+                                           {256, ep(EP_OOAP, 0), to_vid},
+                                           {256, ram, ep(5, 0x30000)},
+                                           {256, ep(5, 0x10000), to_ram},
+                                           {256, ram, ep(0xFF, 0x30000)},
+                                           {256, ram, ep(EP_FILE, 0x2140)},
+                                           {256, ram, ep(EP_RAM, 0xF0000)},
+                                           {256, ram, ep(EP_VIDEO, 0x000000)}})
+    {
+        CHECK_EQ(f83(r, dm_move(c.len, c.src, c.dst)), std::string("FF FF"));
+        CHECK_EQ(moved(r), c.len);
+        CHECK(mem(r, 0x30000, 256) == std::vector<uint8_t>(256, 0xEE));
+        CHECK(cmem(r, 0x050000, 256) == std::vector<uint8_t>(256, 0xEE));
+    }
+    CHECK_EQ(f83op(r, DM_MOVE), std::string("FF FF")); // a block needed
+}
+
+TEST(op_14_is_refused)
+{
+    // DM_OPS is 14 (OODOS 0.22, interface 21): operation 13 is DM_MOVE, and 14 the first that isn't one, with a
+    // block or without.
     CcpRig r;
     REQUIRE(r.ok);
     open(r, "X");
     cpoke(r, 0x050000, std::vector<uint8_t>(16, 0));
-    CHECK_EQ(f83op(r, 13), std::string("FF FF"));
-    CHECK_EQ(f83(r, cat({{13}, w2(0x0F00), a3(0x050000), w2(16)})), std::string("FF FF"));
+    CHECK_EQ(f83op(r, DM_OPS), std::string("FF FF"));
+    CHECK_EQ(f83(r, cat({{DM_OPS}, w2(0x0F00), a3(0x050000), w2(16)})), std::string("FF FF"));
     CHECK(cmem(r, 0x050000, 16) == std::vector<uint8_t>(16, 0));
     CHECK_EQ(f83op(r, 0xFF), std::string("FF FF"));
 }
@@ -1131,7 +1245,7 @@ TEST(the_warm_boot_puts_the_console_back_by_wboot_ctrl_c_and_break)
         CHECK_EQ(vreg(r, V_L0), 0x80);
         CHECK_EQ(vreg2(r, V_L0 + 1), 0x20u);
         CHECK_EQ(vreg2(r, V_SLOT0 + 2), 40u); // the program's slot left as it is: it goes on
-        CHECK_EQ(command(r, 'F', "F"), std::string("14 2F"));
+        CHECK_EQ(command(r, 'F', "F"), std::string("15 2F"));
     }
 }
 
@@ -1187,7 +1301,7 @@ TEST(with_map_0_the_console_and_dm_vcopy_use_the_aperture_at_e00000_and_leave_ba
 
 namespace
 {
-    constexpr uint8_t DM_BANK8 = 11, DM_NONE = 13; // oodos.inc's DM_BANK8, since interface 12; 13 its DM_OPS since 13
+    constexpr uint8_t DM_BANK8 = 11, DM_NONE = DM_OPS; // oodos.inc's DM_BANK8, since interface 12; DM_OPS 14 since 21
     constexpr uint16_t NB_MAPREG = 0xC6A5;
 
     std::string bank8(CcpRig &r) { return f83(r, {DM_BANK8, 0xEE, 0xEE}); }
@@ -1273,8 +1387,8 @@ TEST(the_warm_boot_ends_dm_bank8)
 
 TEST(dm_bank8_needs_a_block_and_is_the_last_operation)
 {
-    // D5. Operation 11 with X = 0 (no block for +1 and +2): refused, MAP kept; operation 13 isn't one, with a block
-    // or without (12 is DM_VFILLW since interface 13, hw/video640.md).
+    // D5. Operation 11 with X = 0 (no block for +1 and +2): refused, MAP kept; operation 14 isn't one, with a block
+    // or without (12 is DM_VFILLW since interface 13, hw/video640.md; 13 DM_MOVE since interface 21).
     CcpRig r;
     REQUIRE(r.ok);
     open(r, "X");

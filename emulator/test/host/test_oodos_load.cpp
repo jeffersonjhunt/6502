@@ -14,6 +14,7 @@
 #include "harness.h"
 #include "oodos_rig.h"
 #include "sound_card.h"
+#include "video_card.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -32,6 +33,7 @@ namespace
 {
     constexpr uint32_t MBOX = 0x2100, KBLK = 0x2110, FCB = 0x2140; ///< l4test.s's
     constexpr uint8_t DM_LOAD = 1, F_OPEN_FN = 15, F_DMAOFF_FN = 26, F_WRITERAND_FN = 34, O_SOUND_FN = 82;
+    constexpr uint8_t DM_MOVE = 13, EP_RAM = 0, EP_FILE = 1, EP_VIDEO = 2; ///< oodos.inc's (interface 21)
 
     std::vector<uint8_t> noise(size_t n, uint32_t seed)
     {
@@ -213,6 +215,44 @@ namespace
     {
         r.poke(w1 * 16384u + (at - 0x4000u), std::vector<uint8_t>(n, b));
     }
+    std::vector<uint8_t> a3(uint32_t a) { return {static_cast<uint8_t>(a), static_cast<uint8_t>(a >> 8), static_cast<uint8_t>(a >> 16)}; }
+    /// An endpoint (oodos.inc's EP_*): a kind and an address, or EP_FILE's FCB and record.
+    std::vector<uint8_t> ep(uint8_t kind, uint32_t a) { return {kind, static_cast<uint8_t>(a), static_cast<uint8_t>(a >> 8), static_cast<uint8_t>(a >> 16), 0, 0}; }
+    std::vector<uint8_t> ep_file(unsigned record)
+    {
+        return {EP_FILE, static_cast<uint8_t>(FCB), static_cast<uint8_t>(FCB >> 8), static_cast<uint8_t>(record),
+                static_cast<uint8_t>(record >> 8), static_cast<uint8_t>(record >> 16)};
+    }
+    /// DM_MOVE of `len` bytes from `src` to `dst`: "aa xx", and the bytes it says it moved (+1-3).
+    struct Move
+    {
+        std::string ret;
+        unsigned moved{0};
+    };
+    Move dm_move(CcpRig &r, unsigned len, const std::vector<uint8_t> &src, const std::vector<uint8_t> &dst)
+    {
+        std::vector<uint8_t> b = {DM_MOVE};
+        const std::vector<uint8_t> l = a3(len);
+        b.insert(b.end(), l.begin(), l.end());
+        b.insert(b.end(), src.begin(), src.end());
+        b.insert(b.end(), dst.begin(), dst.end());
+        b.insert(b.end(), 4, 0); // no buffer: no path here needs one
+        r.poke(KBLK, b);
+        Move m;
+        m.ret = command(r, 'K', "K");
+        m.moved = r.phys(KBLK + 1) | r.phys(KBLK + 2) << 8 | r.phys(KBLK + 3) << 16;
+        return m;
+    }
+    VideoCard &vid(Rig &r) { return *r.machine->video_card(); }
+    std::vector<uint8_t> cmem(Rig &r, uint32_t at, size_t n)
+    {
+        std::vector<uint8_t> b(n);
+        for (size_t i = 0; i < n; ++i)
+            b[i] = vid(r).card_peek(at + static_cast<uint32_t>(i));
+        return b;
+    }
+    unsigned slot(Rig &r, unsigned n) { return vid(r).peek(static_cast<uint8_t>(0x30 + 2 * n)) | vid(r).peek(static_cast<uint8_t>(0x31 + 2 * n)) << 8; }
+
     /// The FCB at FCB for `name83` on `drive`, not opened.
     void name_fcb(CcpRig &r, uint32_t at, unsigned drive, const std::string &name83)
     {
@@ -316,6 +356,65 @@ TEST(the_ends_go_through_the_buffer_and_the_file_s_end_stops_it)
     CHECK_EQ(l.ret, std::string("01 00"));
     CHECK_EQ(l.records, 0u);
     CHECK(mem(r, 0x94000, 256) == std::vector<uint8_t>(256, 0xEE));
+}
+
+TEST(dm_move_from_a_file_to_video_lands_across_banks_and_puts_slot_3_back)
+{
+    // The transfer framework (OODOS 0.22): a file straight into video memory by aperture slot 3, borrowed for each
+    // run or record. From record 1 (not a sector's first: records through the buffer until record 4, then runs),
+    // 29,696 bytes to card $041000, so the copy crosses the banks at $044000 and $048000 and ends 1 KB past the
+    // second. Every byte where its card address says; the card's bytes either side untouched; slot 3 back as the
+    // warm boot left it (3); and the call after it (DM_INFO) answers as before, W2 and W2OWN back on the media block.
+    CcpRig r;
+    REQUIRE(r.ok);
+    const std::vector<uint8_t> data = noise(40000, 31);
+    put_b(r, "PICTURE BIN", data);
+    open(r, "X");
+    open_file(r, 2, "PICTURE BIN");
+    const std::string info = command(r, 'I', "INFO");
+    REQUIRE(slot(r, 3) == 3);
+    vid(r).card_poke(0x040FFF, 0x5A);
+    vid(r).card_poke(0x048400, 0xA5);
+    const unsigned len = 0x7400;
+    const Move m = dm_move(r, len, ep_file(1), ep(EP_VIDEO, 0x041000));
+    CHECK_EQ(m.ret, std::string("00 00"));
+    CHECK_EQ(m.moved, len);
+    CHECK(same(cmem(r, 0x041000, len), slice(data, 128, len), "29,696 bytes from record 1"));
+    CHECK_EQ(vid(r).card_peek(0x040FFF), 0x5A);
+    CHECK_EQ(vid(r).card_peek(0x048400), 0xA5);
+    CHECK_EQ(slot(r, 3), 3u);
+    CHECK_EQ(command(r, 'I', "INFO"), info);
+    // The FCB as a random read of the last record read leaves it: record 1 + 232 - 1.
+    CHECK_EQ(r.phys(FCB + 33), 232);
+    // A destination outside the program's card memory is refused, nothing written.
+    const std::vector<uint8_t> oodos = cmem(r, 0x03F000, 0x1000);
+    CHECK_EQ(dm_move(r, 0x1000, ep_file(0), ep(EP_VIDEO, 0x03F000)).ret, std::string("FF FF"));
+    CHECK(cmem(r, 0x03F000, 0x1000) == oodos);
+}
+
+TEST(dm_move_from_a_file_to_ram_moves_only_its_length_and_says_how_many)
+{
+    // A length that isn't whole records: the bytes past it untouched (the last record's rest dropped). A file
+    // that ends first: A = 1, +1-3 the bytes before its end.
+    CcpRig r;
+    REQUIRE(r.ok);
+    const std::vector<uint8_t> data = noise(3000, 41);
+    put_b(r, "SHORT   BIN", data);
+    open(r, "X");
+    open_file(r, 2, "SHORT   BIN");
+    r.poke(0x30000, std::vector<uint8_t>(4096, 0xEE));
+    Move m = dm_move(r, 1000, ep_file(3), ep(EP_RAM, 0x30000));
+    CHECK_EQ(m.ret, std::string("00 00"));
+    CHECK_EQ(m.moved, 1000u);
+    CHECK(same(mem(r, 0x30000, 1000), slice(data, 3 * 128, 1000), "1,000 bytes from record 3"));
+    CHECK(mem(r, 0x30000 + 1000, 3096) == std::vector<uint8_t>(3096, 0xEE));
+    // 10,000 asked, the file's 24 records there: A = 1, 3,072 bytes moved, nothing past them.
+    r.poke(0x30000, std::vector<uint8_t>(4096, 0xEE));
+    m = dm_move(r, 10000, ep_file(0), ep(EP_RAM, 0x30000));
+    CHECK_EQ(m.ret, std::string("01 00"));
+    CHECK_EQ(m.moved, 24u * 128);
+    CHECK(same(mem(r, 0x30000, 24 * 128), slice(data, 0, 24 * 128), "the file's 24 records"));
+    CHECK(mem(r, 0x30000 + 24 * 128, 1024) == std::vector<uint8_t>(1024, 0xEE));
 }
 
 TEST(a_load_past_a_full_extent_s_end_leaves_the_fcb_at_the_last_record)
