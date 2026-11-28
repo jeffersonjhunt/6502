@@ -405,13 +405,15 @@ DM_MOVE         = 13                   ; block (interface version 21; the transf
                                        ;   bytes (0 refused), +4-9 the source and +10-15 the destination, each an
                                        ;   endpoint (EP_*: a kind, then 5 bytes by kind), +16-18 a lent buffer's
                                        ;   physical address and +19 its size in 512-byte sectors (1-8), read only
-                                       ;   when the path needs one: A = 0; 1 the file ended first; 3 or 6 as 33
-                                       ;   gives them; $FE busy (X $FF), nothing done; A = X = $FF refused, nothing
-                                       ;   done, or a port piece that didn't end. +1-3 rewritten with the bytes
-                                       ;   moved
+                                       ;   when the path needs one (video or a file to a file): A = 0; 1 the file
+                                       ;   ended first; 3 or 6 as 33 gives them; a write's 2 (the drive full), 3,
+                                       ;   5 or 6 as 34 gives them; $FE busy (X $FF), nothing done; A = X = $FF
+                                       ;   refused, nothing done, or a port piece that didn't end. +1-3 rewritten
+                                       ;   with the bytes moved
 DM_OPS          = 14
 EP_RAM          = 0                    ; an endpoint's kind: +1-3 a physical address (a source or a destination)
-EP_FILE         = 1                    ;   +1-2 an open FCB, +3-5 its first record (a source)
+EP_FILE         = 1                    ;   +1-2 an open FCB, +3-5 its first record (a source or a destination: a
+                                       ;   destination through the BDOS's random write, as 34's)
 EP_VIDEO        = 2                    ;   +1-3 a card address: a source anywhere in the fitted memory, a
                                        ;   destination in the program's part
 EP_SOUND        = 3                    ;   the sound card: only function 82's loads name it, never DM_MOVE

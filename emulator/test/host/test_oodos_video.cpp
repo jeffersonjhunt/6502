@@ -199,7 +199,7 @@ namespace
     }
 
     // The transfer framework's DM_MOVE (OODOS 0.22, interface 21): endpoints, oodos.inc's EP_*.
-    constexpr uint8_t EP_RAM = 0, EP_FILE = 1, EP_VIDEO = 2, EP_SOUND = 3, EP_OOAP = 4;
+    constexpr uint8_t EP_RAM = 0, EP_VIDEO = 2, EP_SOUND = 3, EP_OOAP = 4; // (EP_FILE 1: test_oodos_load's)
     std::vector<uint8_t> ep(uint8_t kind, uint32_t a) { return cat({{kind}, a3(a), {0, 0}}); }
     std::vector<uint8_t> dm_move(unsigned len, const std::vector<uint8_t> &src, const std::vector<uint8_t> &dst)
     {
@@ -645,8 +645,9 @@ TEST(dm_move_ram_to_ram_at_both_parities_and_video_to_ram_and_to_video)
 TEST(dm_move_refuses_what_isnt_a_path_and_does_nothing)
 {
     // Refused, A = X = $FF, nothing done and +1-3 as given: a length of 0; a kind DM_MOVE doesn't take as either end
-    // (EP_SOUND, only function 82's loads name it; EP_OOAP, reserved; 5 and up); a file as the destination (not
-    // yet a path); and the ends' own checks (a RAM destination in OODOS's memory, a card one outside the program's).
+    // (EP_SOUND, only function 82's loads name it; EP_OOAP, reserved; 5 and up); and the ends' own checks (a RAM
+    // destination in OODOS's memory, a card one outside the program's). (A file as the destination is a path since
+    // F4: test_oodos_load's cases.)
     CcpRig r;
     REQUIRE(r.ok);
     open(r, "X");
@@ -667,7 +668,6 @@ TEST(dm_move_refuses_what_isnt_a_path_and_does_nothing)
                                            {256, ram, ep(5, 0x30000)},
                                            {256, ep(5, 0x10000), to_ram},
                                            {256, ram, ep(0xFF, 0x30000)},
-                                           {256, ram, ep(EP_FILE, 0x2140)},
                                            {256, ram, ep(EP_RAM, 0xF0000)},
                                            {256, ram, ep(EP_VIDEO, 0x000000)}})
     {

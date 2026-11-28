@@ -20,6 +20,7 @@
 .import BINIT, MFORMAT, CLKINIT, RDRUN ; bios.s's
 .import PGET, PPUT, SEGOK, OSWIN, W2OWN ; the BDOS's (block 60)
 .import LDOPEN, LDSTEP, LDADV, LDEND, LDIOERR ; bdosfile.s's: the file side
+.import WROPEN, WRSTEP, WRDONE         ; bdosfile.s's: the file side's writes
 .import LFCB, LREC                     ; video.s's (SYSBSS): the file side's
 .import PORTGO, CSRCOK, CDSTOK, VLEN, VLEFT ; video.s's (the media block): the video row's
 .import CVA                            ; crt.s's: the aperture's bank for DMA
@@ -52,8 +53,11 @@ MRLEFT:         .res    1              ; the file path's: the record's bytes sti
 MSLOT:          .res    2              ; aperture slot 3 as the file path found it
 MBUF:           .res    3              ; the lent buffer: its physical address and its size in 512-byte
 MBSZ:           .res    1              ;   sectors (1-8), a load's from a file (sound.s's SNBUF)
-MREST:          .res    3              ; the sound row's: the bytes after this buffer's worth
+MREST:          .res    3              ; the paths through the buffer: the bytes after this buffer's worth
 MCHUNK:         .res    2              ;   and this buffer's worth
+MWP:            .res    3              ; the write side's source as it goes (physical)
+MSREC:          .res    3              ; a file to a file: each file's next record between its turns
+MDREC:          .res    3
 .assert MSK = MLEN + 3 && MSE = MSK + 1 && MDK = MSE + EP_LEN - 1 && MDE = MDK + 1, error, "DMMOVE reads +1-15 in one run"
 .assert MDA = MSA + 3, error, "the addresses' helpers reach MDA from MSA"
 DLEFT:          .res    2              ; DMAGO's bytes still to copy, less 1
@@ -228,10 +232,10 @@ DMMOVE:         LDX     #0
                 JMP     (MPJUMP - 2,X)
 MKINDS          = 3                    ; EP_RAM, EP_FILE, EP_VIDEO
 .assert EP_RAM = 0 && EP_FILE = 1 && EP_VIDEO = 2 && MKINDS = 3, error, "MPATHS is by EP_RAM, EP_FILE, EP_VIDEO"
-MPATHS:         .byte   2, 0, 4        ; from RAM: to RAM, a file (F4), video
-                .byte   8, 0, 10       ; from a file: to RAM, a file, video
-                .byte   6, 0, 12       ; from video: to RAM, a file, video
-MPJUMP:         .word   PMEM, PPORTW, PPORTR, PFRAM, PFVID, PVCOPY
+MPATHS:         .byte   2, 14, 4       ; from RAM: to RAM, a file, video
+                .byte   8, 18, 10      ; from a file: to RAM, a file, video
+                .byte   6, 16, 12      ; from video: to RAM, a file, video
+MPJUMP:         .word   PMEM, PPORTW, PPORTR, PFRAM, PFVID, PVCOPY, PRFILE, PVFILE, PFFILE
 
 MREFUSE:        LDA     #$FF
                 TAX
@@ -989,15 +993,18 @@ SNSRC:          LDA     MLEN
 ; and writes in the call (BUFFCB).
 SNBUF:          LDA     MSK
                 CMP     #EP_FILE
+                BEQ     BUFRD
                 CLC
-                BNE     @done
-                LDX     #0
+                RTS
+; BUFRD: the lent buffer's 4 bytes from the block (PP on), then checked (BUFOK): carry set if refused. A file end's
+; FCB (the source's, the destination's) is the one the buffer mustn't meet (BUFFCB).
+BUFRD:          LDX     #0
 @get:           JSR     PGET
                 STA     MBUF,X
                 INX
                 CPX     #4
                 BNE     @get
-                LDA     MBSZ           ; 1-8
+BUFOK:          LDA     MBSZ           ; 1-8
                 BEQ     @no
                 CMP     #9
                 BCS     @no
@@ -1015,6 +1022,17 @@ SNBUF:          LDA     MSK
                 JSR     @size
                 JSR     OSWIN
                 BCS     @done
+                LDA     MSK
+                CMP     #EP_FILE
+                BNE     @dst
+                LDX     #MSE - MSE
+                JSR     BUFFCB
+                BCS     @done
+@dst:           LDA     MDK
+                CMP     #EP_FILE
+                CLC
+                BNE     @done
+                LDX     #MDE - MSE
                 JMP     BUFFCB
 @no:            SEC
 @done:          RTS
@@ -1025,10 +1043,12 @@ SNBUF:          LDA     MSK
                 LDA     #$FF
                 RTS
 
-; Carry set if the lent buffer (MBUF, MBSZ sectors) meets the 36 bytes of the source's FCB (MSE's CPU address, in
-; the program's windows: ST_WIN's block for its top two bits). An FCB in W1 while the program's WIN1H isn't 0 is past
-; 1 MB, where no buffer reaches.
-BUFFCB:         LDA     MSE + 1        ; T0-T2: the FCB's physical address
+; Carry set if the lent buffer (MBUF, MBSZ sectors) meets the 36 bytes of an FCB (the endpoint's at MSE + X: its
+; CPU address, in the program's windows: ST_WIN's block for its top two bits). An FCB in W1 while the program's WIN1H
+; isn't 0 is past 1 MB, where no buffer reaches.
+BUFFCB:         TXA                    ; Y: the endpoint
+                TAY
+                LDA     MSE + 1,Y      ; T0-T2: the FCB's physical address
                 ROL     A
                 ROL     A
                 ROL     A
@@ -1052,11 +1072,11 @@ BUFFCB:         LDA     MSE + 1        ; T0-T2: the FCB's physical address
                 ASL     A
                 ASL     A
                 STA     T1
-                LDA     MSE + 1
+                LDA     MSE + 1,Y
                 AND     #$3F
                 ORA     T1
                 STA     T1
-                LDA     MSE
+                LDA     MSE,Y
                 STA     T0
                 CLC                    ; the FCB ends past the buffer's start: T0-T2 + 36 > MBUF
                 LDA     T0
@@ -1255,4 +1275,305 @@ ENGFAIL:        STZ     XOPEN
                 STA     W2OWN
                 PLA
                 STA     NB_WIN2
+                RTS
+
+; ---------------------------------------------------------------------------
+; A file as the destination (F4): the BDOS's random write, as function 34 writes, a record at a time (bdosfile.s's
+; WROPEN, WRSTEP, WRDONE), each record's bytes put into its buffer by DMAGO from their physical address (the record's
+; physical address in the buffer handed back, as LDSTEP's are: 24 bits, and no DMA segment of the program's
+; borrowed). Only the length's bytes are written: the rest of a last record that isn't whole is the file's own, or
+; zeros in a block the write takes. A = 0; 34's 2 (the drive full: +1-3 the bytes written before it), 3, 5 or 6. RAM
+; straight; video and another file through the lent buffer, a buffer's worth at a time.
+
+; RAM to a file.
+PRFILE:         JSR     SRCRAM
+                BCS     @no
+                LDA     #DMA_CH3
+                JSR     MCHAN
+                BCS     @busy
+                LDX     #2
+@a:             LDA     MSE,X
+                STA     MWP,X
+                DEX
+                BPL     @a
+                JSR     MWOPEN
+                JSR     MWFILL
+                JSR     MFEND
+                LDX     #0
+                CLC
+                RTS
+@no:            JMP     MREFUSE
+@busy:          JMP     MBUSY
+
+; Video to a file, through the buffer: card to memory by the port (MPORT), then the buffer to the file.
+PVFILE:         JSR     BUFRD
+                BCC     :+
+                JMP     @no
+:
+                JSR     SRCVID
+                BCC     :+
+                JMP     @no
+:
+                LDA     #DMA_CH1 | DMA_CH3
+                JSR     MCHAN
+                BCS     @busy
+                LDX     #2
+@a:             LDA     MSE,X          ; the card address as it goes
+                STA     MSA,X
+                DEX
+                BPL     @a
+                JSR     MWOPEN
+                JSR     MEDIA2
+@chunk:         JSR     MBUFLEN        ; MLEN this buffer's worth, MREST the rest; Z: none left
+                BEQ     @done
+                LDA     MCHUNK         ; the card's bytes into the buffer: VLEFT bytes, SRCP the buffer
+                STA     VLEFT
+                LDA     MCHUNK + 1
+                STA     VLEFT + 1
+                LDX     #2
+@p:             LDA     MBUF,X
+                STA     SRCP,X
+                STA     MWP,X
+                LDA     MSA,X
+                STA     DSTP,X
+                DEX
+                BPL     @p
+                LDA     #DMA_DEMAND_IN
+                LDX     #VIDEO_PCTL_DRQ | VIDEO_PCTL_FROM
+                LDY     #1
+                JSR     MPORT
+                BCS     @late
+                LDA     MCHUNK         ; the card address on by it
+                STA     DCOUNT
+                LDA     MCHUNK + 1
+                STA     DCOUNT + 1
+                LDX     #MSA - MSA
+                JSR     MSTEPA
+                JSR     MBIOS
+                JSR     MWFILL         ; the buffer to the file
+                PHA
+                JSR     MEDIA2
+                PLA
+                BNE     @end
+                JSR     MRESTLEN
+                BRA     @chunk
+@done:          LDA     #0
+@end:           PHA                    ; the FCB back
+                JSR     MBIOS
+                PLA
+                JSR     MFEND
+                LDX     #0
+                CLC
+                RTS
+@late:          JSR     MBIOS          ; a port piece that didn't end: refused, the file's FCB back
+                JSR     MFEND
+                LDA     #$FF
+                TAX
+                CLC
+                RTS
+@no:            JMP     MREFUSE
+@busy:          JMP     MBUSY
+
+; A file to a file, through the buffer: the source's records into it (MFFILL), then it to the destination (MWFILL),
+; each file opened for its turn and its FCB put back after it (the BDOS has one FCB in hand, FC), its next record kept
+; between turns. A file that ends first: what was read written, then A = 1.
+PFFILE:         JSR     BUFRD
+                BCC     :+
+                JMP     @no
+:
+                LDA     #DMA_CH0 | DMA_CH3
+                JSR     MCHAN
+                BCC     :+
+                JMP     @busy
+:
+                LDX     #2
+@a:             LDA     MSE + 2,X      ; each file's first record
+                STA     MSREC,X
+                LDA     MDE + 2,X
+                STA     MDREC,X
+                DEX
+                BPL     @a
+@chunk:         JSR     MBUFLEN
+                BNE     @read
+                LDA     #0
+                JMP     @end
+@read:          LDA     MSE            ; the source's turn: its FCB and record, the buffer its destination
+                STA     LFCB
+                LDA     MSE + 1
+                STA     LFCB + 1
+                LDX     #2
+@sr:            LDA     MSREC,X
+                STA     LREC,X
+                LDA     MBUF,X
+                STA     MDA,X
+                STA     MWP,X
+                DEX
+                BPL     @sr
+                LDA     #EP_RAM
+                STA     MDK
+                JSR     MFOPEN
+                LDX     #2             ; MDONE kept through the read (it counts what is written)
+@sv:            LDA     MDONE,X
+                PHA
+                DEX
+                BPL     @sv
+                JSR     MFFILL         ; A: 0, or the file's end
+                TAY
+                LDX     #0
+@rs:            PLA
+                STA     MDONE,X
+                INX
+                CPX     #3
+                BNE     @rs
+                TYA
+                PHA
+                JSR     LDEND
+                LDX     #2
+@sk:            LDA     LREC,X
+                STA     MSREC,X
+                DEX
+                BPL     @sk
+                SEC                    ; MLEN: what it read of this buffer's worth (MCHUNK less what was left)
+                LDA     MCHUNK
+                SBC     MLEN
+                STA     MLEN
+                LDA     MCHUNK + 1
+                SBC     MLEN + 1
+                STA     MLEN + 1
+                STZ     MLEN + 2
+                LDA     #EP_FILE
+                STA     MDK
+                LDA     MDE            ; the destination's turn
+                STA     LFCB
+                LDA     MDE + 1
+                STA     LFCB + 1
+                LDX     #2
+@dr:            LDA     MDREC,X
+                STA     LREC,X
+                DEX
+                BPL     @dr
+                JSR     WROPEN
+                JSR     MWFILL
+                TAX                    ; the write's end first, then the read's
+                BNE     @wend
+                PLA
+                PHA
+@wend:          STA     MFLAG
+                JSR     LDEND
+                LDX     #2
+@dk:            LDA     LREC,X
+                STA     MDREC,X
+                DEX
+                BPL     @dk
+                PLA
+                LDA     MFLAG
+                BNE     @end
+                JSR     MRESTLEN
+                JMP     @chunk
+@end:           JSR     MEDIA2         ; (A kept)
+                LDX     #0
+                CLC
+                RTS
+@no:            JMP     MREFUSE
+@busy:          JMP     MBUSY
+
+; The write side opened (WROPEN) for MDE's FCB from its record: W2 and W2OWN on the BIOS's block.
+MWOPEN:         LDX     #4
+@f:             LDA     MDE,X
+                STA     LFCB,X
+                DEX
+                BPL     @f
+                JSR     MBIOS
+                JMP     WROPEN
+; W2 and W2OWN on the BIOS's block (the file side's). Uses X.
+MBIOS:          LDX     #BIOS_BLOCK
+                STX     W2OWN
+                STX     NB_WIN2
+                RTS
+
+; MWP's MLEN bytes (physical) to the file, a record at a time (128 bytes, or the last's MLEN): A = 0 when all are
+; written, else the end (2, 3, 5 or 6; carry set). MDONE on by the bytes written. W2 and W2OWN on the BIOS's block.
+MWFILL:
+@rec:           LDA     MLEN
+                ORA     MLEN + 1
+                ORA     MLEN + 2
+                BEQ     @all
+                JSR     WRSTEP         ; SRCP: the record's place in its buffer
+                BCS     @end
+                LDA     #128           ; this record's bytes: 128, or MLEN if less
+                LDX     MLEN + 2
+                BNE     @n
+                LDX     MLEN + 1
+                BNE     @n
+                CMP     MLEN
+                BCC     @n
+                LDA     MLEN
+@n:             STA     DCOUNT
+                STZ     DCOUNT + 1
+                LDX     #2
+@d:             LDA     SRCP,X         ; to the record, from MWP
+                STA     DSTP,X
+                LDA     MWP,X
+                STA     SRCP,X
+                DEX
+                BPL     @d
+                JSR     DMAGO
+                JSR     WRDONE
+                LDA     #1
+                JSR     LDADV
+                CLC                    ; MWP on by the record's bytes
+                LDA     MWP
+                ADC     DCOUNT
+                STA     MWP
+                BCC     @adv
+                INC     MWP + 1
+                BNE     @adv
+                INC     MWP + 2
+@adv:           JSR     MADV
+                BRA     @rec
+@all:           LDA     #0
+@end:           RTS
+
+; A path through the buffer: MLEN this buffer's worth (MBSZ x 512, or MLEN if less), MCHUNK the same, MREST what is
+; left after it. Z set (A 0) if MLEN was 0. MRESTLEN: MLEN = MREST, for the next.
+MBUFLEN:        LDA     MLEN
+                ORA     MLEN + 1
+                ORA     MLEN + 2
+                BEQ     @done
+                LDA     MBSZ
+                ASL     A
+                STA     T0
+                LDA     MLEN + 2
+                BNE     @full
+                LDA     MLEN + 1
+                CMP     T0
+                BCS     @full
+                STZ     MREST
+                STZ     MREST + 1
+                STZ     MREST + 2
+                BRA     @set
+@full:          SEC
+                LDA     MLEN
+                STA     MREST
+                LDA     MLEN + 1
+                SBC     T0
+                STA     MREST + 1
+                LDA     MLEN + 2
+                SBC     #0
+                STA     MREST + 2
+                STZ     MLEN
+                LDA     T0
+                STA     MLEN + 1
+                STZ     MLEN + 2
+@set:           LDA     MLEN
+                STA     MCHUNK
+                LDA     MLEN + 1
+                STA     MCHUNK + 1
+                LDA     #1             ; (Z clear)
+@done:          RTS
+MRESTLEN:       LDX     #2
+@r:             LDA     MREST,X
+                STA     MLEN,X
+                DEX
+                BPL     @r
                 RTS

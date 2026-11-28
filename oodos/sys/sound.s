@@ -60,7 +60,7 @@
 .import QEV, EVK, EVC, EVV             ; input.s's
 .export F_SOUND, R61, SIENSET, SCLAIM, SIEN, C2ON, SBELL
 .export PIECE, CADR, CLEFT, DMODE, SDMA, XABORT ; the engine's sound row (move.s)
-.import MSK, MSE, MLEN, XOPEN, SNSRC, SNBUF, MSOPEN, MSOUND, RAMSG ; move.s's: the engine
+.import MSK, MSE, MDK, MLEN, XOPEN, SNSRC, SNBUF, MSOPEN, MSOUND, RAMSG ; move.s's: the engine
 .import VBWORK, VBQUIET                ; video.s's
 .ifdef OOLIB_DEBUG
 .import HKON, HOOKCOST                 ; irq.s's (a debug build)
@@ -1471,7 +1471,9 @@ SCLOSE:         LDA     #1
 ; Carry set: refused.
 SRC:            JSR     SRCRD
                 JMP     SNSRC
-SRCRD:          LDX     #0
+SRCRD:          LDA     #EP_SOUND      ; the destination's kind, for the engine (its buffer's checks)
+                STA     MDK
+                LDX     #0
 @e:             JSR     PGET
                 STA     MSK,X
                 INX

@@ -1096,8 +1096,24 @@ READREC:        JSR     FPIDX
 
 ; RDMA's record to record CR of F's extent: a block taken (the
 ; first free, zeroed) if it has none; RC at least CR + 1; F written. Carry
-; set if the drive is full.
-WRITEREC:       JSR     FPIDX
+; set if the drive is full. In two halves (the engine's write step, WRSTEP,
+; puts its own bytes between them): WRPREP, the block and the record's
+; sector in a buffer, RECP the record there; WRDONE, the buffer changed,
+; RC, F written.
+WRITEREC:       JSR     WRPREP
+                BCS     WRFULL
+                LDA     RDMA
+                STA     BW1
+                LDA     RDMA + 1
+                STA     BW1 + 1
+                LDA     RECP
+                STA     BW2
+                LDA     RECP + 1
+                STA     BW2 + 1
+                LDA     #128
+                JSR     DIN
+                JMP     WRDONE
+WRPREP:         JSR     FPIDX
                 JSR     FPTR
                 STY     WPY
                 LDA     T0
@@ -1123,17 +1139,9 @@ WRITEREC:       JSR     FPIDX
                 LDA     #0
                 JSR     GETBUF
                 JSR     RECPTR
-                LDA     RDMA
-                STA     BW1
-                LDA     RDMA + 1
-                STA     BW1 + 1
-                LDA     RECP
-                STA     BW2
-                LDA     RECP + 1
-                STA     BW2 + 1
-                LDA     #128
-                JSR     DIN
-                LDX     LASTB
+                CLC
+WRFULL:         RTS
+WRDONE:         LDX     LASTB
                 LDA     #1
                 STA     BCB_DIRTY,X
                 LDX     FC + FCB_CR
@@ -1654,7 +1662,17 @@ F_RWRITE:       LDA     #FCB_RAND
                 LDX     #>RWRITE1
                 CLC                    ; a write
                 JMP     MULTI
-RWRITE1:        JSR     RANDPOS
+RWRITE1:        JSR     RWPOS
+                BNE     @ret
+                JSR     WRITEREC
+                BCS     @full
+                LDA     #0
+@ret:           RTS
+@full:          LDA     #2
+                RTS
+; R0-R2's record positioned for a write (its extent made if it has none):
+; A = 0 (Z), or 3 or 5 (POSITION's), 6 past the largest file.
+RWPOS:          JSR     RANDPOS
                 BCS     @far
                 JSR     SAMEEXT
                 BEQ     @here
@@ -1668,11 +1686,7 @@ RWRITE1:        JSR     RANDPOS
                 RTS
 @here:          LDA     RRCR
                 STA     FC + FCB_CR
-                JSR     WRITEREC
-                BCS     @full
                 LDA     #0
-                RTS
-@full:          LDA     #2
                 RTS
 @far:           LDA     #6
                 RTS
@@ -2279,6 +2293,44 @@ GENCHK:         LDA     CSLOT
 ; CR that record's, F on its extent), or of the first if none was.
 .import LFCB, LREC, LDONE              ; video.s's
 .export LDOPEN, LDSTEP, LDADV, LDEND, LDIOERR
+.export WROPEN, WRSTEP, WRDONE
+
+; The write side (a file as the engine's destination, F4: through the BDOS's
+; random write, as 34 writes, a record at a time). WROPEN: LFCB's FCB read
+; whole and its drive selected, as 34's (FCBSEL, GENCHK; a read-only drive
+; or file ends the call, WCHECK); LDONE 0. WRSTEP: LREC positioned as 34
+; positions it (RWPOS: its extent made if it has none), then WRPREP: a block
+; taken (zeroed) if it has none, the record's sector in a buffer: carry
+; clear and SRCP the record's physical address there, for the engine's DMAGO
+; of its bytes (the rest of the record the file's, or zeros in a new block),
+; then WRDONE (the buffer changed, RC at least the record's + 1, F written);
+; carry set and A the end: 2 the drive full, 3 or 5 (POSITION's), 6. The end
+; is LDEND's (F as a random read of the last record written leaves it), the
+; records counted by LDADV.
+WROPEN:         LDA     LFCB
+                STA     PP
+                LDA     LFCB + 1
+                STA     PP + 1
+                LDA     #FCB_RAND
+                JSR     FCBSEL
+                JSR     GENCHK
+                JSR     WCHECK
+                STZ     LDONE
+                STZ     LDONE + 1
+                RTS
+WRSTEP:         LDX     #2
+@r:             LDA     LREC,X
+                STA     FC + FCB_R,X
+                DEX
+                BPL     @r
+                JSR     RWPOS
+                BNE     @end
+                JSR     WRPREP
+                BCS     @full
+                JMP     LDREC          ; SRCP: the record in its buffer
+@full:          LDA     #2
+@end:           SEC
+                RTS
 
 .segment "SYSBSS"
 LDIR:           .res    1              ; bit 7: the drive's whole sectors may go straight
@@ -2367,7 +2419,7 @@ LDSTEP:         STA     LMAX
                 LDA     #0
                 JSR     GETBUF
                 JSR     RECPTR
-                LDA     RECP           ; BCB_BLOCK's, W2's $8000-$BFFF there
+LDREC:          LDA     RECP           ; BCB_BLOCK's, W2's $8000-$BFFF there
                 STA     SRCP
                 LDA     RECP + 1
                 AND     #$3F
