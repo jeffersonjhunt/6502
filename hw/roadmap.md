@@ -66,7 +66,7 @@ Then: one review round, the owner's triage, and the merge into main on the owner
 The order matters. Freed memory comes first, then the DMA work that spends it, then the audit of the result.
 
 1. **T1: test_bios's key sampling** (S). **DONE 2026-11-27** (fix/key-sampling, merged). It removes the "ROM code only at the end" trap before the BIOS work below.
-2. **OODOS's subsystems: drivers out of resident memory** (M-L; decided with the owner, 2026-11-27, from
+2. **OODOS's subsystems: drivers out of resident memory** **DONE 2026-11-27** (OODOS 0.19, main 11aa0670). (M-L; decided with the owner, 2026-11-27, from
    [roadmap-memory.md](roadmap-memory.md)). **DONE 2026-11-27** (feat/subsystems, OODOS 0.19, OOLIB interface 19:
    functions 51, 82 and 83 no longer reach blocks 58-63; [hw/oodos.md](oodos.md#oodos-019-the-subsystems-step)).
    As planned below. Today block 60 has 285 bytes free, block 61 788, block 62 192 and
@@ -96,7 +96,7 @@ The order matters. Freed memory comes first, then the DMA work that spends it, t
      resident code. As built only common memory shrinks (25 bytes free to 99); blocks 60 and 62 grow a little, by
      function 80's divider and mirror set-up (542 to 519, 10,303 to 10,120 free).
    - No program interface changes: the event area's layout and the hook rules stay.
-4. **The DMA campaign: A1, A2, and A3's stage 3** (L). This is one campaign, because all three change the same
+4. **The DMA campaign: A1, A2, and A3's stage 3** (L). **DONE 2026-11-28:** branch (a) DMA revision 3 and WIDE (OODOS 0.21, ROM BIOS 0.24, main 13ed7617); branch (b) DM_MOVE (OODOS 0.22, interface 21, main adcfda6d). Left: the SD card's word port (M6), its own branch. This is one campaign, because all three change the same
    controller and the same OODOS code. *Built (2026-11-27/28), but the SD card's word port: branch (a), DMA
    revision 3 and WIDE (OODOS 0.21, BIOS 0.24: [oodos.md](oodos.md#oodos-021-dma-revision-3-and-wide)); branch
    (b), the transfer framework (OODOS 0.22, interface 21: [oodos.md](oodos.md#oodos-022-the-transfer-framework)).
