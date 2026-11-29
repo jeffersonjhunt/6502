@@ -22,8 +22,8 @@ that otherwise says a failure as `$FF` (15 with access stamps, 19, 22, 23, 30, 9
 `$FF` takes it for success, so test for 0. With 10 from a read or a write (20, 21, 33, 34, 40), X
 isn't the records done, multi-sector or not: the program opens the file again and works out where it was.
 
-A function number OODOS doesn't have returns A = X = `$FF`: 61–71, 77–97, 113–151, and 153 on. So does 60 when no
-RSX takes it. 41, MP/M's test and write, returns A = `$FF` with X 0, as CP/M 3 answers it.
+A function number OODOS doesn't have returns A = X = `$FF`: the unassigned 61–71, 86–97 and 113–151, the reserved
+79 and 84, and 153 on ([chapter 5](05-memory-and-banking.md#function-numbers)). So does 60 when no RSX takes it. 41, MP/M's test and write, returns A = `$FF` with X 0, as CP/M 3 answers it.
 
 ## Physical errors
 
@@ -90,15 +90,26 @@ says. The last column is the physical errors the function can raise.
 | 33 `F_READRAND` | 0; 1 never written; 3 the extent can't be closed; 4 an extent never written; 6 past 32 MB; 10 the disk changed (O:, P:). X = the records done | 1, 2, 4 |
 | 34 `F_WRITERAND`, 40 `F_WRITEZF` | 0; 2 the disk full; 3 the extent can't be closed; 5 no directory space; 6 past 32 MB; 10 the disk changed (O:, P:). X = the records done | 1, 2, 3, 4 |
 | 35 `F_SIZE` | 0; `$FF` not found | 1, 4, 9 |
+| 41 `F_TESTWRITE` | `$FF` with X 0: not supported | — |
 | 44 `F_MULTISEC` | 0; `$FF` a count that isn't 1–128 | — |
 | 46 `DRV_SPACE` | 0, the free records at the DMA address | 1, 4 |
 | 48 `DRV_FLUSH` | 0 | 1, 2: the first failure, after every buffer is tried |
-| 49 `S_SCB` | a get: the word; 0 past `$63` | — |
+| 49 `S_SCB` | a get: the word; 0 past `$63`; `$FFFF` an operation but 0, `$FE` and `$FF`, or a set of a byte a program can't set | — |
 | 50 `S_BIOS` | the BIOS's A and X; `$FFFF` for BOOT or a function past XMOVE | — |
 | 53–57 `MC_MAX`–`MC_FREE` | 0; `$FF` with X 0: no memory, or a base or length refused | — |
+| 59 `P_LOAD` | 0 loaded; 1 the file ends inside its image or its bitmaps; `$FE` with X, refused before anything past the image changes: 0 the address or no room, 1 the header, 2 a `.PRL` with zero page of its own, 3 not a program, 4 RSXs attached. Whatever the error mode | returned, never said: `$FF` with X the code |
+| 72 `O_VERSION` | FARCALL's address | — |
+| 73 `O_PHYSADDR` | 0; `$FFFF` no physical address | — |
 | 74 `O_MOUNT` | 0; `$FF` with X: 1 the card or a write-back failed, 4 not B:–G:, `$10` the path refused, `$11` not found, `$12` the image's size, `$13` another drive's file. Whatever the error mode | — |
 | 75 `O_ROM` | doesn't return; `$FF` with X: `$FF` no IIe ROM (in image X, for A = 3), X of 4 or more for A = 3, or A not 0–3; `$FE` no DMA controller and `$FD` no video card, for Apple II mode; `$FC` no diagnostics for this BIOS, for A = 2 | — |
 | 76 `O_SECTOR` | 0; 1 the sector's error, or past the disk; 2 write-protected; `$FF` not an Apple disk. Whatever the error mode | — |
+| 77 `O_ROMVER` | the version, major in A and minor in X; `$FFFF` not known | — |
+| 78 `O_RANDOM` | `RN_INFO`'s bits; 0 filled; `$FFFF` refused (no source, n 0, the chip failed twice) | — |
+| 80 `O_FRAME` | as the operation; `$FFFF` refused | — |
+| 81 `O_INPUT` | as the operation (`IN_NEXT`: the event's kind, 0 none waiting); `$FFFF` refused | — |
+| 82 `O_SOUND` | as the operation; 1 a file ended first, and 33's 3 and 6; `$FD` (`SN_REFUSED`) with X the card's error; `$FE` (`SN_BUSY`) with X `$FF`; `$FFFF` refused | a file's, as 33's |
+| 83 `O_DMA` | as the operation; 1 a file ended first, and 33's and 34's codes; `$FE` with X `$FF` busy (`DM_MOVE`); `$FFFF` refused | a file's, as 33's and 34's |
+| 85 `O_SERIAL` | as the operation (`SR_READ`: X `$FF` none waiting; `SR_WRITE`: 1 not sent); `$FFFF` refused | — |
 | 99 `F_TRUNCATE` | 0; `$FF` not found, or not a record the file has; 10 the disk changed (O:, P:) | 1, 2, 3, 4, 7, 9 |
 | 100 `DRV_SETLABEL` | 0; `$FF` stamps asked for without SFCBs, or no free entry; 10 the disk changed (O:, P:) | 1, 2, 4, 7 |
 | 101 `DRV_GETLABEL` | the label's byte 12, 0 none | 1, 4 |

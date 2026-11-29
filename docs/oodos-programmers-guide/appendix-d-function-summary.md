@@ -101,5 +101,5 @@ the function's entry, and the physical errors, A = `$FF` with a code in X, are i
 | [112](07-function-reference.md#bdos-112) | `L_WRITEBLK` | write a block of characters to LST: | A/X = the CCB | A/X = 0 |
 | [152](07-function-reference.md#bdos-152) | `F_PARSE` | parse a file name into an FCB | A/X = the parse block | A/X = what follows, 0, or `$FFFF` |
 
-A function number OODOS doesn't have returns A = X = `$FF`: 61-71, 79, 84, 86-97, 113-151 and 153 on
-([appendix A](appendix-a-errors.md)). [41](07-function-reference.md#bdos-41), MP/M's test and write, returns A = `$FF` with X 0, as CP/M 3 answers it.
+A function number OODOS doesn't have returns A = X = `$FF`: the unassigned 61-71, 86-97 and 113-151, the reserved 79
+and 84, and 153 on ([appendix A](appendix-a-errors.md); [chapter 5](05-memory-and-banking.md#function-numbers)). [41](07-function-reference.md#bdos-41), MP/M's test and write, returns A = `$FF` with X 0, as CP/M 3 answers it.
