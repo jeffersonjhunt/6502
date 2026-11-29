@@ -16,12 +16,15 @@
         .include "ui.inc"
 
 ; UISTATE's start (hw/ooui.md, U3a): what the program reads, at fixed places,
-; the program part's uistate.s naming them UISTATE + 0, + 12 and + 16.
+; the program part's uistate.s naming them UISTATE + 0, + 16 and + 20
+; (UI_IFACE 3: UI_EV 16 bytes, UV_LEN of them used, the rest reserved, 0).
         .segment "UIHEAD"
-UI_EV:  .res    UV_LEN
+UI_EV:  .res    16
 UI_RECT: .res   4
 UI_RAW: .res    8
-.assert UV_LEN = 12, error, "UI_RECT is UISTATE + 12"
+uimps:  .res    4                      ; (F7) the program's imports (ui_load's, UI_IMPSAT); +29-31 reserved
+.assert uimps - UI_EV = UI_IMPSAT, error, "uimps is UISTATE + UI_IMPSAT"
+.assert UV_LEN <= 16, error, "UI_RECT is UISTATE + 16"
 
         .bss
 ublk:                                  ; ui_open's block, as it gives them (UO_*)
@@ -1037,7 +1040,7 @@ ui_open:
         beq     @area
 @ver:   lda     #UX_VERSION
         bra     FAIL
-@area:  lda     uarea                   ; an area of layout 2
+@area:  lda     uarea                   ; an area of layout 2 or later (layout 2 is final: a later one only adds)
         sta     UIP
         lda     uarea + 1
         sta     UIP + 1
@@ -1046,7 +1049,7 @@ ui_open:
         ldy     #EV_LAYOUT
         lda     (UIP),y
         cmp     #EV_LAYOUT2
-        beq     @table
+        bcs     @table
 @noarea:
         lda     #UX_AREA
         bra     FAIL

@@ -711,6 +711,28 @@ def mkbank_checks(tmp):
     objs, srcs = bank_objects(tmp)
     r = mkbank(tmp, objs, srcs, "good")
     ok(r.returncode == 0 and "mkbank:" in r.stdout, "mkbank.py makes OOUI.BNK: %s" % r.stdout.strip()[:120])
+    # (UI_IFACE 3, header format 2) a bank of 1 to 4 blocks: the cfg with a fourth, D (an area of its own, d.bin),
+    # gives a header of 4 blocks, D's slot filled (+34), and the entry table at +42; the bank as built has 3.
+    good = open(os.path.join(tmp, "bnk-good", "OOUI.BNK"), "rb").read()
+    ok(good[3] == 2 and good[5] == 3 and good[34:42] == bytes(8) and good[42] < 3 and good[44] >= 0xC8,
+       "OOUI.BNK: format 2, 3 blocks, slot D empty, the entry table at +42")
+    cfg4 = os.path.join(tmp, "ooui-bnk4.cfg")
+    text = open(os.path.join(ROOT, "cfg", "ooui-bnk.cfg")).read()
+    text = text.replace('file = "c.bin", define = yes;\n',
+                        'file = "c.bin", define = yes;\n    D:    start = $C800 + __UCOMSZ__, size = __BLKSZ__, type = rw, '
+                        'file = "d.bin", define = yes;\n')
+    text = text.replace("    CBSS:", '    DENTRY:   load = D,    type = ro,  define = yes;\n    CBSS:')
+    open(cfg4, "w").write(text)
+    dsrc = os.path.join(tmp, "bnkd.s")
+    with open(dsrc, "w") as f:
+        f.write('.segment "DENTRY"\nDENT:   rts\n')
+    a = run("ca65", "-g", dsrc, "-o", dsrc[:-2] + ".o")
+    work = os.path.join(tmp, "bnk-d")
+    r = run(sys.executable, "-I", "tools/mkbank.py", "--cfg", cfg4, "--iface", "ui/uiimp.inc", "--work", work,
+            "-o", os.path.join(work, "OOUI.BNK"), "--src", *srcs, dsrc, "--", *objs, dsrc[:-2] + ".o")
+    four = open(os.path.join(work, "OOUI.BNK"), "rb").read() if r.returncode == 0 else b""
+    ok(a.returncode == 0 and len(four) > 44 and four[5] == 4 and four[36:38] != bytes(2) and four[42:] [:66] == good[42:108],
+       "a cfg with a block D gives 4 blocks, D's slot filled: %s" % (r.stdout + r.stderr).strip()[:200])
     extra = os.path.join(tmp, "bnkx.s")
     for what, src, expect in (
             ("block A calls block B's PNONEW", '.import PNONEW\n.code\nXA:     jsr PNONEW\n        rts\n',
@@ -736,6 +758,23 @@ def mkbank_checks(tmp):
         ok(a.returncode == 0, "assembled: %s" % what)
         r = mkbank(tmp, objs + [obj], srcs + [extra], "bad")
         ok(r.returncode != 0 and expect in r.stderr, "mkbank.py refuses %s: %s" % (what, r.stderr.strip()[:160]))
+    # (The 1.0 audit's review, F3) the variable imports are frozen at 1.0: a UIIMPV line past them is refused, and
+    # the bank as built gives a variable's word its own fixup kind, $C0 + i.
+    iface = os.path.join(tmp, "uiimp-late.inc")
+    text = open(os.path.join(ROOT, "ui", "uiimp.inc")).read()
+    text = text.replace("        UIIMPV  GX_C\n", "        UIIMPV  GX_C\n        UIIMPV  GX_LATE\n")
+    open(iface, "w").write(text)
+    work = os.path.join(tmp, "bnk-late")
+    r = run(sys.executable, "-I", "tools/mkbank.py", "--cfg", "cfg/ooui-bnk.cfg", "--iface", iface, "--work", work,
+            "-o", os.path.join(work, "OOUI.BNK"), "--src", *srcs, "--", *objs)
+    ok("GX_LATE" in text and r.returncode != 0 and "frozen" in r.stderr,
+       "mkbank.py refuses a variable import past 1.0's: %s" % r.stderr.strip()[:160])
+    kinds = set()
+    for b in range(good[5]):
+        e, n = int.from_bytes(good[14 + 8 * b:16 + 8 * b], "little") * 128, int.from_bytes(good[16 + 8 * b:18 + 8 * b], "little")
+        kinds |= {good[e + 2 * i + 1] for i in range(n)}
+    ok(any(0xC0 <= k < 0xF0 for k in kinds) and any(0x80 <= k < 0xB0 for k in kinds),
+       "OOUI.BNK's variables' words have kind $C0 + i, its calls' $80 + i")
     # The proof: the table with one fixup left out, applied to L0, isn't L2.
     spec = importlib.util.spec_from_file_location("mkbank", os.path.join(ROOT, "tools", "mkbank.py"))
     mb = importlib.util.module_from_spec(spec)

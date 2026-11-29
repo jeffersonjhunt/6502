@@ -134,7 +134,9 @@ area:   .res    EV_LEN
   to the size given. An area already open is closed first.
 - **Layouts grow at the end.** L2's layout 2 adds the input's (the event queue, the keys held, the controllers)
   after +16, for an area of 144 bytes (`EV_LEN2`) or more ([below](#input)). A program that gives less gets layout
-  1's, and zeros past it. The layout byte says which it got.
+  1's, and zeros past it. The layout byte says which it got. **Layout 2 is final** (OODOS 1.0's interface audit): its
+  fields keep their places and meanings, a new field goes only into its reserved bytes, and a later layout only adds,
+  so a program written for layout 2 takes any layout byte of 2 or more, as OOUI's `ui_open` does.
 - **Reading a counter whole.** A tick can come between two loads, so a 4-byte value read a byte at a time may be
   torn. Read the low byte alone when that is enough, or read the value twice and take it when the two agree, or use
   `FT_COUNT`.

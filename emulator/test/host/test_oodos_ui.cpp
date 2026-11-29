@@ -804,6 +804,25 @@ TEST(the_table_is_checked_and_handles_too)
     CHECK_EQ(ui(r, 'g').substr(0, 2), std::string("14"));
 }
 
+TEST(ui_open_takes_an_event_area_of_layout_2_or_later)
+{
+    // (OODOS 1.0's interface audit, F6) the event area's layout 2 is final and a later layout only adds, so ui_open
+    // takes any EV_LAYOUT from 2 up: an area saying 3 opens; one saying 1 is UX_AREA. (uitest.s's area at $3000;
+    // OODOS reads its own copy of the layout, not the area's byte.)
+    CcpRig r;
+    REQUIRE(r.ok);
+    start_ui(r);
+    constexpr uint32_t AREA = 0x3000;
+    REQUIRE(r.phys(AREA) == 2);
+    const auto opened = [&r] { const std::string a = ui(r, 'o', BLK_MAIN); return a.substr(0, 2) + a.substr(6); };
+    r.poke(AREA, 1);
+    CHECK_EQ(opened(), std::string("0201")); // UX_AREA
+    r.poke(AREA, 3);
+    CHECK_EQ(opened().substr(2), std::string("00"));
+    CHECK_EQ(ui(r, 'c').substr(6), std::string("00"));
+    r.poke(AREA, 2);
+}
+
 
 // ---- the U1 review's findings (2026-11-11): each case fails without its fix --------------------------------
 
@@ -1606,8 +1625,12 @@ TEST(u2_a_canvas_hover_and_a_mouse_plugged_in)
     poll(r);
     point(r, 60, 10);
     button(r, true);
+    // (UI_IFACE 3) UV_Y two bytes, +6-7, both written: UI_EV full of $FF before the press, and uitest.s prints
+    // UV_Y as a word, so a high byte left as it was reads $FF14. UI_EV is 16 bytes, UI_RECT after it.
+    r.poke(lab("UI_EV"), std::vector<uint8_t>(16, 0xFF));
     std::vector<Event> ev = poll(r);
     CHECK(ev.size() == 1 && ev[0].code == UE_CANVAS && ev[0].handle == X_CNV && ev[0].kind == 1 && ev[0].x == 22 && ev[0].py == 20);
+    CHECK_EQ(lab("UI_RECT"), lab("UI_EV") + 16u);
     point(r, 61, 10);
     ev = poll(r);
     CHECK(ev.size() == 1 && ev[0].kind == 3 && ev[0].x == 26);
@@ -3010,8 +3033,23 @@ TEST(ui_load_s_refusals_leave_nothing_taken)
     refused(&f, "uitest", 'N', UX_LOAD_, "not an OOUI.BNK");
     f = bnk();
     f[6] = 0x01;
-    f[7] = 0x06; // 1,537 bytes of UISTATE: more than the program's 1,536
+    f[7] = 0x08; // 2,049 bytes of UISTATE: more than the program's 2,048 (UI_IFACE 3)
     refused(&f, "uitest", 'N', UX_VERSION_, "too little UISTATE");
+    // (UI_IFACE 3, header format 2) 1 to UB_MAXBLK (4) blocks: 5, or 0, is a bank this program can't take,
+    // refused before a block is taken; 2, with calls in block C, names a block the bank hasn't; format 1 is
+    // no bank this loader reads.
+    f = bnk();
+    f[5] = 5;
+    refused(&f, "uitest", 'N', UX_VERSION_, "five blocks");
+    f[5] = 0;
+    refused(&f, "uitest", 'N', UX_VERSION_, "no block");
+    f[5] = 2;
+    refused(&f, "uitest", 'N', UX_LOAD_, "two blocks, a call in the third");
+    f[5] = 1; // (the review's F5) one block, its calls in B and C: refused by HEADOK's entry check, nothing taken
+    refused(&f, "uitest", 'N', UX_LOAD_, "one block, calls in the other two");
+    f = bnk();
+    f[3] = 1;
+    refused(&f, "uitest", 'N', UX_LOAD_, "format 1");
     f = bnk();
     refused(&f, "uitest", 'G', UX_GX_, "no GX_INIT");
     refused(&f, "uitmis", 'N', UX_STATE_, "UISTATE off a page");
@@ -3034,6 +3072,33 @@ TEST(ui_load_s_refusals_leave_nothing_taken)
     CHECK_EQ(ui(r, 'o', BLK_MAIN).substr(6), std::string("00"));
 }
 
+TEST(a_four_block_bank_loads_takes_four_blocks_and_the_warm_boot_frees_them)
+{
+    // (The review's F5) a bank of UB_MAXBLK (4) blocks: OOUI.BNK with slot D a copy of slot C (+34-41: C's image
+    // and fixups again; no call names D). ui_load takes four blocks, UI_BLOCKS + 3 the fourth, and OOUI opens and
+    // draws as ever; the warm boot frees all four.
+    std::vector<uint8_t> f = bnk();
+    REQUIRE(f[5] == 3);
+    f[5] = 4;
+    std::copy(f.begin() + 26, f.begin() + 34, f.begin() + 34);
+    CcpRig r;
+    REQUIRE(r.ok);
+    r.put_m({{BNK_USER, "OOUI    BNK", f}});
+    start_ui(r, "uitest", 'N');
+    const unsigned all = free_blocks(r);
+    CHECK_EQ(ui(r, 'L', 1).substr(6), std::string("00"));
+    CHECK_EQ(free_blocks(r), all - 4);
+    CHECK(r.phys(lab("UI_BLOCKS") + 3u) != 0);
+    CHECK(r.phys(lab("UI_BLOCKS") + 3u) != r.phys(lab("UI_BLOCKS") + 2u));
+    CHECK_EQ(ui(r, 'o', BLK_MAIN).substr(6), std::string("00"));
+    poll(r);
+    CHECK_EQ(frame_hash(r), read_golden().at("window"));
+    ui(r, '!');
+    r.run(ms(200));
+    start_ui(r, "uitest", 'N');
+    CHECK_EQ(free_blocks(r), all);
+}
+
 TEST(ui_load_zeroes_uistate_and_the_warm_boot_frees_the_blocks)
 {
     // UISTATE full of $FF before ui_load (a program's memory isn't cleared): OOUI opens and draws as ever (D2).
@@ -3042,9 +3107,12 @@ TEST(ui_load_zeroes_uistate_and_the_warm_boot_frees_the_blocks)
     r.put_m({{BNK_USER, "OOUI    BNK", bnk()}});
     start_ui(r, "uitest", 'N');
     const unsigned all = free_blocks(r);
-    r.poke(lab("UISTATE"), std::vector<uint8_t>(1536, 0xFF));
+    r.poke(lab("UISTATE"), std::vector<uint8_t>(2048, 0xFF));
     CHECK_EQ(ui(r, 'L', 1).substr(6), std::string("00"));
-    CHECK_EQ(r.phys(lab("UISTATE") + 1535u), 0);
+    CHECK_EQ(r.phys(lab("UISTATE") + 2047u), 0);
+    // (UI_IFACE 3) UI_BANKIF, the program part's, holds the bank's interface version, its header's +4.
+    CHECK_EQ(r.phys(lab("UI_BANKIF")), bnk()[4]);
+    CHECK(bnk()[4] >= 2);
     CHECK_EQ(ui(r, 'o', BLK_MAIN).substr(6), std::string("00"));
     poll(r);
     CHECK_EQ(frame_hash(r), read_golden().at("window"));
@@ -3054,6 +3122,23 @@ TEST(ui_load_zeroes_uistate_and_the_warm_boot_frees_the_blocks)
     r.run(ms(200));
     start_ui(r, "uitest", 'N');
     CHECK_EQ(free_blocks(r), all);
+}
+
+TEST(sysinfo_names_ooui_bnk_s_format_interface_and_blocks)
+{
+    // (UI_IFACE 3, header format 2) SYSINFO's OOUI.BNK line, from A:OOUI.BNK's header (+3, +4, +5), the bank
+    // the rig puts on A: as the real cards keep it.
+    CcpRig r;
+    REQUIRE(r.ok);
+    const std::vector<uint8_t> f = bnk();
+    r.put_util("sysinfo", UTILS);
+    const std::string o = r.to("m:sysinfo system", "\r\nA>", ms(60000));
+    char want[80];
+    std::snprintf(want, sizeof want, "  OOUI.BNK   A:, format %u, interface %u, %u blocks\r\n", f[3], f[4], f[5]);
+    if (o.find(want) == std::string::npos)
+        std::printf("  no '%s' in:\n%s\n", want, o.c_str());
+    CHECK(o.find(want) != std::string::npos);
+    CHECK_EQ(f[3], 2);
 }
 
 TEST(ui_load_keeps_the_program_s_user_and_dma)
@@ -3310,11 +3395,12 @@ TEST(c1_a_thumb_shows_again_when_what_covered_only_it_goes)
 
 namespace
 {
-    /// OOUI.BNK's header fields (mkbank.py's format 1): block b's image and fixups.
+    /// OOUI.BNK's header fields (mkbank.py's format 2): block b's image and fixups.
     unsigned bnk_word(const std::vector<uint8_t> &f, size_t at) { return f[at] | f[at + 1] << 8u; }
     size_t bnk_image(const std::vector<uint8_t> &f, unsigned b) { return bnk_word(f, 10 + 8 * b) * 128u; }
     size_t bnk_fixups(const std::vector<uint8_t> &f, unsigned b) { return bnk_word(f, 14 + 8 * b) * 128u; }
-    /// Block b's first fixup of kind `kind` (0x80 any word): its entry's place in the file and the image's offset.
+    /// Block b's first fixup of kind `kind` (0x80 any word, 0xC0 any variable's word: the review's F3): its entry's
+    /// place in the file and the image's offset.
     std::pair<size_t, unsigned> bnk_fixup(const std::vector<uint8_t> &f, unsigned b, uint8_t kind)
     {
         size_t e = bnk_fixups(f, b);
@@ -3322,7 +3408,8 @@ namespace
         for (unsigned n = bnk_word(f, 16 + 8 * b); n; --n, e += 2)
         {
             off += f[e];
-            if (f[e + 1] == kind || (kind == 0x80 && f[e + 1] >= 0x80 && f[e + 1] != 0xFF))
+            if (f[e + 1] == kind || (kind == 0x80 && f[e + 1] >= 0x80 && f[e + 1] != 0xFF) ||
+                (kind == 0xC0 && f[e + 1] >= 0xC0 && f[e + 1] != 0xFF))
                 return {e, off};
         }
         return {0, 0};
@@ -3381,12 +3468,83 @@ TEST(c2_a_hostile_ooui_bnk_writes_nothing_outside_its_blocks)
     }
     refused_from_b(f, UX_LOAD_, "an import index too high");
     f = good;
-    f[34] = 3; // ui_open's block: none
+    f[42] = 3; // ui_open's block: none (format 2: the entry table at +42)
     refused_from_b(f, UX_LOAD_, "a bad entry block");
     f = good;
-    f[35] = 0x00; // ui_open at $F800: common memory, not a code window
-    f[36] = 0xF8;
+    f[43] = 0x00; // ui_open at $F800: common memory, not a code window
+    f[44] = 0xF8;
     refused_from_b(f, UX_LOAD_, "a bad entry address");
+}
+
+TEST(f7_a_later_bank_loads_into_a_program_built_before_it)
+{
+    // (OODOS 1.0's interface audit, F7) ui_load takes a header of a later format (reading only the fields it knows)
+    // and a bank with more imports than the program gives: block B's first word fixup in SPRTAIL (a thumb sprite's,
+    // which this scene, with no slider or scroll bar, never runs) made a use of the import past the program's, which
+    // ui_load gives UI_NOIMP, the word whole; UISTATE + 28 (UI_IMPSAT) holds the program's count, for the bank to turn off what needs the rest. The
+    // bank, loaded from B:, then opens and draws as ever.
+    std::vector<uint8_t> f = bnk();
+    const uint8_t nimps = f[8];
+    f[3] = 3;              // a later format
+    f[8] = nimps + 1;      // one import more than the program has
+    size_t at = 0;         // block B's first word fixup from SPRTAIL on: its entry's kind made the new import
+    unsigned off = 0, last = 0;
+    REQUIRE(bank_labels().at("SPRTAIL").first == 'B');
+    const unsigned from = bank_labels().at("SPRTAIL").second - 0xC800u;
+    for (size_t e = bnk_fixups(f, 1), n = bnk_word(f, 16 + 8 * 1); n && !at; --n, e += 2)
+    {
+        off += f[e];
+        if (off >= from && f[e + 1] >= 0x80 && f[e + 1] != 0xFF)
+        {
+            at = e;
+            last = off;
+        }
+    }
+    REQUIRE(at != 0);
+    f[at + 1] = static_cast<uint8_t>(0x80 + nimps);
+    CcpRig r;
+    REQUIRE(r.ok);
+    put_b(r, "OOUI    BNK", f);
+    start_ui(r, "uitest", 'N');
+    CHECK_EQ(ui(r, 'L', 2).substr(6), std::string("00"));
+    const uint32_t c = r.phys(lab("UI_BLOCKS") + 1u) * 0x4000u + 0x0800u + last;
+    CHECK_EQ(static_cast<unsigned>(r.phys(c) | r.phys(c + 1) << 8), static_cast<unsigned>(lab("UI_NOIMP")));
+    // (The review's F1) UI_NOIMP is resident with the stubs (uistub.s), right after them, not in ui_load's module,
+    // which an overlay may hold and lose.
+    CHECK_EQ(static_cast<unsigned>(lab("UI_NOIMP")), lab("UI_STUBS") + 7u * f[9]);
+    CHECK_EQ(static_cast<unsigned>(lab("UI_BANKIF")), lab("UI_NOIMP") + 6u); // (F2) and UI_BANKIF after it
+    CHECK_EQ(r.phys(lab("UISTATE") + 28u), nimps);
+    CHECK_EQ(r.phys(lab("UI_BANKIF")), f[4]);
+    CHECK_EQ(ui(r, 'o', BLK_MAIN).substr(6), std::string("00"));
+    poll(r);
+    CHECK_EQ(frame_hash(r), read_golden().at("window"));
+}
+
+TEST(ui_noimp_refuses_carry_set_a_and_x_ff_d_clear)
+{
+    // (The review's F4) UI_NOIMP, what ui_load gives a later bank's call import the program hasn't: called with D
+    // set and A = $12, X = $34 (uitest.s's 'N'), it gives A = X = $FF, the carry set and D clear.
+    CcpRig r;
+    REQUIRE(r.ok);
+    start_ui(r, "uitest", 'N');
+    CHECK_EQ(ui(r, 'N'), std::string("FF FF 01"));
+    CHECK_EQ(r.phys(MBOX + 8) & 0x08, 0); // D clear
+    CHECK_EQ(r.phys(MBOX + 8) & 0x01, 1);
+}
+
+TEST(f3_a_variable_import_the_program_hasn_t_is_refused_never_ui_noimp)
+{
+    // (The review's F3) the variable imports (UIIMPV) are frozen at 1.0 and their words have a fixup kind of their
+    // own, $C0 + i (a call's $80 + i). A bank naming a variable's import past the program's can only be malformed:
+    // ui_load refuses it (UX_LOAD), the blocks freed, rather than give it UI_NOIMP, which a store would overwrite.
+    std::vector<uint8_t> f = bnk();
+    const uint8_t nimps = f[8];
+    const auto [e, off] = bnk_fixup(f, 1, 0xC0); // block B's first variable's word (GX_V's and the rest)
+    REQUIRE(e != 0);
+    (void)off;
+    f[8] = nimps + 1;
+    f[e + 1] = static_cast<uint8_t>(0xC0 + nimps);
+    refused_from_b(f, UX_LOAD_, "a variable's import past the program's");
 }
 
 TEST(c4_a_short_ooui_bnk_is_refused_with_its_blocks_freed)

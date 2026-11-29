@@ -5,7 +5,7 @@
 ; letter in MBOX and A, X and Y after it. Each command calls a routine with
 ; them and prints "c aa xx cc": A and X as it returned them, cc 01 if the
 ; carry was set. 'p' is ui_poll until UE_NONE: each event "E cc xx yy vvvv
-; kk xxxx yy ff" (its code, its widget, its Y, UV_VALUE, UV_KIND, UV_X,
+; kk xxxx yyyy ff" (its code, its widget, its Y, UV_VALUE, UV_KIND, UV_X,
 ; UV_Y, UV_FLAGS), then "p 00 xx 00". The program is
 ; out of $4000-$7FFF whole, as the W1 contract wants: linked by uitest.cfg,
 ; its tables, data and BSS below $4000, its code (OOUI's and OOLIB's too)
@@ -223,7 +223,8 @@ PRET:                                   ; (test_oodos_ui times a call to here: U
         jsr     HEX4
         jsr     SPACE
         lda     UI_EV + UV_Y
-        jsr     HEX2
+        ldx     UI_EV + UV_Y + 1
+        jsr     HEX4
         jsr     SPACE
         lda     UI_EV + UV_FLAGS
         jsr     HEX2
@@ -412,6 +413,23 @@ colfn:  tya
 c_wboot:
         jmp     WBOOT
 
+; (The 1.0 audit's review, F4) UI_NOIMP called with D set and A, X not $FF:
+; A and X as it gave them, the carry; and its P at MBOX + 8, for its D.
+        .import UI_NOIMP
+c_noimp:
+        sed
+        lda     #$12
+        ldx     #$34
+        jsr     UI_NOIMP
+        php
+        sta     MBOX + 9
+        pla
+        sta     MBOX + 8
+        cld
+        lsr     a                       ; the carry: P's bit 0
+        lda     MBOX + 9
+        rts
+
 ; The blocks free (U3a's cases: what ui_load took is free again): each
 ; taken by function 55, a block at a time, till there is none, counted,
 ; then each given back (57). A the count.
@@ -590,6 +608,7 @@ cmds:   CMD     'o', c_open
         CMD     'E', c_eat
         CMD     'R', c_release
         CMD     '!', c_wboot
+        CMD     'N', c_noimp
 CMDS_LEN = * - cmds
 
 ; ---------------------------------------------------------------------------

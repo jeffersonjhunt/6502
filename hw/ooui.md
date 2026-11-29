@@ -360,10 +360,14 @@ open, **OOUI is the queue's only reader**, and what it doesn't use reaches the a
 | 12 | `UE_RAW` | `UI_NONE` | the kind (`EK_*`) | an event OOUI doesn't use (sound, controllers, devices), its 8 bytes in `UI_RAW` |
 | 13 | `UE_MODAL` | the window | 0 | 1 the first modal window shown, 0 the last hidden: the app may dim its own layer |
 
-`UI_EV` (12 bytes, `UV_*`): +0 `UV_CODE`, +1 `UV_HANDLE`, +2-3 `UV_VALUE`, +4-5 `UV_X` and +6 `UV_Y` (the
-pointer, in pointer units from the widget's top left), +7 `UV_KIND` (a canvas's: `UC_PRESS` 1, `UC_RELEASE` 2,
-`UC_MOVE` 3 while a button is held, `UC_WHEEL` 4), +8 `UV_MODS` (`EV_MODS`'s then), +9 `UV_USAGE`, +10 `UV_CHAR`
-(ASCII, 0 none), +11 `UV_FLAGS` (`UV_LIVE` `$01`, `UV_DOUBLE` `$02`, `UV_KEYED` `$04`: by the keyboard). *(U3b landing, review GG3:)* `UV_USAGE` and `UV_MODS` hold the last key
+`UI_EV` (16 bytes, `UV_*`; *`UI_IFACE` 3:* `UV_Y` two bytes, for a bitmap backend's 480 rows, and the fields after
+it one on): +0 `UV_CODE`, +1 `UV_HANDLE`, +2-3 `UV_VALUE`, +4-5 `UV_X` and +6-7 `UV_Y` (the pointer, in pointer
+units from the widget's top left), +8 `UV_KIND` (a canvas's: `UC_PRESS` 1, `UC_RELEASE` 2, `UC_MOVE` 3 while a
+button is held, `UC_WHEEL` 4), +9 `UV_MODS` (`EV_MODS`'s then), +10 `UV_USAGE`, +11 `UV_CHAR` (ASCII, 0 none), +12
+`UV_FLAGS` (`UV_LIVE` `$01`, `UV_DOUBLE` `$02`, `UV_KEYED` `$04`: by the keyboard); `UV_LEN` 13, +13-15 reserved, 0.
+`UI_RECT` follows at `UISTATE` + 16 and `UI_RAW` at + 20. `UV_X` and `UV_Y` mean something only in a `UE_CANVAS` event:
+the canvas writes them into `UI_EV` itself and `ui_poll` doesn't copy them for any other event (*`UI_IFACE` 3*, the
+owner's approval 2026-11-29), so another event leaves them as the last canvas event put them. *(U3b landing, review GG3:)* `UV_USAGE` and `UV_MODS` hold the last key
 OOUI read: for an event no key made (a field's last `UE_CHANGE` as `ui_hide` moves the focus away, a click's) they
 still hold that earlier key, so a program acting on a key checks `UV_KEYED` too.
 
@@ -1031,11 +1035,12 @@ binary format. **o65 isn't used.** ld65 2.19's o65 writer leaves out the low byt
 high-byte relocation (the review's probe, and one of this phase's: `lda #>(UISTATE+$1234)` gives the relocation
 with no `$34`, and the stream after it can't be parsed either way). So none of its relocation kinds is relied on.
 
-- **The header** (record 0) holds `'OUB'`, the format (1), the interface version (`UI_IFACE`, 2 since the picker's
-  `UP_STAY`; the Makefile gives `mkbank.py --version` `ooui.inc`'s), the blocks (3),
+- **The header** (record 0) holds `'OUB'`, the format (1; *2 from `UI_IFACE` 3,
+  [the 1.0 audit](#the-10-interface-audit-ui_iface-3)*), the interface version (`UI_IFACE`; the Makefile gives
+  `mkbank.py --version` `ooui.inc`'s), the blocks (3; *format 2:* 1 to 4, in four slots),
   the `UISTATE` size it needs, the imports it expects (a count) and the entry table: for each call, in
-  `ooui.inc`'s order, its block and its address. Then come each block's image (at most 12 KB, from `$C800`) and
-  its fixups.
+  `ooui.inc`'s order, its block and its address (+34; *format 2:* +42). Then come each block's image (at most 12
+  KB, from `$C800`) and its fixups.
 - **The links.** Each block is a link of its own. `UICOM`, the part every block holds (below), is a link of its
   own too:
   - `UICOM` is linked first, into one memory area from `$C800`.
@@ -1168,12 +1173,14 @@ contract: outside `$4000-$7FFF` while it draws. No pointer is translated. The da
 inside a block means nothing to the program or to another block. So:
 
 - **`UISTATE` holds what the program reads and what more than one block uses.**
-  - What the program reads: `UI_EV`, `UI_RECT` and `UI_RAW`, at `UISTATE`'s +0, +12 and +16, fixed for good.
+  - What the program reads: `UI_EV`, `UI_RECT` and `UI_RAW`, at `UISTATE`'s +0, +16 and +20 (*`UI_IFACE` 3*,
+    `UV_Y` two bytes; +0, +12 and +16 before), fixed for good from OODOS 1.0.
   - What more than one block uses: `uicore`'s state with `uopen`, the dialogs' 13 records, the types' flags, the
     picker's row, name and status texts (drawn by B's list and field and A's label), and what `UICOM`'s code
     touches.
   - Its size is about 1,300 bytes with the picker's row buffer (E3, question 8; about 700 without it). It is
-    reserved as 1,536, its size rounded up to a whole multiple of 256 (answer 5).
+    reserved as 1,536, its size rounded up to a whole multiple of 256 (answer 5); *2,048 from `UI_IFACE` 3*, room
+    for later banks ([the 1.0 audit](#the-10-interface-audit-ui_iface-3)).
   - It is a page-aligned `BSS` segment (`align = $100`) in the program part's `uistate` module. `tools/w1.py`
     keeps it outside `$4000-$7FFF`, as it does any segment.
 - **Strings and tables another block reads,** or whose address goes into a record (a dialog button's text, the
@@ -1242,6 +1249,11 @@ by `JSR` from block B (the row routine) or C (the column routine), with W3 still
 - **The core's stubs.** An overlay that calls `ui_*` uses the core program's stubs and `UI_EV`, at the caller's
   addresses, as it uses its zero page; `libzp.py`'s `names` grows to export them (answer 6). It never links stubs
   of its own, which `ui_load` wouldn't fill.
+- **What `ui_load` gives outlives the overlay that ran it** (the 1.0 audit's review, F1 and F2). `UI_NOIMP` (what
+  a later bank's import that the program hasn't is given) and `UI_BANKIF` are in `uistub.s`, after the stubs, so
+  they stay in the core when `ui_load` ran from an overlay (OO-Amp's `OOAUI.PRL`, which `OOAINIT.PRL` loads over):
+  `UI_NOIMP` at `UI_STUBS` + `UI_STUB_LEN` × the calls, its `UI_NOIMP_LEN` (6) bytes, then `UI_BANKIF`. An overlay
+  that links `ui_load` takes both from the core's exports, as it takes the stubs.
 - **The core's OOLIB.** An overlay that calls `ui_*`, or draws on anything OOUI also uses, **draws through the core
   program's OOLIB.** That OOLIB's routines and variables are exported to the overlay the same way. Such an
   overlay is never linked with an OOLIB of its own (`OVL_LIB`): a second copy keeps its own `GXCUR`, `GXBANK`,
@@ -2526,6 +2538,54 @@ labels show their current text and the list's empty rows `TC_LIST`.
 
 **Sizes** (mkbank.py; main's in brackets): `UICOM` 3,268 (3,250); block A 12,060, 228 free (12,016, 272); B 10,488,
 1,800 free (10,470, 1,818); C 11,743, 545 free (10,523, 1,765); `UISTATE` 1,500 of 1,536 (1,500).
+
+#### The 1.0 interface audit (UI_IFACE 3) ####
+
+**`UI_IFACE` is 3** (`ooui.inc`; the bank's +4 through the Makefile): B1, B2, F6 and F7 below, the last raise before
+OODOS 1.0, as the audit's Q15 has it.
+
+**Before OODOS 1.0** (the audit's branch 2, the owner's answers of 2026-11-29, "as recommended": Q10, Q11 and the
+review's F6, F7). From 1.0 OOUI's interface only grows, so what a later bank or backend needs room for is made now.
+
+- **B1, `UV_Y` two bytes** (Q11). A bitmap backend's pointer reaches row 479, so `UV_Y` is +6-7 and the fields
+  after it move one on ([Events](#events)): `UV_LEN` 13, in a `UI_EV` of 16 bytes (+13-15 reserved, 0), so `UI_RECT`
+  is `UISTATE` + 16 and `UI_RAW` + 20 (the owner, 2026-11-29). The canvas writes `UV_X` and `UV_Y` into `UI_EV`
+  itself, and `ui_poll` no longer copies them for every event: they mean something only in `UE_CANVAS`. That
+  takes 24 cycles off each `ui_poll` (copying the new byte would have cost 8 and gone past the repaint's
+  ceilings).
+- **B2, `OOUI.BNK` can grow** (Q10). The header's format is 2: the blocks at +5 are 1 to 4 (`UB_MAXBLK`), in four
+  slots of 8 bytes from +10 (a slot past the bank's blocks is 0), and the entry table moves to +42 (28 calls fit
+  the record; a later format may give the header records of its own, since each image says where it starts).
+  `mkbank.py` makes a bank of the cfg's blocks (A-C today; D when the cfg names `d.bin`, with its `DENTRY`,
+  `DCODE`, `DRODATA`, `DBSS`). `ui_load` takes 1 to 4 blocks (5 or 0 is `UX_VERSION`, refused before a block is
+  taken), checks each call's block and each block fixup against the bank's count, and refuses format 1
+  (`UX_LOAD`). `UI_STATE_LEN` is 2,048 (the program's `UIS` area `$0800`, the bank's `VARS` too), 512 bytes more
+  for each OOUI program. `UI_BANKIF`, a byte of the program part's, holds the loaded bank's interface version
+  (its +4), so a program can see what it got (it reports it, never refuses on it). SYSINFO's line says the
+  format too: `OOUI.BNK   A:, format 2, interface N, 3 blocks`.
+- **F6, the event area's layout 2 is final** (the review's F6): a new field only in its reserved bytes, a later
+  layout only adds. `ui_open` takes an area of layout 2 or later (`UX_AREA` below 2), so a 1.0 program opens on
+  a later OODOS's area.
+- **F7, a 1.0 program loads a later bank** (the review's F7). `ui_load` takes a header of format 2 or later, reading
+  only the fields above, and is never refused for being newer:
+  - a bank that imports more than the program gives loads. Each fixup of an import past the program's is given
+    `UI_NOIMP`, the program part's refusal (carry set, A = X = `$FF`), the word whole. `ui_load` writes the
+    program's count at `UISTATE` + 28 (`UI_IMPSAT`; +29-31 reserved), and the bank turns off what needs an import
+    it wasn't given;
+  - it still refuses what it can't serve: more `UISTATE` than the program has (2,048 at 1.0), more than 4 blocks,
+    or a call of the program's that the bank lacks (`UX_VERSION`), and a fixup past the bank's own imports or
+    past the 48 slots `mkbank.py` makes (`UX_LOAD`);
+  - so a later bank adds calls at the entry table's end, imports at the import table's end, header fields past
+    those above, and keeps the fixup kinds.
+- **The bank author's rules for imports** (the audit's review, F3). The variable imports (`UIIMPV`: `GX_V`, `GX_R`,
+  `GX_X`, `GX_Y`, `GX_A`, `GX_C`) are frozen at 1.0: `mkbank.py` refuses a `UIIMPV` line past them, and a later
+  bank shares new state through calls only. A variable's word has a fixup kind of its own (`$C0` + *i*; a call's
+  is `$80` + *i*), so only a call's import is ever given `UI_NOIMP`: a bank that names a variable's import the
+  program hasn't can only be malformed under the freeze, and `ui_load` refuses it (`UX_LOAD`).
+
+**Sizes** (mkbank.py, after B2; before the audit in brackets): `UICOM` 3,268 (3,268); A 12,042, 246 free (12,060,
+228); B 10,494, 1,794 free (10,488, 1,800); C 11,731, 557 free (11,731, 557); `UISTATE` 1,501 of 2,048 (1,500 of
+1,536).
 
 #### U3a: questions ####
 

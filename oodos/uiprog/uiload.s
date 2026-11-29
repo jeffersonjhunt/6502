@@ -4,8 +4,9 @@
 ; back after, whatever happens). Call it after GX_INIT, before ui_open.
 ; Carry clear, or set and A: UX_STATE (UISTATE not on a page: checked first),
 ; UX_BUSY (loaded already), UX_LOAD (no file, a short read, not an OOUI.BNK),
-; UX_VERSION (a file needing more UISTATE or imports than this program
-; gives, or without a call it has: checked before a block is taken),
+; UX_VERSION (a file needing more UISTATE than this program gives, more
+; blocks than UB_MAXBLK, or without a call it has: checked before a block is
+; taken; a later format, and more imports than the program's, are taken: F7),
 ; UX_MEMORY (no block free), UX_GX (OOLIB refused a block in W1: GX_INIT not called first, or it refused). On
 ; a refusal after the first block is taken, every block taken is freed
 ; (function 57), the W1 map read again (GX_REMAP) and block 1 put back in
@@ -26,28 +27,29 @@
         .include "oolib.inc"
         .include "ooui.inc"
         .include "../ui/uiimp.inc"
-        .import UISTATE, UI_STUBS
+        .import UISTATE, UI_STUBS, UI_NOIMP, UI_BANKIF
         .importzp UIP
         .export ui_load, UI_BLOCKS
 
-UB_FORMAT       = 1                    ; mkbank.py's
-UB_BLOCKS       = 3
+UB_FORMAT       = 2                    ; mkbank.py's header (UI_IFACE 3)
+UB_MAXBLK       = 4                    ; a bank's blocks: 1 to 4 (the header's four slots)
+UB_ENTRIES      = 10 + 8 * UB_MAXBLK   ; the header's entry table: +42
 HDR             = UISTATE              ; the header's record (zeroed at the end with the rest)
 BUF             = UISTATE + $80        ; a fixups' record
 LV              = UISTATE + $100       ; ui_load's own, zeroed at the end too
 lfcb    = LV                           ; 36: the default FCB, filled in
 lblk    = LV + 36                      ; 11: DM_LOAD's block
-lmcb    = LV + 47                      ; UB_BLOCKS x 5: the blocks' MCBs
-lblks   = LV + 62                      ; UB_BLOCKS: their numbers
-lnb     = LV + 65                      ; the blocks taken
-luser   = LV + 66                      ; the program's user
-lfcbp   = LV + 67                      ; 2: the FCB in use
-lerr    = LV + 69
-lb      = LV + 70                      ; the block being done
-lphys   = LV + 71                      ; 3: BUF's physical address (HDR's is $80 below)
-lver    = LV + 74                      ; 10: function 72's block (FARCALL at +8)
-limp    = LV + 84                      ; 2 x the imports: their values (FARCALL first)
-lleft   = LV + 84 + 2 * 32             ; 2: the fixups left
+lmcb    = LV + 47                      ; UB_MAXBLK x 5: the blocks' MCBs
+lblks   = lmcb + 5 * UB_MAXBLK         ; UB_MAXBLK: their numbers
+lnb     = lblks + UB_MAXBLK            ; the blocks taken
+luser   = lnb + 1                      ; the program's user
+lfcbp   = luser + 1                    ; 2: the FCB in use
+lerr    = lfcbp + 2
+lb      = lerr + 1                     ; the block being done
+lphys   = lb + 1                       ; 3: BUF's physical address (HDR's is $80 below)
+lver    = lphys + 3                    ; 10: function 72's block (FARCALL at +8)
+limp    = lver + 10                    ; 2 x the imports: their values (FARCALL first)
+lleft   = limp + 2 * 32                ; 2: the fixups left
 lrec    = lleft + 2                    ; 2: the next fixups' record
 lbi     = lrec + 2                     ; the index in BUF
 lpt     = lbi + 1                      ; 2: the patch's address, in W1
@@ -85,7 +87,7 @@ DEFFCB_LEN = * - DEFFCB
 
         .data
 lflag:  .byte   0                      ; 1: loaded (the program part's DATA, not UISTATE's)
-UI_BLOCKS: .res UB_BLOCKS              ; OOUI's blocks, A, B and C (for a debugger, and the tests)
+UI_BLOCKS: .res UB_MAXBLK              ; OOUI's blocks, A, B, C (and D), 0 past the bank's (for a debugger, and the tests)
 
         .code
 
@@ -199,7 +201,7 @@ ui_load:
         bcc     @check
 @short: lda     #UX_LOAD
         jmp     CLOSE
-@check: lda     HDR                     ; 'OUB' and format 1
+@check: lda     HDR                     ; 'OUB' and format 2
         cmp     #'O'
         bne     @short
         lda     HDR + 1
@@ -208,21 +210,20 @@ ui_load:
         lda     HDR + 2
         cmp     #'B'
         bne     @short
-        lda     HDR + 3
-        cmp     #UB_FORMAT
-        bne     @short
-        lda     HDR + 5
-        cmp     #UB_BLOCKS
-        bne     @short
+        lda     HDR + 3                 ; (F7) format 2 or later: a later one only adds, and
+        cmp     #UB_FORMAT              ;   only these fields are read
+        bcc     @short
+        lda     HDR + 5                 ; 1 to UB_MAXBLK blocks
+        beq     @old
+        cmp     #UB_MAXBLK + 1
+        bcs     @old
         lda     #<UI_STATE_LEN          ; its UISTATE within this program's
         cmp     HDR + 6
         lda     #>UI_STATE_LEN
         sbc     HDR + 7
         bcc     @old
-        lda     #NIMPS                  ; its imports this program's (or fewer)
-        cmp     HDR + 8
-        bcc     @old
-        lda     HDR + 9                 ; and every call this program has
+        lda     HDR + 9                 ; and every call this program has (more imports than the
+                                        ;   program's are taken, F7: those it hasn't are UI_NOIMP)
         cmp     #UI_NSTUBS
         bcs     @far
 @old:   lda     #UX_VERSION
@@ -245,7 +246,7 @@ ui_load:
         cpx     #NIMPS * 2
         bne     @i
 @alloc: lda     lnb                     ; a block for each of the file's
-        cmp     #UB_BLOCKS
+        cmp     HDR + 5
         beq     @loaded
         jsr     MCB                     ; UIP its MCB: base 0, 1,024 paragraphs
         lda     #4
@@ -273,7 +274,7 @@ ui_load:
         bcs     @bad
         inc     lb
         lda     lb
-        cmp     #UB_BLOCKS
+        cmp     HDR + 5
         bne     @img
         jsr     GX_W1BACK
         lda     lfcbp                   ; closed, the user back
@@ -298,6 +299,8 @@ ui_load:
         dex
         bne     @zs
 .assert <UI_STATE_LEN = 0, error, "UISTATE is whole pages"
+        lda     #NIMPS                  ; (F7) the bank told the imports it has
+        sta     UISTATE + UI_IMPSAT
         lda     #1
         sta     lflag
         clc
@@ -474,8 +477,9 @@ IMAGE:  lda     lb                      ; HDR + 10 + 8 x lb: its image's record 
         rts
 
 ; Fixup lk at lpt (through W1); carry set for one that can't be: a kind
-; past those mkbank.py makes, a block's byte not 1-3, an import past the
-; header's count, a word's second byte past the image (review C2).
+; past those mkbank.py makes, a block's byte past the bank's blocks, an
+; import past the header's count, a word's second byte past the image
+; (review C2), or a variable's import ($C0 + i) past the program's (F3).
 PATCH:  lda     lpt
         sta     UIP
         lda     lpt + 1
@@ -507,17 +511,22 @@ PATCH:  lda     lpt
         sta     (UIP)
         clc
         rts
-@blk:   lda     (UIP)                   ; 1-3: the block's number
+@blk:   lda     (UIP)                   ; 1 to the bank's blocks: the block's number
         beq     @no
-        cmp     #UB_BLOCKS + 1
+        dec     a
+        cmp     HDR + 5
         bcs     @no
+        inc     a
         tax
         lda     lblks - 1,x
         sta     (UIP)
         clc
         rts
-@word:  and     #$7F                    ; an import the header has
+@word:  and     #$3F                    ; an import the header has, in a slot mkbank.py makes (< 48;
+                                        ;   bit 6: a variable's, $C0 + i, the review's F3)
         cmp     HDR + 8
+        bcs     @no
+        cmp     #48
         bcs     @no
         lda     lpt                     ; and its second byte in the image
         clc
@@ -529,7 +538,9 @@ PATCH:  lda     lpt
         sbc     llim + 1
         bcs     @no
         lda     lk
-        and     #$7F                    ; import i: the word - $4000 - i x $400 + its value
+        and     #$3F                    ; import i: the word - $4000 - i x $400 + its value
+        cmp     #NIMPS                  ; (F7) one this program hasn't: UI_NOIMP, the word whole
+        bcs     @miss
         asl     a
         tax                             ; X = 2i (limp's index)
         asl     a                       ; A = 4i: the slot's high byte past $40
@@ -550,10 +561,19 @@ PATCH:  lda     lpt
         sta     (UIP),y
         clc
         rts
+@miss:  bit     lk                      ; (F3) a variable's the program hasn't: refused, never UI_NOIMP
+        bvs     @no                     ;   (the variables are frozen at 1.0: no bank mkbank.py makes)
+        lda     #<UI_NOIMP
+        sta     (UIP)
+        ldy     #1
+        lda     #>UI_NOIMP
+        sta     (UIP),y
+        clc
+        rts
 
 ; The header's lengths and entries in range (review C2): each block's image
-; 1 to $3000 bytes (its code window), each call's block 0-2 and its address
-; in $C800-$F7FF. Carry set if not.
+; 1 to $3000 bytes (its code window), each call's block one of the bank's
+; (0 to its blocks less 1) and its address in $C800-$F7FF. Carry set if not.
 HEADOK: ldx     #0
 @b:     lda     HDR + 12,x
         ora     HDR + 13,x
@@ -567,13 +587,18 @@ HEADOK: ldx     #0
         clc
         adc     #8
         tax
-        cpx     #8 * UB_BLOCKS
+        lda     HDR + 5                 ; (the header's blocks: 1-4, checked before)
+        asl     a
+        asl     a
+        asl     a
+        sta     lk                      ; (lk: a scratch byte here)
+        cpx     lk
         bne     @b
         ldx     #0
-@e:     lda     HDR + 34,x
-        cmp     #UB_BLOCKS
+@e:     lda     HDR + UB_ENTRIES,x
+        cmp     HDR + 5
         bcs     @no
-        lda     HDR + 36,x              ; $C800 <= address
+        lda     HDR + UB_ENTRIES + 2,x  ; $C800 <= address
         cmp     #$C8
         bcc     @no
         cmp     #$F8                    ; < $F800
@@ -588,13 +613,16 @@ HEADOK: ldx     #0
 @no:    sec
         rts
 
-; The stubs from the header's entry table (+34: for each call its block,
-; 0-2, and its address): JSR FARCALL, the block's number, the address, RTS.
-STUBS:  ldx     #UB_BLOCKS - 1
+; The stubs from the header's entry table (+42: for each call its block,
+; 0 to the bank's less 1, and its address): JSR FARCALL, the block's number,
+; the address, RTS. UI_BLOCKS and UI_BANKIF set (the header's +4).
+STUBS:  ldx     #UB_MAXBLK - 1
 @b:     lda     lblks,x
         sta     UI_BLOCKS,x
         dex
         bpl     @b
+        lda     HDR + 4
+        sta     UI_BANKIF
         lda     #<UI_STUBS
         sta     UIP
         lda     #>UI_STUBS
@@ -612,16 +640,16 @@ STUBS:  ldx     #UB_BLOCKS - 1
         sta     (UIP),y
         iny
         phx
-        lda     HDR + 34,x              ; the block: its number
+        lda     HDR + UB_ENTRIES,x      ; the block: its number
         tax
         lda     lblks,x
         plx
         sta     (UIP),y
         iny
-        lda     HDR + 35,x
+        lda     HDR + UB_ENTRIES + 1,x
         sta     (UIP),y
         iny
-        lda     HDR + 36,x
+        lda     HDR + UB_ENTRIES + 2,x
         sta     (UIP),y
         iny
         lda     #$60                    ; RTS

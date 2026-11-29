@@ -1,7 +1,7 @@
 ; OOUI, the OO-1's UI toolkit (hw/ooui.md, "The API"): windows, menus,
 ; buttons and the rest, drawn on the video card's text layers. From U3a
-; OOUI is a banked library, OOUI.BNK, in three blocks the
-; program allocates and reaches by FARCALL (hw/ooui.md, "U3a: OOUI as a
+; OOUI is a banked library, OOUI.BNK, in blocks the program allocates (1 to
+; 4: header format 2, UI_IFACE 3; three today) and reaches by FARCALL (hw/ooui.md, "U3a: OOUI as a
 ; banked library"): the program links build/ooui.lib, the program part (the
 ; calls' stubs, ui_load, UISTATE, OOUI's zero page, and the themes UI_HOUSE
 ; and UI_TURBO when it names them), then build/oolib.lib, and puts the
@@ -12,6 +12,8 @@
 ;              user 0: OOUI.BNK loaded and the stubs filled. After GX_INIT,
 ;              before ui_open. Refusals: UX_STATE, UX_BUSY, UX_LOAD,
 ;              UX_VERSION, UX_MEMORY, UX_GX (uiprog/uiload.s says when).
+;              UI_BANKIF then holds the bank's interface version (its +4; in
+;              uistub.s with the stubs, after UI_NOIMP).
 ;
 ; Phase U1 built the core and the text backend: the desktop, windows,
 ; panels, labels, buttons, check boxes, the menu bar and its menus, focus,
@@ -69,7 +71,7 @@ OOUI_INC = 1
 .global ui_dirty, ui_redraw, ui_focus, ui_getfocus, ui_rect, ui_info, ui_theme, ui_suspend, ui_resume
 .global ui_setrange, ui_msgbox, ui_pick, ui_relist
 .global UI_EV, UI_RECT, UI_RAW
-.global ui_load, UISTATE
+.global ui_load, UISTATE, UI_BANKIF
 .global UI_HOUSE, UI_TURBO              ; the themes: the default (OO-1's house look), Turbo Vision's blue
 
 ; ---------------------------------------------------------------------------
@@ -232,7 +234,7 @@ UB_BITMAP       = 1
 
 ; The errors (A, carry set)
 UX_VERSION      = 1                    ; ui_open: no input or DMA; ui_load: a bank this program can't take
-UX_AREA         = 2                    ; no event area, or not layout 2
+UX_AREA         = 2                    ; no event area, or one below layout 2 (2 and later taken: 2 is final)
 UX_MEMORY       = 3                    ; no card memory
 UX_TABLE        = 4                    ; an unknown type, a parent after its child, a menu's or an item's parent
 UX_HANDLE       = 5                    ; a handle past the table, or a call the type doesn't take
@@ -244,9 +246,15 @@ UX_LOAD         = 10                   ; ui_load (U3a): no file, a short read, n
 UX_GX           = 11                   ; ui_load: OOLIB refused a block in W1 (GX_INIT not called, or refused)
 UX_STATE        = 12                   ; ui_load: UISTATE not on a page
 
-UI_IFACE        = 2                    ; OOUI.BNK's interface version this program is built for (U3a; 2: UP_ADD, UP_STAY)
-UI_STATE_LEN    = 1536                 ; UISTATE's bytes: whole pages (hw/ooui.md, U3a: answer 5, question 8)
+UI_IFACE        = 3                    ; OOUI.BNK's interface version this program is built for (U3a; 2: UP_ADD, UP_STAY;
+                                       ;   3, OODOS 1.0's audit: UV_Y two bytes and UI_EV 16, header format 2 with
+                                       ;   1-4 blocks, UISTATE 2,048, UI_BANKIF, layout 2 or later, later banks)
+UI_STATE_LEN    = 2048                 ; UISTATE's bytes: whole pages (hw/ooui.md, U3a: answer 5, question 8;
+                                       ;   2,048 from UI_IFACE 3, the 1.0 audit's Q10: room for later banks)
 UI_STUB_LEN     = 7                    ; a call's stub (uiprog/uistub.s)
+UI_NOIMP_LEN    = 6                    ; UI_NOIMP's bytes, at UI_STUBS + UI_STUB_LEN x the calls (uistub.s, F1)
+UI_IMPSAT       = 28                   ; UISTATE + 28: the program's import count, ui_load's (F7: a later bank
+                                       ;   with more imports turns off what needs one past it); +29-31 reserved, 0
 
 ; ---------------------------------------------------------------------------
 ; Events (ui_poll's A, and UI_EV's UV_CODE)
@@ -270,13 +278,13 @@ UV_CODE         = 0
 UV_HANDLE       = 1
 UV_VALUE        = 2                    ; 2 bytes
 UV_X            = 4                    ; 2 bytes: the pointer, in pointer units from the widget's top left
-UV_Y            = 6
-UV_KIND         = 7
-UV_MODS         = 8                    ; EV_MODS's then
-UV_USAGE        = 9
-UV_CHAR         = 10                   ; ASCII, 0 none
-UV_FLAGS        = 11
-UV_LEN          = 12
+UV_Y            = 6                    ; 2 bytes (UI_IFACE 3: a bitmap backend's 480 rows)
+UV_KIND         = 8
+UV_MODS         = 9                    ; EV_MODS's then
+UV_USAGE        = 10
+UV_CHAR         = 11                   ; ASCII, 0 none
+UV_FLAGS        = 12
+UV_LEN          = 13                   ; UI_EV's 16 bytes: +13-15 reserved, 0
 UV_LIVE         = $01
 UV_DOUBLE       = $02
 UV_KEYED        = $04                  ; by the keyboard
