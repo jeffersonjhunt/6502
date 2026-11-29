@@ -54,7 +54,7 @@ using namespace oodos_rig::ccp;
 namespace
 {
     const std::string UTILS = std::getenv("OODOS_UTILS_DIR") ? std::getenv("OODOS_UTILS_DIR") : EMU_OODOS_UTILS_DIR;
-    constexpr double NATIVE_HZ = 7'159'090.0;
+    constexpr double NATIVE_HZ = clock::NATIVE_HZ;
 
     /// `line` at the CCP: what it wrote between the line's echo and the prompt, CR LF as \n.
     std::string run(CcpRig &r, const std::string &line)
@@ -112,7 +112,7 @@ namespace
                 std::printf("  %.0f Hz by the video frame\n", v);
                 CHECK(ok);
                 if (!ok)
-                    std::printf("  by the video frame: %.0f Hz, not within 0.01%% of 7,159,090\n", v);
+                    std::printf("  by the video frame: %.0f Hz, not within 0.01%% of %.0f\n", v, NATIVE_HZ);
             }
             else
             {
@@ -323,7 +323,8 @@ TEST(an_interrupt_at_a_windows_end_is_kept_out_of_the_clock)
         if (last >= 0 && v != last && ++changes == 1)
         {
             const bool frames = r.machine->bus().peek(edges) == 60;
-            due = r.cpu->cycles() + (frames ? 7'166'199u : 7'159'090u) - 2'000u; // the first window's end, less a little
+            due = r.cpu->cycles() + (frames ? static_cast<unsigned>((uint64_t{clock::NATIVE_HZ} * 60 * 800 * 525) / 25'175'000)
+                                          : clock::NATIVE_HZ) - 2'000u; // the first window's end, less a little
         }
         last = v;
     };

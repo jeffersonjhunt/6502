@@ -427,14 +427,14 @@ TEST(a_full_fifo_is_taken_a_batch_at_a_time_and_loses_no_tick)
     // in it): if a pass took a whole tick period, the next expiry would come with the first still flagged,
     // and one would be lost. So every pass, a tick's work in it included, is under 7,159 cycles.
     for (const auto &[c, k] : passes.usb)
-        CHECK(c < 7159);
+        CHECK(c < clock::NATIVE_HZ / 1000);
     CHECK_EQ(io(r, USB + 3), 0); // EVCOUNT: the FIFO empty
     CHECK_EQ(waiting(r).size(), size_t{15});
     CHECK_EQ(area16(r, EV_QLOST), 49u);
     const std::vector<Event> ev = waiting(r);
     for (unsigned i = 0; i < ev.size(); ++i)
         CHECK(ev[i].code == A_KEY + i / 2 && ev[i].value == (i % 2 ? 0u : 1u));
-    const double want = static_cast<double>(r.cpu->cycles() - c0) / 7159.0;
+    const double want = static_cast<double>(r.cpu->cycles() - c0) / double{clock::NATIVE_HZ / 1000};
     std::printf("  through the burst: %u ms counted, %.1f in the cycles\n", ms_count(r) - m0, want);
     CHECK(std::abs(static_cast<double>(ms_count(r) - m0) - want) <= 1);
     wboot(r);

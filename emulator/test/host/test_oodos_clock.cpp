@@ -28,7 +28,7 @@ using namespace oodos_rig::ccp;
 namespace
 {
     constexpr double TICK = 78750.0 / 11;                    ///< cycles a millisecond: the bridge's tick (N10)
-    constexpr double FRAME = 7159090.0 * 800 * 525 / 25175000; ///< cycles a frame: 640x480 at 59.94 Hz
+    constexpr double FRAME = double{clock::NATIVE_HZ} * 800 * 525 / 25175000; ///< cycles a frame: 640x480 at 59.94 Hz
     constexpr uint32_t HOOKS = 5 * BLOCK;                    ///< L1TEST's hook records, block 5
     constexpr uint16_t VIA_IER = 0xC34E, VIDEO_IEN = 0xC484, VIA_T1LL = 0xC346, VIA_T1LH = 0xC347, VIA_ACR = 0xC34B;
     constexpr unsigned EV_LAYOUT = 0, EV_CLOCKS = 1, EV_SIZE = 2, EV_MS = 4, EV_FRAMES = 8; ///< oodos.inc's

@@ -382,7 +382,7 @@ TEST(a_bios_read_after_the_checking_call_sees_the_new_disk)
 
 namespace
 {
-    double secs(Dr &r, uint64_t from) { return double(r.cpu->cycles() - from) / 7159090.0; }
+    double secs(Dr &r, uint64_t from) { return double(r.cpu->cycles() - from) / clock::NATIVE_HZ; }
     /// MEMTEST's F (or G), `then` at its SWAP?: the seconds from SWAP? to MEMTEST DONE (the 160 records to O:),
     /// and from there to A> (the warm boot's 48 and 98).
     std::pair<double, double> case_f(Dr &r, const std::function<void()> &then, std::string &o, char c = 'F')
