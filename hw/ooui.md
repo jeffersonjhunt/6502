@@ -1249,6 +1249,11 @@ by `JSR` from block B (the row routine) or C (the column routine), with W3 still
 - **The core's stubs.** An overlay that calls `ui_*` uses the core program's stubs and `UI_EV`, at the caller's
   addresses, as it uses its zero page; `libzp.py`'s `names` grows to export them (answer 6). It never links stubs
   of its own, which `ui_load` wouldn't fill.
+- **What `ui_load` gives outlives the overlay that ran it** (the 1.0 audit's review, F1). `UI_NOIMP` (what a later
+  bank's import that the program hasn't is given) is in `uistub.s`, after the stubs, so it stays in the core when
+  `ui_load` ran from an overlay (OO-Amp's `OOAUI.PRL`, which `OOAINIT.PRL` loads over): at `UI_STUBS` +
+  `UI_STUB_LEN` × the calls, `UI_NOIMP_LEN` (6) bytes. An overlay that links `ui_load` takes it from the core's
+  exports, as it takes the stubs.
 - **The core's OOLIB.** An overlay that calls `ui_*`, or draws on anything OOUI also uses, **draws through the core
   program's OOLIB.** That OOLIB's routines and variables are exported to the overlay the same way. Such an
   overlay is never linked with an OOLIB of its own (`OVL_LIB`): a second copy keeps its own `GXCUR`, `GXBANK`,

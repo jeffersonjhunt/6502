@@ -27,7 +27,7 @@
         .include "oolib.inc"
         .include "ooui.inc"
         .include "../ui/uiimp.inc"
-        .import UISTATE, UI_STUBS
+        .import UISTATE, UI_STUBS, UI_NOIMP
         .importzp UIP
         .export ui_load, UI_BLOCKS, UI_BANKIF
 
@@ -566,17 +566,6 @@ PATCH:  lda     lpt
         lda     #>UI_NOIMP
         sta     (UIP),y
         clc
-        rts
-
-; (F7) What an import of a later bank's that this program hasn't is given:
-; the bank turns off what needs it (UISTATE + UI_IMPSAT holds the program's
-; count), and a call that comes here anyway is refused: carry set, A = X =
-; $FF, D clear.
-UI_NOIMP:
-        cld
-        lda     #$FF
-        tax
-        sec
         rts
 
 ; The header's lengths and entries in range (review C2): each block's image

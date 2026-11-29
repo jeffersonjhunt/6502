@@ -3478,6 +3478,9 @@ TEST(f7_a_later_bank_loads_into_a_program_built_before_it)
     CHECK_EQ(ui(r, 'L', 2).substr(6), std::string("00"));
     const uint32_t c = r.phys(lab("UI_BLOCKS") + 1u) * 0x4000u + 0x0800u + last;
     CHECK_EQ(static_cast<unsigned>(r.phys(c) | r.phys(c + 1) << 8), static_cast<unsigned>(lab("UI_NOIMP")));
+    // (The review's F1) UI_NOIMP is resident with the stubs (uistub.s), right after them, not in ui_load's module,
+    // which an overlay may hold and lose.
+    CHECK_EQ(static_cast<unsigned>(lab("UI_NOIMP")), lab("UI_STUBS") + 7u * f[9]);
     CHECK_EQ(r.phys(lab("UISTATE") + 28u), nimps);
     CHECK_EQ(r.phys(lab("UI_BANKIF")), f[4]);
     CHECK_EQ(ui(r, 'o', BLK_MAIN).substr(6), std::string("00"));

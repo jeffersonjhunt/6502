@@ -251,6 +251,7 @@ UI_IFACE        = 3                    ; OOUI.BNK's interface version this progr
 UI_STATE_LEN    = 2048                 ; UISTATE's bytes: whole pages (hw/ooui.md, U3a: answer 5, question 8;
                                        ;   2,048 from UI_IFACE 3, the 1.0 audit's Q10: room for later banks)
 UI_STUB_LEN     = 7                    ; a call's stub (uiprog/uistub.s)
+UI_NOIMP_LEN    = 6                    ; UI_NOIMP's bytes, at UI_STUBS + UI_STUB_LEN x the calls (uistub.s, F1)
 UI_IMPSAT       = 28                   ; UISTATE + 28: the program's import count, ui_load's (F7: a later bank
                                        ;   with more imports turns off what needs one past it); +29-31 reserved, 0
 
