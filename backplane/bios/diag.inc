@@ -30,11 +30,17 @@ DIAG_INC = 1
 
 DG_VERSION      = 1                    ; ROM DIAGNOSTICS 0.1
 
+; Timer 2's waits (TZERO, TTICK: T_ACC counts PHI2 cycles), in the clock's cycles (HZ, backplane.inc), to the
+; nearest unit: a second of 65,536-cycle units (T_ACC + 2), 9 and 30 s of 2^24 (T_ACC + 3).
+DG_1S           = (HZ + 32768) / 65536             ; 109 at 7.16 MHz
+DG_9S           = (9 * HZ + $800000) / $1000000     ; 4
+DG_30S          = (30 * HZ + $800000) / $1000000    ; 13
+
 ; The BIOS's version, the one place it is set (review NN4): bios.s's greeting,
 ; the diagnostics' header line and the BIOS block 23 records (DG_LINKED) are all
 ; made from these
 BIOS_VMAJ       = 0
-BIOS_VMIN       = 25
+BIOS_VMIN       = 26
 .define BIOS_VERSION .sprintf("%d.%d", BIOS_VMAJ, BIOS_VMIN)
 DG_B21          = NB_ROM | NB_RO | 21  ; the three blocks as W2 maps them
 DG_B22          = NB_ROM | NB_RO | 22

@@ -36,6 +36,10 @@ using namespace disk2_rig;
 
 // CALLDSK's switch (the subsystems step, S2): 46 cycles a call when first measured, 2026-11-27; the ceiling + 4.
 constexpr unsigned SWITCH_CEILING = 46 + 4;
+// The sequencer's byte and sync byte in native cycles: 64 and 80 steps of OSC / 7 (oo1_clock.h's OSC x DEN / NUM a
+// cycle): 224 and 280 at 7.16 MHz, 256 and 320 at 8.18, as disk2.inc's D2_BYTE and D2_SYNC.
+constexpr uint64_t BYTE = 64 * 7 * clock::NATIVE_OSC_DEN / clock::NATIVE_OSC_NUM;
+constexpr uint64_t SYNC = 80 * 7 * clock::NATIVE_OSC_DEN / clock::NATIVE_OSC_NUM;
 
 TEST(o_reads_cpmtools_files_as_c_does)
 {
@@ -198,10 +202,10 @@ TEST(every_track_and_the_motor)
     m.watch = nullptr;
 }
 
-TEST(the_write_loop_loads_every_224_cycles_with_dma_off)
+TEST(the_write_loop_loads_every_disk_byte_with_dma_off)
 {
-    // Every load of the data bus while a sector is written, from the bus: the first five 280 cycles apart
-    // (sync bytes), the rest 224; the DMA controller's master enable off at each, and back after.
+    // Every load of the data bus while a sector is written, from the bus: the first five a sync byte apart
+    // (SYNC, 280 cycles at 7.16 MHz, 320 at 8.18), the rest a disk byte (BYTE, 224 or 256); the DMA controller's master enable off at each, and back after.
     Dr r(true, true, {{0, "X       BIN", gen(1024, 11)}});
     REQUIRE(r.ok);
     has(r.c("dir o:"), "README");
@@ -217,7 +221,7 @@ TEST(the_write_loop_loads_every_224_cycles_with_dma_off)
     unsigned wrong = 0;
     for (size_t i = 1; i < 354; ++i)
     {
-        const uint64_t d = loads.at[i] - loads.at[i - 1], want = i <= 5 ? 280 : 224;
+        const uint64_t d = loads.at[i] - loads.at[i - 1], want = i <= 5 ? SYNC : BYTE;
         if (d != want)
         {
             if (wrong < 5)
@@ -289,7 +293,7 @@ TEST(an_interrupt_mid_write_waits_for_the_write)
 {
     // As if interrupts were on in the BIOS (OOLIB's tick, later): the I flag cleared at D2WSEC's entry,
     // and an interrupt asked for in the middle of the write loop. The driver's SEI holds it off: every
-    // load still 224 cycles after the last (an interrupt taken would put one late by its handler's time,
+    // load still BYTE cycles after the last (an interrupt taken would put one late by its handler's time,
     // which the disk may even pass over, a 0 bit or two more; the loads say it plainly), and the sector
     // written right: O: and C: the same after the same PIP.
     Dr r(true, true, {{0, "X       BIN", gen(5120, 11)}});
@@ -319,11 +323,11 @@ TEST(an_interrupt_mid_write_waits_for_the_write)
     r.cpu->set_observer(nullptr);
     r.watch = nullptr;
     CHECK(asked > 0);
-    // each field: 5 syncs 280 apart then 349 bytes 224 apart; between fields, anything
+    // each field: 5 syncs SYNC apart then 349 bytes BYTE apart; between fields, anything
     unsigned late = 0;
     for (size_t f = 0; f + 354 <= loads.at.size(); f += 354)
         for (size_t i = f + 1; i < f + 354; ++i)
-            late += loads.at[i] - loads.at[i - 1] != (i - f <= 5 ? 280u : 224u);
+            late += loads.at[i] - loads.at[i - 1] != (i - f <= 5 ? SYNC : BYTE);
     std::printf("  %zu loads in %zu fields, %u not on time\n", loads.at.size(), loads.at.size() / 354, late);
     CHECK_EQ(loads.at.size() % 354, size_t{0});
     CHECK_EQ(late, 0u);

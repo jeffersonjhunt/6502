@@ -39,7 +39,8 @@ using namespace oodos_rig::ccp;
 
 namespace
 {
-    constexpr uint32_t BYTE_CYCLES = 3729; ///< 19,200 baud, 8-N-1
+    /// 19,200 baud, 8-N-1: 160 x 6 crystal clocks of 1.8432 MHz, to the nearest cycle (3,729 at 7.16 MHz)
+    constexpr uint32_t BYTE_CYCLES = static_cast<uint32_t>((160ull * 6 * clock::NATIVE_HZ + 921'600) / 1'843'200);
     constexpr uint32_t AREA = 0x2000;      ///< SERTEST's event area, in block 0
     constexpr unsigned EV_VBGO = 12, EV_RXCNT = 13, EV_RXCNT2 = 14; ///< oodos.inc's
 
@@ -293,7 +294,7 @@ TEST(a_paced_stream_costs_the_tick_nothing)
     const size_t from = start(r, "sertest.com", " R16");
     const uint64_t cyc0 = r.cpu->cycles();
     const uint32_t ms0 = ms_count(r);
-    r.com().send_paced(pattern(250, 4), 28'636);
+    r.com().send_paced(pattern(250, 4), clock::NATIVE_HZ * 4 / 1000); // a byte every 4 ms
     r.run(ms(1000));
     const double want = static_cast<double>(r.cpu->cycles() - cyc0) / (clock::NATIVE_HZ / 1000.0);
     const uint32_t got = ms_count(r) - ms0;

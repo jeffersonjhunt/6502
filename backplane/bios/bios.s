@@ -486,32 +486,29 @@ SREAD:          PHY
 
 ; Until the sound card's STATUS has a bit of A (carry clear), or for Y ms
 ; (1-255; carry set, Y 0). X's 256 passes are about a millisecond: 28 cycles
-; each at 7.16 MHz, SWAIT_PAD more at another HZ (the nearest whole pass).
-; A kept; X; Y the ms left. SNDCALL's and the splash's.
+; each at 7.16 MHz, SWAIT_PAD more at another HZ (the nearest whole pass: 32
+; at 8.18 MHz), in the subroutine the pass calls, so the loop's bytes and its
+; page stay as they are. A kept; X; Y the ms left. SNDCALL's and the
+; splash's.
 SWAIT_PASS      = (HZ + 128000) / 256000 ; cycles a pass: 1 ms / 256, to the nearest
 SWAIT_PAD       = SWAIT_PASS - 28
-.assert SWAIT_PAD >= 0 && SWAIT_PAD <> 1, error, "SWAIT's pass"
+.assert SWAIT_PAD >= 0 && SWAIT_PAD .mod 2 = 0, error, "SWAIT's pass: a pad of NOPs"
 SWAIT:          LDX     #0
 @pass:          BIT     SOUND_STATUS   ; 4
                 BNE     @yes           ; 2
-                JSR     @rts           ; 12
+                JSR     @pad           ; 12 and the pad
                 NOP                    ; 2
                 BIT     $00            ; 3
-        .if SWAIT_PAD .mod 2
-                BIT     $00            ; 3: an odd pad
-                .repeat (SWAIT_PAD - 3) / 2
-                NOP                    ; 2
-                .endrepeat
-        .else
-                .repeat SWAIT_PAD / 2
-                NOP                    ; 2
-                .endrepeat
-        .endif
                 DEX                    ; 2
                 BNE     @pass          ; 3
+.assert >* = >@pass, error, "SWAIT's loop crosses a page: a cycle more a pass"
                 DEY
                 BNE     SWAIT
                 SEC
+@pad:
+        .repeat SWAIT_PAD / 2
+                NOP                    ; 2 each
+        .endrepeat
 @rts:           RTS
 @yes:           CLC
                 RTS

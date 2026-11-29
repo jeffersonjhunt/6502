@@ -55,7 +55,7 @@ with ordinary loads: no call at all.
 Two counters, 32 bits each, low byte first, from the cold boot on:
 
 - **The millisecond counter** is the north bridge's own (since OODOS 0.16; revision 4 since OODOS 0.20): a 1 kHz tick from
-  the master oscillator, a millisecond exactly over every 11, 7,159 or 7,160 cycles at 7.16 MHz. It is the clock for
+  the master oscillator, a millisecond exactly over every 11, 8,181 or 8,182 cycles at 8.18 MHz (`FT_INFO`'s +5–8 give the clock). It is the clock for
   anything not tied to the picture: timers in a game's logic, timeouts, sound effects played by the CPU. It runs
   for about 49 days before it goes round. (Before OODOS 0.16 it counted timer 1 of the serial card's VIA.)
 - **The frame counter** counts the video card's vertical blanks, 59.94 a second. It is the clock for anything
@@ -683,7 +683,7 @@ its build and which half it is in.
 
 ### What sound costs
 
-Nothing a tick, and nothing a frame while no part is claimed. Measured on the emulator at 7.16 MHz, sound card
+Nothing a tick, and nothing a frame while no part is claimed. Measured on the emulator at 7.16 MHz (in cycles; the same at 8.18 MHz), sound card
 revision 3 (`test_oodos_sound`'s records, OODOS 0.17):
 
 - **A load or a stream buffer** holds the CPU about 4,096 cycles an 8 KB piece, one DMA cycle a word (since OODOS

@@ -103,8 +103,8 @@ Emulated as step B2.
 Any channel can copy memory to memory (MODE's DIR = `%10`), with DEST as the destination. A copy runs as a block,
 whatever XFER says (software writes `%10`, block): REQ in CTRL starts it, and the CPU is held until the count runs
 out, or gets a cycle back every 2^BURST transfers. Each byte takes two cycles, a read into the controller's latch
-and then the write, so 64 KB takes about 18 ms at 7.16 MHz; or, with WIDE and the two addresses of one parity, two
-cycles a word, so 64 KB takes about 9 ms ([below](#16-bit-transfers)). A copy needs no poll of the cards, so it
+and then the write, so 64 KB takes about 16 ms at 8.18 MHz; or, with WIDE and the two addresses of one parity, two
+cycles a word, so 64 KB takes about 8 ms ([below](#16-bit-transfers)). A copy needs no poll of the cards, so it
 costs 1 + 2n cycles for n bytes a take; a take polls only when a card's channel is armed too
 ([below](#transfers-for-a-card)).
 
@@ -199,7 +199,7 @@ OODOS's one DMAGO, in its resident code), and reads ACTIVE first for the channel
 0.21): a piece with interrupts on holds the CPU 4,096 cycles at most, one with them masked 2,048 (one more cycle
 for a piece that starts at an odd address). Its copies on
 channel 3 (CARD `$18`, WIDE) go 4 KB at a time in words, or 2 KB in bytes when the two addresses' parities differ,
-4,096 cycles each with the CPU held, under the north bridge's tick (7,159 cycles), so a tick due is taken between the
+4,096 cycles each with the CPU held, under the north bridge's tick (8,181 cycles), so a tick due is taken between the
 blocks, on time, and the millisecond mirror is never a tick late.
 The bridge's counter loses nothing however long the CPU is held, but the tick's hooks and the sticks keep their
 timing that way. (Before OODOS 0.16 the tick was the VIA's timer 1, with one flag, and a copy held across two of
@@ -280,7 +280,7 @@ A word cycle is at an even address, the even byte on D0–D7 and the odd on D8�
 | demand, block | as without WIDE, n being transfers: b bytes from an even address are b/2 |
 | memory to memory, 16 bytes | even to even 1 + 16; odd to odd 1 + 18 (a byte, 7 words, a byte); even to odd and odd to even 1 + 32 (bytes) |
 | memory to memory, 2 KB even to even | 1 + 2,048 |
-| memory to memory, 64 KB | 1 + 2 × 32,768 = 65,537 (9.15 ms at 7.16 MHz), against 131,073 (18.3 ms) without |
+| memory to memory, 64 KB | 1 + 2 × 32,768 = 65,537 (8.0 ms at 8.18 MHz), against 131,073 (16.0 ms) without |
 
 **Which registers take words.** Memory, the video card's port and aperture, and the sound card's DATA do. WIDE must
 stay 0 on a channel that serves any other card:

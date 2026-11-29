@@ -18,7 +18,7 @@ video-rev2.md's changes: card memory is SDRAM, not asynchronous SRAM, and MEMSIZ
 | Card | The module in a socket on an **OO carrier**: the 98-contact edge, level shifters, clocks, DVI and VGA. A chip-down card with the same parts is the alternative |
 | Toolchain | Yosys, nextpnr-ecp5 and Project Trellis, all open, so the build runs in the same container as the emulator; Verilator checks the RTL against the emulator's golden frames |
 | Card memory | **SDRAM** (decided, the owner, 2026-11-20): the module's IS42S16160B, 32 MB, 16 bits, at 100.7 MHz. Software sees 8 MB (MEMSIZE 128) |
-| CPU access | An **Apple II-style interleave**: a window of every CPU cycle is kept for the CPU, so aperture reads have no wait states |
+| CPU access | **An aperture read cache in block RAM with /WAIT on a miss** (decided 2026-11-27 for 8.18 MHz: [clock-8mhz.md](clock-8mhz.md#the-video-card-the-aperture-cache-and-wait)): no wait states on a hit, one or two on a miss, and the card no longer depends on the CPU's clock. It replaces the Apple II-style interleave below, kept as the record |
 | Bandwidth | About 115 MB/s for scanout, about 227 burst fetches a line: enough for every 640×480 mode |
 | Pixel clock | A **Si5351A** clock synthesizer, fitted (decided, the owner, 2026-11-20), beside the 25.175 MHz oscillator |
 | On-chip memory | Block RAM shadows of the palette, the sprite table and the font, kept coherent by the card, plus line buffers and the splash ROM |
@@ -79,6 +79,12 @@ These are the demands that size the parts. Each comes from a decision already in
   serves both ranges (proposed).
 
 ### The interleave: zero-wait aperture reads
+
+*Replaced (decided, the owner, 2026-11-27): at 8.18 MHz the interleave doesn't fit a CPU cycle, so the aperture is
+answered from a block-RAM cache that pulls /WAIT on a miss, with posted writes combined into bursts and no CPU
+window; the bandwidth budget is then about 335 fetches of 16 bytes a line ([clock-8mhz.md](clock-8mhz.md#the-video-card-the-aperture-cache-and-wait)).
+The emulator models the aperture with no wait states until the card's RTL gives the misses (its open question 3).
+This section is the first design's.*
 
 An SDRAM read on an idle bank takes about 60 ns at 100.7 MHz: ACTIVE, two clocks, READ, two clocks of CAS latency
 and the capture. If a scanout burst or a refresh were under way, a CPU read could wait 150–200 ns, more than a whole
@@ -207,8 +213,9 @@ The bus is 5 V only ([modules.md](modules.md)); the FPGA's banks are 3.3 V.
   polls the transceivers stay off, and only the open-drain gate on D1 or D9 pulls.
 - **Through a stretched cycle** (/WAIT, used only in turbo, if ever) the transceivers stay enabled from the first
   PHI2 rise to the final fall, as design.md requires.
-- **Sampling.** The FPGA samples PHI2 and the bus with its 100.7 MHz clock, about 14 samples a CPU cycle at
-  7.16 MHz. PHI2's edges place the interleave's CPU window.
+- **Sampling.** The FPGA samples PHI2 and the bus with its 100.7 MHz clock, about 12 samples a CPU cycle at
+  8.18 MHz (14 at 7.16). PHI2's edges find a bus cycle's start and end for the cache (in the first design they placed
+  the interleave's CPU window).
 - **Turbo (14.3 MHz), if ever:** a CPU cycle is about 7 card clocks, too short for a window and a burst both. Aperture
   reads would then use /WAIT, as design.md already expects of memory at that speed.
 
@@ -283,8 +290,8 @@ One full-screen layer, fetched a line at a time into the line buffers:
 ### What that means
 
 - **640×480, every mode:** plenty of room, which is all OO-1 needs.
-- **With the interleave (the 6502's zero-wait reads):** 8-bit layers up to 1024×768 or 720p; 16-bit up to 800×600.
-- **Without it (aperture reads with /WAIT, for a later mode):** 8-bit up to 1280×1024, 1080p tight; 16-bit up to
+- **With the interleave (the first design's zero-wait reads):** 8-bit layers up to 1024×768 or 720p; 16-bit up to 800×600.
+- **Without it (aperture reads from the cache with /WAIT, the design since 2026-11-27):** 8-bit up to 1280×1024, 1080p tight; 16-bit up to
   720p. The parked LVGL GPU's 1024×768 fits either way at 8 bits.
 - **Against the SRAM plan** (about 200 MB/s on 32 bits) this is about one step lower, 720p-class instead of
   1080p-class. The limit is the module's 16-bit width, not SDRAM.

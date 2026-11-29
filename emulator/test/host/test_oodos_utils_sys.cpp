@@ -820,7 +820,7 @@ TEST(device_sets_tty_s_baud_rate_and_its_line_runs_at_it)
     CHECK(succeeded(r));
     CHECK_EQ(com.divisor(), 12);
     CHECK_EQ(com.lcr(), 0x03);
-    CHECK_EQ(com.period(), 7457u);
+    CHECK_EQ(com.period(), static_cast<uint32_t>((160ull * 12 * clock::NATIVE_HZ + 921'600) / 1'843'200)); // 9,600 8-N-1: 7,457 at 7.16 MHz
     same(run(r, "device tty"), "TTY     9600 IOS");
     CHECK_EQ(com.divisor(), 12); // after the warm boots of those two commands too
     same(run(r, "device aux:=tty [300]"), "");

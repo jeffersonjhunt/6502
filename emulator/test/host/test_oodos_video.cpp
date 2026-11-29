@@ -521,7 +521,16 @@ TEST(the_card_operations_move_bytes_through_the_port_and_the_slots_and_refuse_wh
     CHECK_EQ(f83(r, cat({{DM_VREAD}, a3(0x040000), a3(0x7C000), w2(16)})), std::string("FF FF"));
     CHECK_EQ(f83(r, cat({{DM_VREAD}, a3(0x040000), a3(0x88000), w2(16)})), std::string("FF FF")); // slot 2's window
     CHECK(mem(r, 0x30000, 32) == at30000);
-    CHECK(mem(r, 0x7C000, 16) == at7c000);
+    // $7C000 is bank 0's zero page, OODOS's own (SYS_BLOCK), whose live words move as the calls run (two of its
+    // bytes at 8.18 MHz): a refused read is seen as $040000's $5D, written where it wasn't (a test-method change at
+    // the 8.18 MHz switch: the bytes were compared whole).
+    {
+        const std::vector<uint8_t> now7 = mem(r, 0x7C000, 16);
+        unsigned written = 0;
+        for (size_t i = 0; i < now7.size(); ++i)
+            written += now7[i] != at7c000[i] && now7[i] == 0x5D;
+        CHECK_EQ(written, 0u);
+    }
     CHECK(mem(r, 0x88000, 16) == at88000);
     CHECK(cat({cmem(r, 0x000000, 0x1400), cmem(r, 0x003400, 0x3CC00)}) == oodos);
     CHECK(cmem(r, 0x1C0000, 0x100) == std::vector<uint8_t>(apple.begin() + 0x100, apple.end()));
@@ -1027,7 +1036,9 @@ TEST(the_full_budget_the_pointer_and_a_stream_end_inside_the_blank)
     landed = 0;
     track(false);
     r.machine->bus().set_dma_observer(&runs);
-    for (int k = 0; k < 4; ++k)
+    // Six, so the writes span two frames' copies or more at 8.18 MHz too (four did at 7.16 MHz; at 8.18 their same
+    // cycles are an eighth less time: one frame; a test-method change at the switch).
+    for (int k = 0; k < 6; ++k)
         CHECK_EQ(f83(r, cat({{DM_VWRITE}, a3(0x20000), a3(0x100000), w2(61440)})), std::string("00 00"));
     r.machine->bus().set_dma_observer(nullptr);
     r.watch = nullptr;
