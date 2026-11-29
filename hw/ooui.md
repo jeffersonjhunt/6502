@@ -1278,7 +1278,8 @@ So phase 2 changes the tool, and runs it like this:
   changed.
 
 **What a call costs** (estimates; phase 2 measures them). FARCALL costs 281 cycles more than a `JSR` and its `RTS`
-(`test_oodos_sys`), and a frame is 119,318 cycles at 7.15909 MHz. A crossing between blocks costs about 300 cycles:
+(`test_oodos_sys`), and a frame is 119,318 cycles at 7.15909 MHz (136,363 at 8.18 MHz since OODOS 0.24; the figures here are cycles,
+measured at 7.16 MHz). A crossing between blocks costs about 300 cycles:
 the stub, FARCALL and the dispatcher.
 
 | What | Crossings | Cycles added | Of a frame |

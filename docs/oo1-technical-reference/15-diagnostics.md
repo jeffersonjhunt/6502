@@ -188,7 +188,8 @@ and boots. With switch 19 still up, the next hard reset asks again.
 
 Status: **emulated**
 
-Measured on the emulator at 7,159,090 Hz, from CONT (or `$C815`) to the keys' line, on `backplane.machine` with
+Measured on the emulator at 7,159,090 Hz (before OODOS 0.24's 8.18 MHz: the runs' cycles are the same at 8,181,818 Hz,
+an eighth less time), from CONT (or `$C815`) to the keys' line, on `backplane.machine` with
 every card: **a quick run 60.3 s and a full run 171.6 s with BIOS 0.21** (stage 10 on sound card revision 3; BIOS
 0.20 on north bridge revision 3 took 61.6 s for a quick run, BIOS 0.19 58.7 s, and BIOS 0.19's full run 171.8 s).
 The prompt, unanswered, waits 5.97 s. Both were measured

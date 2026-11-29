@@ -3249,7 +3249,7 @@ Five dice: 2 3 3 6 3
 
   | A or +0 | Name | The block, after +0 | What it does |
   |---|---|---|---|
-  | 0 | `FT_INFO` | 4 bytes to fill (optional) | says which services OODOS has |
+  | 0 | `FT_INFO` | 8 bytes to fill (optional; 4 before interface 23) | says which services OODOS has, and the CPU's clock |
   | 1 | `FT_COUNT` | 8 bytes to fill (optional) | reads the millisecond and frame counters |
   | 2 | `FT_OPEN` | +1–2 the event area's address, +3 its size | opens the event area |
   | 3 | `FT_CLOSE` | none | closes it |
@@ -3262,7 +3262,7 @@ Five dice: 2 3 3 6 3
 
 #### Exit
 
-- `FT_INFO`: A = OOLIB's interface version (21: 1 was L1's, 2 L2's, 3 L3's, 4 L4's; 5 L4b's hold, go and
+- `FT_INFO`: A = OOLIB's interface version (23: 1 was L1's, 2 L2's, 3 L3's, 4 L4's; 5 L4b's hold, go and
   volume; 6 L5a's mailbox stamp; 7 OODOS 0.8's `EV_SFLAGS` (the hold, the stamp and `EV_SFLAGS` gone at 18); 8 OODOS 0.9's,
   the video card: function 83's card operations and the W1 contract on the aperture,
   [chapter 5](05-memory-and-banking.md#video-memory-on-revision-2); 9 OODOS 0.10's [function 77](#bdos-77), the ROM
@@ -3279,7 +3279,8 @@ Five dice: 2 3 3 6 3
   functions 51, 82 and 83 no longer reach blocks 58–63; 20 OODOS 0.20's: the event area's `EV_MS` written by the
   north bridge's mirror, no tick interrupt without a hook or a layout-2 area, `FT_DELAY` polled; 21 OODOS 0.22's:
   [function 83](#bdos-83)'s `DM_MOVE`, the transfer framework, and [function 82](#bdos-82)'s loads from a source
-  endpoint, a file among them),
+  endpoint, a file among them; 22 OODOS 0.23's: the serial card's TL16C552A, DEVICE's TTY rate, COM2, function 85
+  laid out afresh and `LST:` on the LPT; 23 OODOS 0.24's: the block's +5–8, the CPU's native clock),
   X = a bit for each service area OODOS
   has (`OA_FRAME`, `$01`: this function; `OA_INPUT`, `$02`: [function 81](#bdos-81); `OA_SOUND`, `$04`: [function
   82](#bdos-82); `OA_DMA`, `$08`: [function 83](#bdos-83); `OA_SERIAL`, `$20`: [function 85](#bdos-85), since
@@ -3287,7 +3288,10 @@ Five dice: 2 3 3 6 3
   clocks that run (`FC_FRAME` `$01` the frame counter, a video card; `FC_MS` `$02` the millisecond counter, the
   north bridge's since OODOS 0.16, the serial card's VIA before it; `FC_T1` `$04`, since interface 17: the VIA's
   timer 1 is the program's to use, polled, with no interrupt, set when the VIA is there and never before 17), +4
-  the highest event area layout it writes (2).
+  the highest event area layout it writes (2), and, since interface 23 (OODOS 0.24), +5–8 the CPU's clock in native
+  mode in Hz, low byte first: 8,181,818 (`$7CD83A`), the design's figure, not a measurement. A program that times
+  itself by the VIA's timer 1 counts in these cycles: a millisecond is the figure ÷ 1,000. An OODOS before 0.24
+  wrote only +1–4 and ran at 7,159,090 Hz; the block is 9 bytes with its +0, so give one of that size.
 - `FT_COUNT`: A/X = the millisecond counter's low word. With a block: +1–4 the millisecond counter, +5–8 the
   frame counter, each low byte first, read at one moment.
 - `FT_OPEN`, `FT_CLOSE`, `FT_DELAY`, `FT_FRAMEHOOK`, `FT_TICKHOOK`: A = 0, X = 0.
@@ -3808,12 +3812,14 @@ isn't the program's (the I/O hole, flash), and:
 
 #### Cycles
 
-`DM_LOAD` of 64 KB from an `oodos-8m` drive: 115,902 cycles (16.2 ms; 226 cycles a record, OODOS 0.22, through the
-engine), against 621,869 (86.9 ms) by functions 51 and 33 with a multi-sector count of 128 (test_oodos_load). `DM_MOVE`
+`DM_LOAD` of 64 KB from an `oodos-8m` drive: 115,902 cycles (16.2 ms at 7.16 MHz; 226 cycles a record, OODOS 0.22,
+through the engine), against 621,869 (86.9 ms) by functions 51 and 33 with a multi-sector count of 128
+(test_oodos_load); at 8.18 MHz (OODOS 0.24) 117,482 cycles, 14.4 ms, 229 a record, the SD card's own times being
+real time. `DM_MOVE`
 of 64 KB from RAM to a file on B:: 2,221,338 cycles (206 KB/s), against 2,907,741 (158 KB/s) by function 34 with a
 count of 128 and a DMA segment. `DM_COPY` and `DM_FILL`: 2 cycles a byte, and the call.
 `DM_VWRITE`, `DM_VREAD`, `DM_VFILL`: a cycle a byte by DMA, the CPU held, and each 2 KB piece's setting up: 60 KB
-(61,440 bytes) is about 61,500 cycles of DMA, 8.6 ms at 7.16 MHz. test_oodos_video measures 17 ms for it, a round
+(61,440 bytes) is about 61,500 cycles of DMA, 7.5 ms at 8.18 MHz (8.6 at 7.16). test_oodos_video measures 17 ms for it, a round
 trip that includes its rig's command line. `DM_VFILLW`: the same, a cycle a byte, in two passes: a whole direct 640
 screen (614,400 bytes, ten calls from OOLIB's `GX_FRECT`) measures 828,508 cycles, 0.116 s, in test_oodos_gfx, the
 same as by `DM_VFILL` (806,824, 0.113 s). What the slots and the pointer cost a frame is [chapter 8's](08-game-services.md#what-graphics-costs).

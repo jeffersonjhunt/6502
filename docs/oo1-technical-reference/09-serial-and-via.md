@@ -143,7 +143,7 @@ joystick; its debugger's `joy 1 uf` holds joystick 1 up with fire pressed, `joy 
 
 Status: **emulated**
 
-Both timers count down once a cycle of the CPU's clock: 7.16 MHz in native mode, a count every 139.7 ns. They count
+Both timers count down once a cycle of the CPU's clock: 8.18 MHz in native mode, a count every 122.2 ns. They count
 cycles, so at the emulator's slower clocks a count takes longer in time and the same in cycles.
 
 **Timer 1** has a 16-bit counter and a 16-bit latch.
@@ -157,8 +157,8 @@ cycles, so at the emulator's slower clocks a count takes longer in time and the 
   flag again only after the next write to T1C-H.
 - **Free-running** (ACR bit 6 set) reloads the counter from the latch at each time-out and sets the flag each time:
   a period of N + 2 cycles. It needs no write to T1C-H to start: setting the bit is enough, and the flag comes at
-  the counter's next roll-over. A new latch takes effect at the next reload. A 1 kHz tick is a latch of 7,157, 7,159
-  cycles.
+  the counter's next roll-over. A new latch takes effect at the next reload. A 1 kHz tick is a latch of 8,179, 8,181
+  cycles (HZ / 1000 less 2; `FT_INFO` gives HZ).
 - **PB7** (ACR bit 7): port B's bit 7 reads timer 1's output instead of ORB, whatever DDRB says. In one-shot mode it
   is low from the write to T1C-H until the time-out; in free-running mode it changes at each time-out, a square wave.
   On this card PB7 goes nowhere, so a program sees it only in ORB.

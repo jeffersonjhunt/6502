@@ -1,10 +1,11 @@
 # 8 MHz, the Video Card's Aperture, and 3.3 V RAM #
 
-**The clock: decided (the owner, 2026-11-27): 8.18 MHz is the design.** The emulator switches to it before OODOS
-1.0, as a later build step ([the roadmap](roadmap.md), phase 2, step 6), with the cycle budgets re-pinned once, as
-records. Until then the emulator, the ROM and OODOS run at 7.16 MHz, and the decided text of [design.md](design.md)
-and [modules.md](modules.md) describes that machine. [What changes where](#what-changes-where) lists the edits that
-follow.
+**The clock: decided (the owner, 2026-11-27): 8.18 MHz is the design. Built (2026-11-28, [the roadmap](roadmap.md),
+phase 2, step 6, `feat/clock-818`):** the emulator, the ROM (BIOS 0.26) and OODOS (0.24, OOLIB interface 23) run at
+8,181,818 Hz, with the cycle budgets re-pinned once, as records. The emulator's one constant is
+`emulator/components/devices/include/oo1_clock.h` (seven OSC clocks in four native cycles), the ROM's and OODOS's
+`HZ` in `backplane/bios/backplane.inc`, the page's `NATIVE_HZ` in `machine-port.ts`; `FT_INFO` reports the clock at
++5-8. [What changes where](#what-changes-where) lists the documents' edits, made with it.
 
 **The video aperture's cache with /WAIT, and the 3.3 V RAM card: decided (the owner, 2026-11-27), as the way to
 8.18 MHz.** 8.18 MHz needs both: the video card's interleave doesn't fit its cycle, and the 55 ns SRAM of the
@@ -216,8 +217,9 @@ tick and `FT_CLOCK` keep their rate: the tick no longer reloads a VIA timer. Tim
 3 (AGENTS.md), so a program that paces itself by it counts PHI2 cycles, and its own reloads change. Apple II mode
 runs at 1.0205 MHz in both, and the ES5503 keeps its own clock.
 
-**The code that says 7.16 MHz today** (found 2026-11-27 by a search for 7159090, 7,159,090, 119318, 7.16 MHz and
-7,159; nothing is changed yet):
+**The code that said 7.16 MHz** (found 2026-11-27 by a search for 7159090, 7,159,090, 119318, 7.16 MHz and
+7,159; all changed at the switch, 2026-11-28, and `tools/clock_literals.py`, the suite test_clock_literals, now fails
+on a clock figure written as a number outside the constants):
 
 | Where | Today | Change at the switch |
 |---|---|---|
@@ -294,7 +296,8 @@ them. Question 10 is new and open.
 5. **The cache and /WAIT on the video card, and the 3.3 V RAM card.** Decided: **approved as the way to 8.18 MHz**
    with no wait states. Their status in this document is decided.
 6. **TBSUB at 8.18 MHz.** Decided: **TBSUB counts native cycles** from the master (0–8,181), as its name in
-   `backplane.inc` says. North bridge revision 4 carries it
+   `backplane.inc` says. *The emulator (built):* OSC clocks since the tick × 4 ÷ 7, whose highest reading, in the
+   cycle holding the next tick, is 8,182: one more than the hardware's counter would show (open, for the owner). North bridge revision 4 carries it
    ([design.md, "The clock in revision 4"](design.md#the-clock-in-revision-4)).
 7. **The I²C address.** The Si5351A's usual address is `$60`, and so is the ATECC608B's as shipped; both are on the
    bridge's bus. Decided: **check both datasheets, then order the Si5351A at another address** (`$61`, say), with

@@ -76,7 +76,7 @@ again at once (B6, review rounds 2 and 3).
 | A39 | GND | | ground, beside PHI2 |
 | A40 | RDY | IN/OUT | ready; open drain, pulled up; the DMA controller's and the Console card's only (a slow card uses /WAIT) |
 | A41 | BE | IN/OUT | bus enable; open drain, pulled up; low floats the CPU (its address, data and RWB) and the north bridge's address drivers, and the DMA controller, the Console card or the bus spy then drives the bus; the DMA controller (on the CPU card), the Console card and the bus spy pull it |
-| A42 | /WAIT | IN | a slow card's wait states; open drain, pulled up; the north bridge turns it into RDY for the CPU, and the DMA controller stretches its grant by it |
+| A42 | /WAIT | IN | a slow card's wait states; open drain, pulled up (about 470 Ω for 8.18 MHz: [clock-8mhz.md](clock-8mhz.md#the-backplane-at-818-mhz)); the north bridge turns it into RDY for the CPU, and the DMA controller stretches its grant by it |
 | A43 | SYNC | OUT | opcode fetch (single step, the bus spy) |
 | A44 | GND | | ground, beside OSC |
 | A45 | OSC | OUT | the 14.31818 MHz master clock |
@@ -143,7 +143,7 @@ drives (a BE handover, between one master letting go and the next driving) selec
 (`$FF`, or `$FFFF` as a word); /WORD, /MEM, /DMA, /IACK and /OE, so that such a cycle selects no memory and makes no
 poll; PS0-PS3, to `0xF`, the idle bus's ID, which no card is given, so that no card's registers answer it; and RWB,
 so that it is a read, with /OE high. A0-A23 have no pull-ups and float then, which is harmless with nothing selected.
-A pull-up alone raises a released line slowly on a loaded passive bus, many cycles at 7.16 MHz, so the Console card
+A pull-up alone raises a released line slowly on a loaded passive bus, many cycles at 8.18 MHz, so the Console card
 and the bus spy leave none of the lines they drive to the pull-ups. In the cycle it pulls BE low, such a master
 enables its own drivers, with /MEM and /OE high, RWB a read and PS0-PS3 `0xE`, its ID. Before it releases BE, it
 drives /MEM and /OE inactive (high), RWB to read, PS0-PS3 to `0xF` and /WORD high if it drives /WORD, for at least
@@ -175,7 +175,7 @@ and 3).
 | 0xD | the north bridge (registers) | the CPU card |
 | 0xE | Console (the front panel) | a slot |
 | 0xF | reserved: the idle bus's ID, the value PS0-PS3's pull-ups give a cycle no master drives; never a card's (B6). Once the clock's, which moved onto the CPU card, 2026-10-30 | |
-| none | the RAM card, 1 MB at `$000000-$0FFFFF`, by address; RAM A-D name its four 256 KB quarters | a slot |
+| none | the RAM card, 1 MB at `$000000-$0FFFFF`, by address; RAM A-D name its four 256 KB quarters; 3.3 V SRAM, 8 ns, behind translators on the 5 V bus ([clock-8mhz.md](clock-8mhz.md#the-ram-card-33-v-sram)) | a slot |
 | none | ROM A, 512 KB at `$F00000`: two 256 KB chips side by side, even and odd bytes, that can be written; the BIOS, and the IIe images in blocks 0-5 (since B5, proposed) | the CPU card |
 | none | ROM B, the game cartridge, 512 KB at `$F80000`, two chips as ROM A, erased | a slot |
 | none | the bus spy (a bus master, no registers) | a slot |
@@ -192,6 +192,7 @@ and 3).
   owner, 2026-11-22: earlier text said "about 14-15"). A possible expansion bus takes the machine to 15 cards: 13
   cards with IDs, plus the RAM card and the cartridge; the OO-AP is its likely only
   device. The CPU card carries the CPU, the north bridge, the clock, the DS3231, the DMA controller and ROM A. It is
-  a passive bus at 7.16 MHz (8.18 MHz is the design from 2026-11-27: [clock-8mhz.md](clock-8mhz.md)). BR0-BR2 are
+  a passive bus at 8.18 MHz (the design from 2026-11-27, built in the emulator 2026-11-28: [clock-8mhz.md](clock-8mhz.md);
+  22-33 Ω series resistors at the drivers of PHI2, the write strobes and /DMA). BR0-BR2 are
   reserved, unassigned, for the expansion bus. Slow cards ask for wait states
   by /WAIT: [design.md](design.md#one-backplane-the-slots-and-the-reserved-pins).

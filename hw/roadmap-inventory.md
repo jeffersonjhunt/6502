@@ -49,7 +49,9 @@ what a frozen function means).
 **O6. Function 15 (Open) grew from 5,342 to about 6,700 cycles since 3c; cause unknown.** Status: never looked at.
 fn20's COPY change (A) has moved these paths since. Size: S. Where: memory oodos-todo.md item 10 (last bullet).
 1.0: no. On the stale list: re-measured once with the clock's re-pin (roadmap phase 2, step 6), then dropped if
-nothing is wrong.
+nothing is wrong. **Re-measured 2026-11-28** at 8.18 MHz (OODOS 0.24, test_oodos_sys's fstest cases, the least of
+the calls): open 7,370 cycles on A: (`oodos-8m`, a directory sector read from the SD card in it, whose latency is
+real time: more cycles at 8.18), 3,470 on an `oodos-32m` A:, 3,737 on M:. Nothing found wrong: for the owner to drop.
 
 **O7. Should functions 53-58 hand out banks 9-B now that they are RAM?** Status: open question. Deps: owner
 decision. Size: S. Where: hw/oolib.md:1501 (1); memory video-rev2.md. 1.0: rec (it is the meaning of an interface).
@@ -175,7 +177,8 @@ Emulator:
 a 6551. Status: **done 2026-11-28** (`tl16c552a.h`, `serial_card.h`; the backplane's 6551 removed, Eater's kept). Deps: <- O9, B5, G1's flow control. Size: M-L.
 Where: hw/design.md:4724-4731; hw/oodos.md:6505; memory no-superseded-hardware.md. 1.0: rec.
 
-**H2. Turbo (÷1, MODE_TURBO): kept, not modelled.** Superseded by the 8.18 MHz clock (decided): at the switch
+**H2. Turbo (÷1, MODE_TURBO): kept, not modelled.** **DONE 2026-11-28** (phase 2, step 6): MODE_TURBO is reserved for
+the 10.23 MHz setting (backplane_bridge.h), kept as written. Superseded by the 8.18 MHz clock (decided): at the switch
 (roadmap phase 2, step 6) MODE's TURBO bit becomes reserved for a 10.23 MHz setting (hw/clock-8mhz.md, "What
 changes where"). Size: S. Where: emulator/components/devices/include/backplane_bridge.h:219; Tech Ref chapter 11.
 1.0: no (done with step 6).
@@ -291,7 +294,7 @@ function, command or register is unwritten. Size: S. Where: docs/oodos-programme
 docs/README.md:27-30. 1.0: no.
 
 **B4. Technical Reference chapter 9 (serial)**, rewritten for the TL16C552A when H1 lands. *Unblocked and the
-serial part done with H1 (2026-11-28); the clock's part waits for step 6.* The 8.18 MHz clock
+serial part done with H1 (2026-11-28); the clock's part done with step 6 (2026-11-28).* The 8.18 MHz clock
 (decided) touches chapters 1, 5, 6, 9, 10, 11, 14 and 15, which name 7.16 MHz (hw/clock-8mhz.md, "What changes
 where"), with the emulator's switch. Deps: -> H1, the clock's switch (roadmap phase 2, step 6). Size: M. Where: docs/oo1-technical-reference/README.md row 9.
 1.0: rec (with H1).
@@ -357,7 +360,8 @@ miss; 3.3 V RAM. Status: folded in by phase 1 (docs/pu-clock, on docs/plan-unify
 re-applied by hand to design.md, modules.md and the Technical Reference's overview, and hw/clock-8mhz.md added; the
 branch itself isn't merged. The clock is decided (the owner, 2026-11-27), and so are the cache, the 3.3 V RAM card
 and the clock's open questions (2026-11-27, "recommendations as listed"). Deps: <- H2, H19, B4, every ms/cycle
-figure at the emulator's switch (roadmap phase 2, step 6). Size: L. 1.0: yes, the switch (phase 2, step 6).
+figure at the emulator's switch (roadmap phase 2, step 6). Size: L. 1.0: yes, the switch (phase 2, step 6): **built
+2026-11-28** on `feat/clock-818` (the video card's cache and the RAM card are hardware, for the boards).
 
 **W2. hw/expansion/: OO-AP** (ooap-design.md, ooap-emulator-spec.md). Now the owner's item A4 and tracked: made to
 fit the new bus in phase 1 (docs/pu-ooap), its open questions on the bus answered (2026-11-27); its emulator runs

@@ -9,7 +9,8 @@ Card pin-outs and the module ID list are in [modules.md](modules.md), the front 
 
 ## Goals ##
 
-- A W65C02S at **7.15909 MHz**, with 14.31818 MHz as a possible later turbo mode. It has **1 MB of RAM** on the
+- A W65C02S at **8.18182 MHz** (7.15909 MHz until OODOS 0.24; [clock-8mhz.md](clock-8mhz.md)), with 10.23 MHz as a
+  possible later setting. It has **1 MB of RAM** on the
   backplane, with the system software (BIOS, Monitor, BASIC, DOS) living at the top of RAM.
 - Banking with as few bits as possible.
 - Storage and I/O that **support DMA**: every card can be driven by the CPU through its registers, and can also
@@ -52,14 +53,20 @@ draft pin-out is in [modules.md](modules.md) (proposed, B6: the signals decided,
 
 ## CPU and clocks ##
 
-**Decided: one oscillator for the CPU,** a 14.31818 MHz crystal (the Apple II's master clock). Every CPU speed is
-divided down from it:
+**Built (the roadmap's phase 2, step 6: ROM BIOS 0.26, OODOS 0.24): native mode at 8.18 MHz.** One clock generator on
+the CPU card, an Si5351A programmed at the factory, makes a 57.2727 MHz master (4 × the Apple II's 14.31818 MHz) and
+OSC itself, 14.31818 MHz, from one PLL ([clock-8mhz.md](clock-8mhz.md#the-clock)). Every CPU speed is divided down
+from the master by the north bridge (revision 4):
 
-| Divider | PHI2 | Cycle | Used for |
+| Divider of the master | PHI2 | Cycle | Used for |
 |---|---|---|---|
-| ÷2 | 7.15909 MHz | 139.7 ns | **native mode** |
-| ÷1 | 14.31818 MHz | 69.8 ns | a possible later "turbo" mode, not planned for |
-| ÷14, every 65th cycle ÷16 | about 1.0205 MHz average | 978 ns (1,117 ns long cycle) | Apple II mode: 65 cycles per scan line, 17,030 per frame, exactly as the Apple |
+| ÷7, 4 ticks high and 3 low | 8.18182 MHz (8,181,818 Hz, `HZ`) | 122.2 ns | **native mode**: 8 × the Apple's clock |
+| ÷56, every 65th cycle ÷64 | about 1.0205 MHz average | 978 ns (1,117 ns long cycle) | Apple II mode: 65 cycles per scan line, 17,030 per frame, exactly as the Apple |
+
+Until the switch the oscillator was the 14.31818 MHz crystal itself, native mode its ÷2, 7.15909 MHz (139.7 ns), and
+Apple II mode its ÷14 with every 65th ÷16; the decisions below that name ÷2 are that design's, kept as the record
+where clock-8mhz.md hasn't replaced them. The emulator counts native mode as 7 OSC clocks in 4 cycles
+(`oo1_clock.h`), the ROM and OODOS by `HZ` (backplane.inc), and a program reads the clock from function 80's `FT_INFO`.
 
 - **Decided: the design targets ÷2.** At 140 ns per cycle the read budget is about 100 ns. Flash, RAM on the
   backplane, logic analysers and long wires all work with no wait states. **On the new bus (B0, review round 1)**
@@ -67,9 +74,9 @@ divided down from it:
 - **÷1 is a "future maybe".** Its 69.8 ns cycle is 0.2 ns, about 0.3%, under the datasheet's 70 ns minimum, which
   parts typically manage but WDC doesn't guarantee. It also leaves only about 30 ns for each read (below), which RAM
   on the backplane probably can't meet. Nothing in this design depends on it.
-- **8.18 MHz is the design (decided, the owner, 2026-11-27).** Native mode becomes 8.1818 MHz (14.31818 MHz × 4/7)
-  from a 57.27 MHz master; Apple II mode stays cycle-exact. The design is in [clock-8mhz.md](clock-8mhz.md). The
-  emulator, the ROM and OODOS stay at 7.16 MHz, as this section describes, until a later build step switches them.
+- **8.18 MHz is the design (decided, the owner, 2026-11-27; built 2026-11-28).** Native mode is 8.1818 MHz
+  (14.31818 MHz × 4/7) from a 57.27 MHz master; Apple II mode stays cycle-exact. The design is in
+  [clock-8mhz.md](clock-8mhz.md); the emulator, the ROM and OODOS switched in the roadmap's phase 2, step 6.
 
 **Proposed**
 
@@ -323,7 +330,7 @@ This is too much for a 74HC670 register file, which would also leave no room for
 
 - **Timing.** The bridge does one I²C transaction at a time, at 400 kHz: 9 bits a byte and one for each START,
   repeated START and STOP. BUSY is set from the request to the end, and the effect lands at the end. The second's read
-  (the seven time registers, then the status) is 132 bits, 330 µs, 2,363 cycles at 7.16 MHz; SET (the seven, then the
+  (the seven time registers, then the status) is 132 bits, 330 µs, 2,700 cycles at 8.18 MHz (2,363 at 7.16); SET (the seven, then the
   status) 112; an RTCDATA read 39, a write and its read-back 68. An SQW edge while that second's read is still waiting
   is missed.
 - **At power-on** the bridge sets the DS3231 up and reads the time while /RESET is still held, so the first
@@ -409,7 +416,8 @@ A period is never more than one OSC clock (70 ns) from the ideal, and no error b
 counter's rate is the crystal's, and its only drift is the crystal's own tolerance, which the DS3231's second
 corrects for the time of day ([below](#the-time-to-the-millisecond)).
 
-In native cycles (two OSC clocks), a period is 7,159 cycles, or 7,160 once in every 11 ms (78,750 cycles per 11 ms).
+In native cycles (seven OSC clocks in four), a period is 8,181 or 8,182 cycles, 90,000 in every 11 ms (at 7.16 MHz, two OSC
+clocks a cycle: 7,159, or 7,160 once in every 11 ms, 78,750 per 11 ms).
 
 **At each tick** the bridge adds 1 to the millisecond counter and sets **MSF**. If MSF was still set, it sets
 **OVR** too: one interrupt now stands for two or more ticks, but the counter has all of them.
@@ -436,8 +444,9 @@ read must not be interrupted by another reader**: OODOS reads all four with inte
 ([below](oodos.md#the-counter-in-oodos)). A debugger's `peek()` takes no latch.
 
 **TBSUB** is how far into the current millisecond the latch was taken, in native cycles since the tick (the clock's
-question 6, decided with revision 4): 0-7,159 at 7.16 MHz, where it is the divider's count of OSC clocks since the
-last tick, halved, and 0-8,181 at 8.18 MHz. It is for OODOS's debug build, which times hooks by it in place of
+question 6, decided with revision 4): 0-8,181 at 8.18 MHz, 0-7,159 at 7.16 MHz, where it was the divider's count of
+OSC clocks since the last tick, halved. The emulator gives OSC clocks since the tick × 4 ÷ 7, 0-8,182: its highest
+reading, in the cycle holding the next tick, is one more than a counter of native cycles would show. It is for OODOS's debug build, which times hooks by it in place of
 timer 1 ([below](oodos.md#the-debug-builds-hook-costs)).
 
 ##### The time to the millisecond #####
@@ -497,7 +506,7 @@ Offsets from `$C680`. The table is revision 3's whole map: revision 2's register
 | `$28` | TBCTL | read/write | **Bit 7 MSF:** a tick since the last acknowledge; write 1 to clear. **Bit 6 OVR:** a tick came while MSF was set; write 1 to clear. **Bit 5 MSIE:** MSF interrupts, on IRQH bit 5 (ID D); takes the value written. **Bit 4 SYNC:** MSS is in step with the DS3231's second (read-only). Bits 3-0 read 0 | MSF, OVR, MSIE 0; SYNC 0 after power-on, kept by a later reset |
 | `$29` | MS0 | read | the millisecond counter's low byte, live; **reading it latches MS1-MS3 and TBSUB** | 0 at /RESET's release (hard reset) |
 | `$2A-$2C` | MS1-MS3 | read | the counter's other bytes, from MS0's latch | 0 |
-| `$2D` | TBSUBL | read | native cycles into the millisecond, 0-7,159, from MS0's latch | |
+| `$2D` | TBSUBL | read | native cycles into the millisecond, 0-8,181 (0-7,159 at 7.16 MHz), from MS0's latch | |
 | `$2E` | TBSUBH | read | its high byte | |
 | `$7F` | ID | read | **`$D3`** | |
 
@@ -807,7 +816,7 @@ open (hw/design.md), and this is one more reason to lean towards the FPGA.
 
 ###### Timing ######
 
-At 400 kHz a bit is 2.5 µs (17.9 cycles at 7.16 MHz); at 100 kHz, 10 µs. Bits count 9 a byte and one for each
+At 400 kHz a bit is 2.5 µs (20.5 cycles at 8.18 MHz); at 100 kHz, 10 µs. Bits count 9 a byte and one for each
 START and STOP, as the clock's transactions are counted now.
 
 | Step | Bits | Time |
@@ -905,8 +914,8 @@ says whether this spec differs from the plan.
   machines OODOS 0.16 refuses to boot, so they lose OODOS and its tick, not the option. No machine file in
   `emulator/machines/` names an old revision: `backplane.machine` takes the new default, 3, and its comment says
   OODOS needs it. The WebUI offers no revision choice, so the site always runs revision 3.
-- **The two clocks' rates.** The emulator's NATIVE_HZ is 7,159,090, a whole number, while the divider is 7,159,090.9
-  cycles a second: the emulated DS3231's second is 0.13 ppm short of 1,000 bridge milliseconds, which MSS's hold at
+- **The two clocks' rates.** The emulator's NATIVE_HZ is 8,181,818, a whole number, while the divider is 8,181,818.2
+  cycles a second (7,159,090 against 7,159,090.9 before the switch): the emulated DS3231's second is 0.02 ppm short of 1,000 bridge milliseconds, which MSS's hold at
   999 absorbs. A test-only skew (`Ds3231::set_skew_ppm()`) runs the chip fast or slow against the CPU clock, to
   test MSS under a real crystal's error.
 - **Test hooks:** `set_ms(value)`, to put the counter just before a carry; and the existing `set_rtc_time()`.
@@ -1035,11 +1044,12 @@ Two of [clock-8mhz.md](clock-8mhz.md#open-questions)'s questions are this bridge
 2026-11-27):
 
 - **Question 8: the clock goes in revision 4.** The divider on the 57.27 MHz master, the 4:3 PHI2 shape, the early
-  write strobe and the Si5351A are revision 4's hardware, under `NB_ID_V4`, with no register change. They are
-  invisible at 7.16 MHz; the emulator models them at the switch to 8.18 MHz (the roadmap's phase 2, step 6), which
-  re-pins every budget once.
+  write strobe and the Si5351A are revision 4's hardware, under `NB_ID_V4`, with no register change. The emulator,
+  switched to 8.18 MHz in the roadmap's phase 2, step 6 (every budget re-pinned once), models the divider, as seven
+  OSC clocks in four cycles, and TBSUB; the 4:3 PHI2 and the early write strobe are invisible at whole cycles, so it
+  models neither (the owner's answer 3, 2026-11-28).
 - **Question 6: TBSUB counts native cycles since the tick**, from the master: 0-8,181 at 8.18 MHz, 0-7,159 at
-  7.16 MHz, where it equals today's oscillator clocks halved. Its name in `backplane.inc` stays true, and OODOS's
+  7.16 MHz, where it equalled the oscillator clocks halved. Its name in `backplane.inc` stays true, and OODOS's
   debug build reads it as cycles at either clock. The emulator's formula is `native_since_tick()`.
 
 #### What the bridge's logic grows by ####
@@ -1109,7 +1119,7 @@ with up to 16 MB, so the reasoning isn't lost.
     is low, when the data lines are idle, and holds them in a latch. This needs no new pins. Only cards that decode
     above 1 MB (the RAM cards) need a latch, and I/O cards ignore the phase. Every bus master (the DMA controller,
     the bus spy) must drive or latch that phase too. `/IACK`'s poll rides a normal read cycle, so it stays clear
-    of the address phase. PHI2 low is about 70 ns at 7.16 MHz (about 35 ns at a 14.3 MHz turbo), which leaves
+    of the address phase. PHI2 low was about 70 ns at 7.16 MHz (52.4 ns at 8.18 MHz's 4:3 shape; about 35 ns at a 14.3 MHz turbo), which leaves
     room for a fast latch.
 - **Room for ROM and I/O.** Four 4 MB RAM cards would fill all 16 MB. The north bridge would set aside a region
   for ROM, the I/O blocks and the video aperture, and leave the RAM behind it unused, as the aperture already hides
@@ -1176,8 +1186,8 @@ with up to 16 MB, so the reasoning isn't lost.
    Other IRQs still return at once. `$C800` goes back to the flash and starts from its reset vector, as a hard reset does, so it
    copies the flash again (unless the machine booted from RAM through /BOOTSEL). *(BIOS 0.10, 2026-11-02.)* After
    the greeting, the BIOS boots the SD card by itself, as `$C80C` does, if the card holds a `/BOOT.BIN`: it says
-   "BOOTING THE SD CARD: A KEY FOR THE MONITOR" and waits for the splash to end (with no video card, about 2 s at
-   7.16 MHz); a key pressed meanwhile is taken, and the machine goes to the monitor instead. With no SD card, an
+   "BOOTING THE SD CARD: A KEY FOR THE MONITOR" and waits for the splash to end (with no video card, about 2 s:
+   NOSPLASH, from `HZ`); a key pressed meanwhile is taken, and the machine goes to the monitor instead. With no SD card, an
    empty slot, or no `/BOOT.BIN`, it says nothing more and enters the monitor, as before; a `/BOOT.BIN` that can't
    be booted (empty, too big, no DMA controller, an SD error) is said, as `$C80C` says it, then the monitor. A card
    that doesn't start up is given up on at a key. An OODOS card so boots OODOS at power-on. *(BIOS 0.11,
@@ -1351,8 +1361,8 @@ addresses, STATUS's DRQ bits and the wiring by channel do not.
   controller's address to a RAM module as usual.
 - **Taking the bus** costs one cycle before the first byte (RDY low, then BE low), each time the controller takes it.
 - **Single mode** gives the CPU one cycle back after every byte, as the 8237 does.
-- **Memory to memory** reads each byte into a latch and then writes it: two cycles per byte, 64 KB in about 18 ms at
-  7.16 MHz. Any channel can do it with its own DEST, so storage on channel 0 is never tied up (the 8237 pairs
+- **Memory to memory** reads each byte into a latch and then writes it: two cycles per byte, 64 KB in about 16 ms at
+  8.18 MHz (18 at 7.16). Any channel can do it with its own DEST, so storage on channel 0 is never tied up (the 8237 pairs
   channels 0 and 1 instead). It always runs as a block transfer, whatever XFER says (software writes 10): once REQ
   starts it, the CPU is held until the count runs out, or gets a cycle back every 2^BURST bytes if CONTROL sets a
   limit. Software that needs the copy finished before it goes on waits for ENABLE to clear.
@@ -2025,7 +2035,7 @@ each play, so a tune can be restarted or a song changed without the host sending
 
 (The store isn't all the stream's: the bank and the tunes share it. The table is the stream alone.)
 
-On the bus a chunk goes in at a byte a cycle by demand DMA: 176,400 bytes a second is about 2.5% of the 7.16 MHz
+On the bus a chunk goes in at a byte a cycle by demand DMA: 176,400 bytes a second is about 2.2% of the 8.18 MHz (2.5% of the 7.16 MHz)
 bus. Under OODOS a chunk goes in pieces of 4 KB with the CPU free between them, so that no millisecond tick is lost
 ([chapter 5](../docs/oo1-technical-reference/05-dma.md#under-oodos)): 43 pieces a second for CD audio. Even 2 MB
 holds 12 s of CD audio, sixteen times revision 2's FIFO, so a program that reads its file in 32 KB chunks has
@@ -2636,7 +2646,7 @@ drive" below.)*
   - **Both modes (decided 2026-10-25,** replacing "Apple mode only"). In native mode the card's switches appear
     in its own block: `$C600–$C60F` are `$C0E0–$C0EF`, the same sixteen switches in the same order, and the ID
     byte stays at `$C67F`; the rest of the block reads `$FF`. The boot ROM isn't visible in native mode.
-    - **Why it works at 7.16 MHz.** The sequencer runs from OSC ÷ 7 (2.045 MHz) whatever the CPU's speed, and
+    - **Why it works at 7.16 MHz, and at 8.18 (4 cycles a step: OODOS 0.24's disk2.inc).** The sequencer runs from OSC ÷ 7 (2.045 MHz) whatever the CPU's speed, and
       it assembles each disk byte itself, holding it in the data register for about 32 µs, so reading is the
       same polling loop at any speed (a faster CPU just polls more often). Writing and stepping are timed by
       the CPU: the Apple's code counts 32 cycles a byte and times the stepper with delay loops, so it can't
@@ -2660,7 +2670,7 @@ drive" below.)*
 - **ID byte** `$C1` at `$C67F` (type C, revision 1).
 - **The sequencer** steps at 2 MHz: in Apple II mode two steps a CPU cycle (the Apple's long cycle every 65th is
   left out, 0.2%, well inside a drive's speed tolerance); in native mode (phase 6a) two every seven cycles at
-  7.16 MHz, and cycles × (OSC / 7) / the CPU's speed when the emulator runs native mode slower, so the disk keeps
+  7.16 MHz, one every four at 8.18 (`oo1_clock.h`'s ratio), and cycles × (OSC / 7) / the CPU's speed when the emulator runs native mode slower, so the disk keeps
   its own time. The PROM is read as the 341-0028 is wired, found by running the owner's
   dump against a known bit stream: address A7, A6, A0, A5 the state, fed back from data D7–D4; A4 the read pulse,
   low while there is one; A3 Q7, A2 Q6, A1 the data register's bit 7. D3–D0 are the command: 0–7 clear, 8 and C
@@ -3111,7 +3121,7 @@ supported. A game reads a stick with one load: `LDA $C341`, then `AND #$1F`.
 **The user port.** The other ten lines and the four control lines go to a 2×10 pin header with +5 V and ground, for
 an LCD, a sensor, a second keyboard or anything a hobbyist builds, as on the C64's and BBC Micro's user ports.
 
-**Timers.** Both count PHI2, 7.16 MHz.
+**Timers.** Both count PHI2, 8.18 MHz (7.16 MHz before OODOS 0.24).
 - **Timer 1** is the program's under OODOS 0.16, polled: one-shot or free-running, and PB7 as a square wave
   (OODOS's tick is north bridge revision 3's, [the timebase](#the-timebase); IER stays OODOS's). From OOLIB's L1 to
   OODOS 0.15 it was OODOS's system tick, free-running at 1 kHz, a latch of 7,157 ([oolib.md](oolib.md)).
@@ -3863,8 +3873,8 @@ new layout. *(There is no such panel: the owner's answer 10 leaves one for later
   stay 16, and cards decode PS0–PS3 only. 32 IDs would need a new set of cards that decode a fifth line; that is
   recorded, not planned. BR0–BR2 (below) are three spare pins, not a fifth bit. The bus spy is a bus
   master with no registers (it reaches the Console card over SPI), so it takes a slot but no ID.
-- **The bus is passive, at 7.16 MHz, 8 slots** (8.18 MHz is the design from 2026-11-27:
-  [clock-8mhz.md](clock-8mhz.md)). Trace length, loading and termination are left to the owner's board design.
+- **The bus is passive, at 8.18 MHz, 8 slots** (the design from 2026-11-27, built in the emulator 2026-11-28:
+  [clock-8mhz.md](clock-8mhz.md); 7.16 MHz before). Trace length, loading and termination are left to the owner's board design.
 - **Reserved pins for the expansion bus.** Three connector pins, **BR0–BR2**, are reserved for a future bridged
   expansion bus (a bridge card that answers for the cards behind it). They are **unassigned until then**: the
   backplane routes them to every slot, and no card connects to them. *(Earlier text gave the bridged bus its own ID
@@ -3898,7 +3908,7 @@ backplane. On the new bus it is how any card asks for wait states.
 - RDY stays for the DMA controller's and the Console card's own use: stopping the CPU for DMA, and halting and
   stepping it.
 
-**The read budget at 7.16 MHz: an estimate.** It uses B0's assumed delays: tADS 30 ns, tDSR 10 ns; the north bridge
+**The read budget at 7.16 MHz: an estimate** (the first clock's; at 8.18 MHz it is [clock-8mhz.md's](clock-8mhz.md#the-read-budget-at-818-mhz), with the 3.3 V RAM card's 8 ns parts). It uses B0's assumed delays: tADS 30 ns, tDSR 10 ns; the north bridge
 10 ns; each transceiver 5 ns; a card's decode 10 ns; a memory card's lane steering 5 ns.
 
 | Path | Estimate |
@@ -3909,7 +3919,7 @@ backplane. On the new bus it is how any card asks for wait states.
 - **At 7.16 MHz (decided, review round 1): flash and RAM are 55 ns parts.** With them, memory needs no wait states.
   A 70 ns part would need one: the "55–70 ns ... with margin" of [CPU and clocks](#cpu-and-clocks) predates the
   card decode and the lane steering.
-- The backplane is a passive bus at 7.16 MHz. Its trace length, loading and termination are the owner's board
+- The backplane is a passive bus at 8.18 MHz (7.16 MHz when this estimate was made). Its trace length, loading and termination are the owner's board
   design ([one backplane](#one-backplane-the-slots-and-the-reserved-pins)), and the estimate's margins are to be
   checked against it.
 - **A 14.3 MHz turbo** is no longer ruled out by a chassis. What limits it now:

@@ -202,7 +202,11 @@ D2's tests ([the table](#diagcom), [as built](#d2-as-built)), with what changes 
 Each card is found by [`HW_PROBE`'s rule](#card-discovery); a card that isn't there makes its stage `SKIP`. The
 names are D2's where the test is the same.
 
-**Stage 7, the north bridge and the clock.** Interrupts are off for the whole run, so every measurement polls.
+**Stage 7, the north bridge and the clock.** Interrupts are off for the whole run, so every measurement polls. *Since
+BIOS 0.26 (the 8.18 MHz switch, 2026-11-28) the clock is checked against `HZ` (backplane.inc, 8,181,818), the
+frame against `FRAME`, (HZ × 84 + 2517) / 5035 (136,499), and every wait the stages count in cycles is derived from
+`HZ` (MSFW 819 passes, RNGW 218, the sound card's 13 and 32 units, `DG_1S`, `DG_9S`, `DG_30S`, the prompt's 43
+wraps); the figures below are 7.16 MHz's, as they were measured.*
 
 | Test | Plan 2 | From D2 |
 |---|---|---|
@@ -1402,7 +1406,7 @@ block 1 back. It writes no window itself.
 | NB2 | `DM_FILL` writes a block's number into the first bytes of each block DIAG may map; `GX_BLOCK` maps each in W1 and reads it back | each block shows its own number | a window bit (A14–A19) stuck or two blocks aliased |
 | NB3 | reads IRQL and IRQH 1,000 times over 10 ms (plain reads: the poll the dispatcher makes, which acknowledges nothing) | no bit of a module `HW_PROBE` didn't find is ever 0 | a stuck /IRQ line or an empty slot pulling it |
 | NB4 | the RTC: BUSY clears within 1 ms; SEC steps by one each second for 3 s; LOST clear | as said | LOST set: the time must be set (a warning, not a failure) |
-| NB5 | the CPU clock against the DS3231 (`HW_CLOCK`) | within 0.1% of 7,159,090 Hz | the crystal or the divider |
+| NB5 | the CPU clock against the DS3231 (`HW_CLOCK`) | within 0.1% of `HZ` (8,181,818 Hz; 7,159,090 before BIOS 0.26) | the crystal or the divider |
 | NB6 | the CPU clock against the video frame | within 0.1% | the pixel oscillator or the CPU's |
 | **Memory** | | | |
 | M1 | the TPA, by the CPU: address in address, then the march | no error | a bad cell in blocks 0–2 |

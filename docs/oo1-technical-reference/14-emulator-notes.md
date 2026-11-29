@@ -148,8 +148,9 @@ same core in the page, compiled to WebAssembly: a `Session`
 ([`session.cpp`](../../emulator/components/session/session.cpp)) behind
 [`bindings.cpp`](../../emulator/apps/web/bindings.cpp), with `backplane.machine` and the BIOS built in.
 
-- **The clock.** 1.02, 1.79, 3.58 and 7.16 MHz (1,020,484, 1,789,773, 3,579,545 and 7,159,090 Hz), and Max, as
-  fast as the browser can. It starts at 7.16 MHz and remembers a pick. In Apple II mode the clock is the mode's,
+- **The clock.** 1.02, 1.79, 3.58 and 8.18 MHz (1,020,484, 1,789,773, 3,579,545 and 8,181,818 Hz), and Max, as
+  fast as the browser can. It starts at 8.18 MHz and remembers a pick (a 7.16 MHz pick kept from before OODOS 0.24
+  isn't offered, so the page starts at 8.18). In Apple II mode the clock is the mode's,
   and the choice is locked.
 - **The keyswitch** is the power. The page starts with the machine off and the key at OFF. Turning it to RUN is a
   cold start; LOCK makes the card ignore the panel's keys, START and HALT. A power cycle builds the machine afresh,
@@ -206,7 +207,7 @@ Status: **emulated**
 - **The cards are told the CPU's clock,** so their time stays right at any speed: the video card's frame, the USB
   card's key repeat and paddle timers, the sound card's SID clock, the SD card's start-up and sector times, the
   Disk II's sequencer, the DS3231's second ([chapter 1](01-overview.md#clocks)).
-- **Flat out** (`--clock 0`, or Max), the cards keep 7.16 MHz time: a video frame is still about 119,400 cycles, so
+- **Flat out** (`--clock 0`, or Max), the cards keep 8.18 MHz time: a video frame is still about 136,500 cycles, so
   in real time the frames come faster than 60 a second.
 - **What counts cycles keeps counting cycles.** The VIA's timers and the BIOS's wait after each character are in
   CPU cycles, so at a slower clock they take longer in time and the same in cycles
@@ -246,8 +247,8 @@ by side, as ROM A and ROM B are: flash offset *o* is byte *o* / 2 of the even ch
   address 0 and the part's `$B6` at 1, until `$F0`);
 - **keeps its place in a sequence** until its next write: reads don't disturb it, nothing times it out and the part
   has no reset pin, so /RESET leaves it too. A chip left after `$A0` programs the next write, wherever it lands;
-- **is busy** for the parts' typical times, counted in bus cycles at the CPU clock: 14 µs a byte (101 cycles at
-  7,159,090 Hz), 18 ms a sector (128,864) and 70 ms the chip (501,137). While busy it ignores writes and reads give
+- **is busy** for the parts' typical times, counted in bus cycles at the CPU clock: 14 µs a byte (115 cycles at
+  8,181,818 Hz), 18 ms a sector (147,273) and 70 ms the chip (572,728). While busy it ignores writes and reads give
   its status (bit 7 the inverse of the byte's, 0 in an erase; bit 6 changing on every read; bits 0–5 the array's).
   The debugger's peek shows the status without changing bit 6.
 
@@ -293,8 +294,9 @@ emulator; each link goes to the note.
 
 - **The backplane and the clocks** ([chapter 1](01-overview.md))
   - The backplane's signals are behaviour, not pins ([The backplane](01-overview.md#the-backplane)).
-  - The CPU runs at the clock the app sets, flat out included: the WebUI's 1.02–7.16 MHz, the terminal app's
-    1 MHz unless set. The machine has ÷2 only ([Clocks](01-overview.md#clocks)).
+  - The CPU runs at the clock the app sets, flat out included: the WebUI's 1.02–8.18 MHz, the terminal app's
+    1 MHz unless set. The machine has the master ÷7 only ([Clocks](01-overview.md#clocks)), and models neither its
+    4:3 PHI2 nor the early write strobe: at whole cycles nothing shows them.
 - **Memory** ([chapter 2](02-memory-and-banking.md))
   - The flash's two chips take their commands, with each chip's status and the parts' typical busy times, but a
     change lands in the array when its operation starts, so a power-off part way leaves it done, not half done;
@@ -365,13 +367,13 @@ emulator; each link goes to the note.
   - The Disk II's motor runs on for 0.998 s in native mode, where hw/design.md says a second: the run-on is
     counted in the sequencer's steps, Apple II mode's second without its long cycle
     ([Timing in native mode](10-storage.md#timing-in-native-mode)).
-  - When the emulator runs native mode's CPU slower than 7.16 MHz (the WebUI's speed settings), the Disk II's
-    sequencer keeps its own speed, so a disk byte is fewer than 224 of those cycles and a write loop counted for
-    7.16 MHz is out of step; reading, which is polled, still works
+  - When the emulator runs native mode's CPU slower than 8.18 MHz (the WebUI's speed settings), the Disk II's
+    sequencer keeps its own speed, so a disk byte is fewer than 256 of those cycles and a write loop counted for
+    8.18 MHz is out of step; reading, which is polled, still works
     ([Timing in native mode](10-storage.md#timing-in-native-mode)).
 - **The north bridge and the clock** ([chapter 11](11-north-bridge-and-rtc.md))
   - MODE reads back, where the design has it write-only ([`$C685`](11-north-bridge-and-rtc.md#reg-c685)).
-  - The wait states apply at ÷2, to every module, the DMA controller's accesses too; the design keeps them for a
+  - The wait states apply at ÷7, to every module, the DMA controller's accesses too; the design keeps them for a
     turbo mode ([`$C68A`](11-north-bridge-and-rtc.md#reg-c68a)).
   - MODE's TURBO bit is kept as written and does nothing ([Turbo](11-north-bridge-and-rtc.md#turbo)).
   - The DS3231 takes the host's time once, never runs its battery flat, reads 25.00 °C, ignores its aging

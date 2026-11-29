@@ -105,9 +105,9 @@ Status: **emulated**
   the end. A transaction takes its bits' time at 400 kHz: 9 bits a byte, and one for each START, repeated START and
   STOP.
 
-  | Transaction | Bits | At 7.16 MHz |
+  | Transaction | Bits | At 8.18 MHz |
   |---|---|---|
-  | the second's read: the time, then the status | 132 | 330 µs, 2,363 cycles |
+  | the second's read: the time, then the status | 132 | 330 µs, 2,700 cycles |
   | SET: the time, then the status, written | 112 | 280 µs |
   | an RTCDATA read | 39 | 98 µs |
   | an RTCDATA write and its read-back | 68 | 170 µs |
@@ -182,7 +182,7 @@ The bridge gives the machine its 1 kHz tick and a millisecond counter of its own
 interrupts only when software has work for it, and a mirror, which writes the counter into memory each tick by DMA.
 
 - **The tick.** The k-th tick comes at 157,500 k / 11 oscillator clocks (rounded down) after the counter starts: a
-  millisecond exactly over every 11, 7,159 native cycles or 7,160.
+  millisecond exactly over every 11, 8,181 native cycles or 8,182 (90,000 in 11 ms; 7,159 or 7,160 at 7.16 MHz).
 - **The divider** ([TBDIVL and TBDIVH](#reg-c6b0), revision 4). A down-counter on the tick: every n-th tick sets
   [TBCTL](#reg-c6a8)'s MSF, and with n = 0 none does. With MSIE set, MSF interrupts on [IRQH](#reg-c689) bit 5 (ID
   D). An MSF that comes while MSF is still set sets OVR too, so one interrupt can stand for several. Writing 1 to
@@ -1507,7 +1507,7 @@ it.
 #### Notes
 
 The tick is 1 kHz from the master oscillator: the k-th comes 157,500 k / 11 oscillator clocks (rounded down) after
-the counter starts, so a period is 7,159 native cycles, or 7,160 twice in every 11 ms. SYNC clears when no edge
+the counter starts, so a period is 8,181 native cycles or 8,182, 90,000 in every 11 ms (at 7.16 MHz 7,159, or 7,160 twice in every 11 ms). SYNC clears when no edge
 has come from the chip for 1.1 s. Under OODOS the timebase is OODOS's: its handler acknowledges with `$A0` (MSF,
 MSIE kept). The bits' equates are `NB_TB_MSF`,
 `NB_TB_OVR`, `NB_TB_MSIE` and `NB_TB_SYNC`.
@@ -1646,7 +1646,8 @@ R, from MS0's latch.
 #### Bits
 
 All: bits 7–0 of how far into the current millisecond the latch was taken, in native cycles since the tick,
-0–7,159 (at 7.16 MHz the oscillator clocks since the tick, halved).
+0–8,182 in the emulator: the oscillator clocks since the tick × 4 ÷ 7 (0–7,159, halved, at 7.16 MHz). The hardware's
+revision 4 counts native cycles from the master, 0–8,181 ([hw/clock-8mhz.md](../../hw/clock-8mhz.md#open-questions), question 6).
 
 #### Reset
 
