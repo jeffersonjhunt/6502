@@ -733,7 +733,9 @@ them. Every call in the table but `ui_setrange`, `ui_msgbox`, `ui_pick` and `ui_
 damage box for each layer: a dirty widget is drawn whole and its rectangle (with its shadow) added to its layer's
 box; any other widget that overlaps the box is drawn again clipped to it, after the box is cleared to transparent.
 So a window hidden, or a menu put up, leaves the screen as it was, which the tests check frame for frame. With
-`UO_OVER` `$FF` the overlay's widgets are drawn on the base layer after the rest, with the same box.
+`UO_OVER` `$FF` the overlay's widgets are drawn on the base layer after the rest, with the same box. *(The covered
+repaint, 2026-11-29:)* a dirty widget under windows drawn after it is drawn only where they don't cover it, and a
+widget hidden under one adds only what shows to the damage ([the covered repaint](#u3b-the-covered-repaint)).
 
 **Choices U1 made** (small, inside the API):
 
@@ -2238,7 +2240,10 @@ the next small phase's question.
 - **The bitmap backend: not now.** A 4-bit cell is 32 times a text cell's writes, and the backend would take
   some 38 KB of card memory; the port's pixel needs were met by sprite thumbs, margins and a thumb's own length.
 - **OOUI's open gaps, for later:** Enter on a focused `UT_CHOICE` changes its value; `ui_theme`, and hiding a
-  full-screen overlay window, draw again the widgets it covers; the picker takes 12-14 frames to switch user (made
+  full-screen overlay window, draw again the widgets it covers; *(the covered repaint, 2026-11-29:)* a drop-down
+  isn't a cover (a widget changing under a menu that is down is drawn over it, then the menu again), when more than
+  `UI_BOXES` rectangles join a box can reach over a window (the box-overflow residue, accepted), and `REPT` still
+  walks a drawn row's clipped columns cell by cell (its column clamp, later); the picker takes 12-14 frames to switch user (made
   again by the program, as OO-Amp's U does: L4). (The modal picker no longer swallows the keys it doesn't use: the
   landing passes them on, L6.) *(Proposed, found by UIDEMO, 2026-11-13:)* in the blue theme (`UI_TURBO`) a slider's
   text thumb and a list's scroll bar barely show against what is round them; and a click on a radio button or a
@@ -2403,6 +2408,119 @@ together do it, each alone not, so it is where code lies. c499156e (block 61's N
 its sound.s alone. In both, each key's pass is as long as before; what grew is the wait from the event to its
 action begun (S 0.4 to 1.4 frames, M 1.5 to 2.2): the keys now land behind another of the stream's long passes. A
 timing coincidence, as the plan's risk 3 says, not a slower OOUI; S3's shorter passes take the case back under 2.
+
+#### U3b: the covered repaint ####
+
+**Built 2026-11-29** (fix/ooui-covered-repaint), OO-Amp's request of 2026-11-28 and the owner's answers to the plan
+(Q1-Q11, "as recommended"). OO-Amp's report: with a dialog up (Load Files, CONFIRM QUIT), whatever the player
+updates under it (the marquee, a stream's KBPS and BUF, the SID voices) flickered through the dialog: a dirty widget
+was drawn whole over it, then the dialog drawn again over that, in the map the card shows, so for a frame or two the
+dialog showed the widget, then a hole. And some of it was never repaired (Commando's voices under the picker, 240
+frames of 240). No call, record, event or flag changes; `UI_IFACE` stays 2; `UISTATE` unchanged; the 25 golden frames
+unchanged.
+
+- **U1, the boxes' end from `pbx`'s layer** (the "never repaired" part, a bug). On one layer the overlay's pass
+  walks the base's boxes (`pbx` 0) but `CMEETS` and `FUNION` took their end from the overlay's slot (`udend + 1`),
+  which `BOXADD` never raises there: the pass looked at the first two boxes only, so an overlay window's shadow over
+  a base widget drawn in a third or fourth box stayed as the widget drew it. Both now take the end of `pbx`'s layer.
+- **U2, `REPT`'s clipped rows.** A row `GOTO` clipped draws none of its cells: `REPT` moves the column on (held at
+  255, as `EMIT` holds it) and returns, instead of an `EMIT` a cell. A repair clipped to a box drew every row of a
+  big widget cell by cell: OO-Amp's whole-screen backdrop, about 98,000 cycles a repair. `UICOM` 18 bytes, 6 cycles
+  more on a row that is drawn. (`REPT`'s column clamp, the drawn rows' clipped columns, is for later.)
+- **U3, occlusion.** While the position cache holds (`PASS`'s `cmode` 0), a dirty record that shows on the pass's
+  layer is drawn round the windows over it (block C's `COVER`): `CUT` takes from its cells and shadow (its cache
+  entry, held to the screen) every window that is drawn after it (on its layer, later in the table; on one layer,
+  any on the overlay over a base record; on two layers the overlay's map is another), shows, and draws every cell of
+  its place (no frame, or a frame of 2 x 2 or more, as `BOXD` draws it; read from the window's flags and its cached
+  cells, so the cache's entries are as they were), meets it, and isn't inside the record (*review r1, F3:* a
+  record's own child windows aren't drawn yet when it is shown, since `ui_show` dirties it alone; they are drawn
+  again over it as its damage meets them, as before the branch). A record left with nothing is drawn once with an
+  empty clip: `ONE`'s piece mode (`odn` `$80`, set by `COVER` before `XA_ONE`) draws inside `clip` and adds `clip` to
+  the damage, so no cell and no damage, but the drawing's own work is done (a field's scroll, a thumb's mark:
+  `SPRDRAWN`). The windows are a list of handles (`wl`, `UI_WINS` 16, the table's order; `WLIST` after each whole
+  refill of the cache, as a record's type changes only with `ui_open` or `ui_redraw`). **Not trusted**, and the
+  record drawn whole as before: a dirty window (its fields may have moved it, which S2's comparison finds only when
+  the walk reaches it), more than 16 windows, the cache stale. *(Review r1, F8, noted:)* a window whose
+  ancestor the program moved by its fields and only dirtied is still trusted, at its old place, until the walk
+  reaches the ancestor (S1's rule: such a move is followed by `ui_redraw`).
+- **U4, pieces.** A record partly covered is drawn in the pieces the windows leave (each window cut from each piece:
+  above it, below it, left and right of it), up to 4, each by `ONE`'s piece mode, the record placed again (`RECT`)
+  before each piece after the first. More than 4: drawn whole, as before.
+- **U5, hiding.** `DAMAGE` (hiding, `ui_flags`' old place) crosses to block C's `TRIM` (`XC_TRIM`): the place less
+  the windows over it (`CUT`, but no window inside the record, which goes with it), each piece added by `BOXADD`
+  (`XA_BOXADD`), none if it is wholly covered (`cv_a_window_hidden_takes_its_child_window_with_it`: a child window
+  goes with its window); whole when `CUT` can't be trusted, and for a menu's records (a
+  drop-down is drawn last, over every window). So hiding a widget under a window clears none of the window.
+- **U6, two layers.** The overlay's pass joined every base box to its own and then cleared them all, so a change on
+  the base under an overlay dialog cleared the dialog's cells. The join is for the overlay's shadows, whose cells are
+  the base's characters (`SHADOW`). Now the overlay's own boxes are cleared first (`PCLR`, `PASSA`'s clearing alone),
+  then block C's `SHJOIN` (`XC_SHJOIN`) joins only the parts of the base's boxes that meet a shown overlay window's
+  shadow strips (from the cache), drawn again there, not cleared; with the cache stale, the list too long or a menu
+  down (its drop-down's shadow has no entry) every base box is joined, still not cleared. With no base damage block
+  A doesn't cross at all.
+
+**Accepted (the owner's answers):** drop-downs are no cover (Q6, an open gap); the box-overflow residue (Q8: when more
+than `UI_BOXES` rectangles join, a box can reach over a window, and a clean record between is drawn there before the
+window is drawn again); `REPT`'s column clamp later (Q9); no workaround in OO-Amp meanwhile (Q11). And still as
+before ([the outcome](#u3b-the-outcome)'s gaps): a clean widget drawn again in a damage box isn't clipped by the
+windows over it, so hiding a window over a whole-screen backdrop draws the widgets under the backdrop there before
+the backdrop.
+
+**What it costs** (emulated cycles of OOUI's `ui_poll`s, its own: *review r1, F1,* the interrupts taken inside them
+are taken out, from each one's first cycle, 7 before OODOS's `IRQ`, to its `RTI`'s last, so where a tick lands moves
+no figure; "main", c331354d's OOUI against the same scene):
+
+| UITBAR's blocks 9 and 10 | Main | Now | The ceiling held (+ 4) |
+| --- | --- | --- | --- |
+| A label under the backdrop and the dialog changed (OO-Amp's marquee) | 156,844, 4 `ONE` | 14,656, 1 `ONE` | 14,660 |
+| The second window hidden over the backdrop (its 9 rows drawn again) | 452,958, 7,912 `EMIT` | 260,567, 3,184 `EMIT` | 260,571 |
+| A label across the dialog's left edge (one piece) | 39,347 | 15,586 | 15,590 |
+| A label across the dialog (two pieces) | 51,650 | 39,671 | 39,675 |
+| A label under the dialog and the second window | 54,281 | 15,493 | 15,497 |
+| A label hidden under the dialog | 248,683 | 14,646 | 14,650 |
+| A label hidden across its edge | 247,144 | 46,200 | 46,204 |
+| Two layers: a label under the dialog | 43,631 | 17,211 | 17,215 |
+| Two layers: a label under its shadow; with a menu down | 40,365; 46,216 | 27,101; 32,317 | 27,105; 32,321 |
+
+`cv_a_repaint_s_figure_is_ooui_s_own` holds the method: the first row's poll begun 0 to 7 x 1,013 cycles later (about
+a tick's period all told) is 13,888 cycles of OOUI's own every time, while the span with its interrupts (2 or 3)
+runs 14,198 to 14,981. (The ceilings set at U7, before F1, held the span, and moved by about 160 cycles with
+origin/main's merge alone.)
+
+Block 8 (90 records, nothing covered), S1-S3's cases, their ceilings unchanged and held: one label dirty 11,990 to
+12,493 (`COVER`'s look at the window list), a track's start 209,149 to 218,514, 26 track labels 140,644 to 148,781,
+30 widgets 422,981 to 426,750; a routine canvas drawn again 50,582 to 35,120 (U2). A paint with base damage on two
+layers crosses once more (`XC_SHJOIN`: `what_a_call_and_a_crossing_cost`'s list Down 5 to 6 crossings, 4,798 to 4,960
+cycles).
+
+**Tests** (UITBAR's blocks 9 and 10, table `cov`: a player's window with nine labels and a sprite slider; a hidden
+whole-screen backdrop on the overlay, no frame, its canvas transparent, as OO-Amp's; a hidden framed modal dialog
+with a button and the default theme's shadow; a hidden second overlay window over the dialog's lower right; a hidden
+menu bar). The guards watch the covering window's cells in the map at every instruction of the `ui_poll`s, with the
+frames the card finished meanwhile compared there beside it; each fails on main and was seen failing under its
+mutant (2026-11-29):
+
+- `cv_every_box_is_repaired_on_the_overlay_pass` (U1: four far-apart labels dirty, the third and fourth under the
+  dialog's shadow strips; then nine; the cells as `ui_redraw` draws them). Mutant: `udend` from `pl`.
+- `cv_a_clipped_repair_skips_its_clipped_rows` (U2: at most 9 x 80 `EMIT`s a record drawn). Mutant: the fast path
+  removed (7,912).
+- `cv_a_widget_under_a_window_draws_no_cell_of_it` (U3: 16 texts under the backdrop and the dialog, no cell changed,
+  no frame differing, one `ONE` a poll; the last text shown once both go; drawn with no window over it; a dirty,
+  field-moved dialog no cover; a covered sprite slider's new range: its thumb where `ui_redraw` puts it). Mutants:
+  `COVER` says uncovered; earlier windows counted; dirty covers trusted.
+- `cv_a_widget_partly_under_windows_draws_only_what_shows` (U4). Mutants: the pieces merged into one box; the
+  damage added whole.
+- `cv_a_widget_hidden_under_a_window_clears_none_of_it` (U5). Mutant: `DAMAGE` untrimmed.
+- `cv_two_layers_a_widget_under_the_dialog_leaves_the_overlay_alone` (U6, block 10; a menu down too). Mutants: every
+  base box joined and cleared after, as main; no strip joined.
+
+**OO-Amp:** a drop-in `OOUI.BNK` at `UI_IFACE` 2. Its test (`test_wav`, `test_sid`): Load Files open, then CONFIRM
+QUIT, every frame for 4 s against the first inside the dialog's rectangle with its shadow (the pointer out of it): 0
+of 240 differ, for a scrolling title, an MP3 or stream's KBPS and BUF, and Commando's voices; after it closes the
+labels show their current text and the list's empty rows `TC_LIST`.
+
+**Sizes** (mkbank.py; main's in brackets): `UICOM` 3,268 (3,250); block A 12,060, 228 free (12,016, 272); B 10,488,
+1,800 free (10,470, 1,818); C 11,743, 545 free (10,523, 1,765); `UISTATE` 1,500 of 1,536 (1,500).
 
 #### U3a: questions ####
 

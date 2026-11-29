@@ -80,7 +80,7 @@ upost:  .res    2                      ; PAINT's last call, 0 none (U2): (S3) af
 pdmg:   .res    8                      ; the last paint's damage, each layer's (B5: its boxes' bounds; POST's, U3a: Z3)
 obx:    .res    1                      ; (B5) ONE's and PASSA's box, ONE's record,
 obh:    .res    1
-odn:    .res    1                      ;   and 1 once it has drawn it
+odn:    .res    1                      ;   and 1 once it has drawn it; (the covered repaint, U3) $80: COVER's piece
 blk:    .res    6                      ; IN_MOUSE's block
 
 
@@ -448,31 +448,18 @@ PAINT:  lda     ususp
         lda     uover
         cmp     #UI_NONE
         beq     @same
-        ldx     #0                      ; its own layer: its boxes, which the base's join (shadows; B5:
-@j:     stx     obx                     ;   each of the base's)
-        ldy     #0
-@jc:    lda     udmg,x
-        sta     er,y
-        inx
-        iny
-        cpy     #4
-        bne     @jc
-        ldx     #4
-        jsr     BOXADD                  ; (an empty one adds nothing)
-        lda     obx
-        clc
-        adc     #8
-        tax
-        cpx     #8 * UI_BOXES
-        bcc     @j
-        lda     #4
-        sta     pbx
-        lda     #1
-        sta     pclr
-        lda     mapO
-        sta     cmap
+        lda     #4                      ; its own layer: (the covered repaint, U6) its own boxes cleared
+        sta     pbx                     ;   first, then the base's joined (block C's SHJOIN: where an
+        lda     mapO                    ;   overlay window's shadow shows the base's characters), drawn
+        sta     cmap                    ;   again there, not cleared
         lda     mapO + 1
         sta     cmap + 1
+        jsr     PCLR
+        lda     udmg                    ; (no base damage: nothing to join, no crossing; B5: the
+        cmp     udmg + 2                ;   first box empty only when all are)
+        bcs     @nj
+        XGO     FARC, XC_SHJOIN
+@nj:    stz     pclr
         bra     @p2
 @same:  stz     pclr                    ; on the base: box 0 again, not cleared again
         jsr     OVERS                   ; (U3b, B2) no record can be on the overlay: no
@@ -579,9 +566,13 @@ PNONE:  rts
 ; One layer's pass (pl the layer, pbx its box, pclr 1 to clear the box,
 ; cmap its map): the box cleared here, the walk block C's (S2: uicache.s's
 ; PASS, with the position cache), which draws each record by ONE.
-PASSA:  lda     pclr                    ; (B5) each of its boxes cleared
+PASSA:  lda     pclr
         beq     @go
-        ldx     pbx
+        jsr     PCLR
+@go:    XGO     FARC, XC_PASS
+        rts
+; (B5) Each of layer pbx's boxes cleared (transparent), in cmap.
+PCLR:   ldx     pbx
 @b:     stx     obx
         lda     udmg,x
         cmp     udmg + 2,x
@@ -609,12 +600,13 @@ PASSA:  lda     pclr                    ; (B5) each of its boxes cleared
         tax
         cpx     #8 * UI_BOXES
         bcc     @b
-@go:    XGO     FARC, XC_PASS
         rts
 
 ; Record A (RECT just placed it) drawn: whole if dirty, its rectangle added
 ; to box pbx; clipped to the box if it overlaps it; else not. (MPASS's, and
-; block C's PASS's through XA_ONE: S2.)
+; block C's PASS's through XA_ONE: S2.) (The covered repaint, U3) Dirty,
+; with odn $80: drawn inside clip only, a piece of it no later window
+; covers (block C's COVER), and that piece added to box pbx.
 ONE:    sta     dh
         sta     obh
         jsr     REC
@@ -654,10 +646,21 @@ ONE:    sta     dh
         cpx     #8 * UI_BOXES
         bcc     @b
         rts
-@dirty: jsr     CLIPALL
+@dirty: lda     odn                     ; (the covered repaint, U3) $80: block C's COVER's piece, in
+        stz     odn                     ;   clip: drawn inside it, and it the damage (empty: no
+        bmi     @piece                  ;   cell, no damage, but the drawing's own work done)
+        jsr     CLIPALL
         jsr     CLIPR
         jsr     DRAW
-        ldx     pbx
+        bra     @add
+@piece: jsr     CLIPR
+        jsr     DRAW
+        ldx     #3
+@pc:    lda     clip,x
+        sta     er,x
+        dex
+        bpl     @pc
+@add:   ldx     pbx
         jmp     BOXADD
 
 ; The menu that is down, last, on the overlay's pass.
@@ -881,16 +884,28 @@ EMIT:   ldx     roff
         dec     ucol
 @r:     rts
 
-; Character A, X times.
+; Character A, X times. (The covered repaint, U2) A row GOTO clipped
+; draws none of them: the column on by X, held at 255 as EMIT holds it, and
+; no EMIT (a repair clipped to a box walked every cell of every row of a
+; big widget: OO-Amp's whole-screen backdrop, 98,000 cycles).
 REPT:   cpx     #0
         beq     @r
         sta     rch
+        lda     roff
+        bne     @off
         stx     rn
 @l:     lda     rch
         jsr     EMIT
         dec     rn
         bne     @l
 @r:     rts
+@off:   txa
+        clc
+        adc     ucol
+        bcc     @h
+        lda     #$FF
+@h:     sta     ucol
+        rts
 
 ; UIQ's string (0 none), at most X characters: a key's letter in uacc.
 PUTS:   stx     pm
