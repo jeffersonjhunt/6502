@@ -6196,7 +6196,9 @@ namespace
         poll(r);
         poll(r);
     }
-    /// A 'p' watched (the covered repaint's guards): OOUI's cycles in its ui_polls (as polls_cost's), ONE entered
+    /// A 'p' watched (the covered repaint's guards): OOUI's own cycles in its ui_polls (as polls_cost's, but (review
+    /// r1, F1) less every interrupt taken inside them, from its first cycle, 7 before OODOS's IRQ, to its RTI's
+    /// last, 6 after: `raw` the span with them, `irqs` how many), ONE entered
     /// (a record drawn whole, clipped to boxes, or a piece of it: COVER's, ONE's piece mode), EMIT entered (in any
     /// block); and, at every
     /// instruction of the ui_polls, `areas`' cells in layer `layer`'s map against what they were at the start:
@@ -6206,7 +6208,8 @@ namespace
     /// transparent, character 0 and attribute 0.
     struct Watched
     {
-        unsigned long cycles = 0, ones = 0, emits = 0, changed = 0, frames = 0, differ = 0, cleared = 0;
+        unsigned long cycles = 0, raw = 0, irqs = 0, ones = 0, emits = 0, changed = 0, frames = 0, differ = 0,
+                      cleared = 0;
         std::array<unsigned long, 256> oneby{}; ///< (review r1, F5) ONE entered for each record (A, its handle)
         std::vector<Event> ev;
     };
@@ -6218,14 +6221,30 @@ namespace
         const std::vector<uint32_t> px0 = area_pixels(r, areas);
         uint64_t f0 = vid(r).frames();
         Watched w;
-        uint64_t start = 0;
+        uint64_t start = 0, i0 = 0, in_irqs = 0;
+        bool in_irq = false;
+        const uint16_t irq = sym("IRQ");
         r.watch = [&](uint16_t pc) {
             const unsigned w3 = r.nb(3) & 0x3F;
+            if (start && !in_irq && pc == irq)
+            {
+                in_irq = true;
+                i0 = r.cpu->cycles() - 7;
+                ++w.irqs;
+            }
+            else if (in_irq && r.machine->bus().peek(pc) == 0x40) // its RTI
+            {
+                in_irqs += r.cpu->cycles() + 6 - i0;
+                in_irq = false;
+            }
             if (pc == stub && !start)
                 start = r.cpu->cycles();
             else if (pc == back && start)
             {
-                w.cycles += static_cast<unsigned long>(r.cpu->cycles() - start);
+                const uint64_t span = r.cpu->cycles() - start;
+                w.raw += static_cast<unsigned long>(span);
+                w.cycles += static_cast<unsigned long>(span - in_irqs);
+                in_irqs = 0;
                 start = 0;
             }
             if (w3 == blka && pc == one)
@@ -6310,7 +6329,7 @@ TEST(cv_a_clipped_repair_skips_its_clipped_rows)
     std::printf("  the second window hidden over the backdrop: %lu cycles, %lu ONE, %lu EMIT\n", w.cycles, w.ones, w.emits);
     // Each record drawn (ONE) its box's 9 rows at most, 80 cells each: 720 EMITs a record. (Every row: 7,912.)
     CHECK(w.emits <= w.ones * 9 * 80);
-    CHECK(w.cycles <= 268907u + 4); // (the covered repaint's ceiling, U7: 268,907 measured, main 467,933)
+    CHECK(w.cycles <= 260567u + 4); // (the covered repaint's ceiling, OOUI's own cycles: review r1, F1; main 452,958)
     const std::string drawn = cov_cells(r, 1);
     CHECK_EQ(ui(r, 'D').substr(6), std::string("00"));
     poll(r);
@@ -6377,7 +6396,7 @@ TEST(cv_a_widget_under_a_window_draws_no_cell_of_it)
         if (i == 0)
         {
             std::printf("  V_L1 under the backdrop and the dialog: %lu cycles, %lu ONE, %lu EMIT\n", w.cycles, w.ones, w.emits);
-            CHECK(w.cycles <= 14737u + 4); // (U7's ceiling: 14,737 measured, main 161,479)
+            CHECK(w.cycles <= 14656u + 4); // (F1's ceiling, OOUI's own: main 156,844)
         }
     }
     std::printf("  16 polls: %lu instructions with a dialog's cell changed, %lu of %lu frames differing there, %lu polls not one ONE\n",
@@ -6467,7 +6486,7 @@ TEST(cv_a_widget_partly_under_windows_draws_only_what_shows)
     CHECK_EQ(w.changed, 0ul);
     CHECK_EQ(w.differ, 0ul);
     CHECK_EQ(w.ones, 1ul); // its piece; the dialog not drawn again
-    CHECK(w.cycles <= 15666u + 4); // (U7's ceiling: 15,666 measured, main 40,719)
+    CHECK(w.cycles <= 15586u + 4); // (F1's ceiling, OOUI's own: main 39,347)
     CHECK_EQ(chars_at(r, 1, 14, 13, 6), std::string("Edge, "));
     same("V_L7");
     cov_text(r, V_L8, "Across the dialog, its middle covered!");
@@ -6475,7 +6494,7 @@ TEST(cv_a_widget_partly_under_windows_draws_only_what_shows)
     std::printf("  V_L8 across the dialog: %lu cycles, %lu ONE, %lu cells changed\n", w.cycles, w.ones, w.changed);
     CHECK_EQ(w.changed, 0ul);
     CHECK_EQ(w.ones, 3ul); // its two pieces, and the dialog for its shadow over the right one
-    CHECK(w.cycles <= 40953u + 4); // (U7's ceiling: 40,953 measured, main 53,469)
+    CHECK(w.cycles <= 39671u + 4); // (F1's ceiling, OOUI's own: main 51,650)
     CHECK_EQ(chars_at(r, 1, 10, 15, 10), std::string("Across the"));
     same("V_L8");
     CHECK_EQ(ui(r, 's', V_DLG2).substr(6), std::string("00"));
@@ -6488,7 +6507,7 @@ TEST(cv_a_widget_partly_under_windows_draws_only_what_shows)
     CHECK_EQ(w.changed, 0ul);
     CHECK_EQ(w.differ, 0ul);
     CHECK_EQ(w.ones, 1ul);
-    CHECK(w.cycles <= 15341u + 4); // (U7's ceiling: 15,341 measured, main 55,963)
+    CHECK(w.cycles <= 15493u + 4); // (F1's ceiling, OOUI's own: main 54,281)
     same("V_L9");
     // More than 4 pieces: the player's window's title again (ui_settext: dirty, the cache kept) with both shown.
     const unsigned title = word_at(r, recv(V_WIN) + UW_TEXT);
@@ -6529,14 +6548,14 @@ TEST(cv_a_widget_hidden_under_a_window_clears_none_of_it)
                 w.ones, w.changed);
     CHECK_EQ(w.changed, 0ul);
     CHECK_EQ(w.differ, 0ul);
-    CHECK(w.cycles <= 14956u + 4); // (U7's ceiling: 14,956 measured, main 256,713)
+    CHECK(w.cycles <= 14646u + 4); // (F1's ceiling, OOUI's own: main 248,683)
     same("V_L1 hidden");
     CHECK_EQ(ui(r, 'h', V_L7).substr(6), std::string("00"));
     w = watched_poll(r, 1, DLG_ALL);
     std::printf("  V_L7 hidden across its edge: %lu cycles, %lu ONE, %lu instructions with a cell changed\n", w.cycles,
                 w.ones, w.changed);
     CHECK_EQ(w.changed, 0ul);
-    CHECK(w.cycles <= 47130u + 4); // (U7's ceiling: 47,130 measured, main 255,174)
+    CHECK(w.cycles <= 46200u + 4); // (F1's ceiling, OOUI's own: main 247,144)
     CHECK(chars_at(r, 1, 14, 13, 6) != std::string("Left e"));
     same("V_L7 hidden");
     CHECK_EQ(ui(r, 's', V_L1).substr(6), std::string("00"));
@@ -6583,7 +6602,7 @@ TEST(cv_two_layers_a_widget_under_the_dialog_leaves_the_overlay_alone)
                 w.cycles, w.ones, w.changed, w.differ, w.frames);
     CHECK_EQ(w.changed, 0ul);
     CHECK_EQ(w.differ, 0ul);
-    CHECK(w.cycles <= 17676u + 4); // (U7's ceiling: 17,676 measured, main 45,003)
+    CHECK(w.cycles <= 17211u + 4); // (F1's ceiling, OOUI's own: main 43,631)
     same("V_L1");
     const std::vector<Area> strip = {{60, 9, 62, 18}}; // (review r1, F4) the shadow's right strip, never transparent
     cov_text(r, V_L4, "Q2 shade");
@@ -6592,7 +6611,7 @@ TEST(cv_two_layers_a_widget_under_the_dialog_leaves_the_overlay_alone)
                 w.cycles, w.ones, w.changed, w.cleared);
     CHECK_EQ(w.changed, 0ul);
     CHECK_EQ(w.cleared, 0ul);
-    CHECK(w.cycles <= 28163u + 4); // (U7's ceiling: 28,163 measured, main 41,737)
+    CHECK(w.cycles <= 27101u + 4); // (F1's ceiling, OOUI's own: main 40,365)
     CHECK_EQ(chars_at(r, 1, 60, 12, 2), std::string("Q2"));
     same("V_L4");
     // A menu down (the dialog made not modal, so the menu can come down): every base box joined, none cleared.
@@ -6608,7 +6627,7 @@ TEST(cv_two_layers_a_widget_under_the_dialog_leaves_the_overlay_alone)
                 w.cycles, w.ones, w.changed, w.cleared);
     CHECK_EQ(w.changed, 0ul);
     CHECK_EQ(w.cleared, 0ul);
-    CHECK(w.cycles <= 33534u + 4); // (U7's ceiling: 33,534 measured, main 48,526)
+    CHECK(w.cycles <= 32317u + 4); // (F1's ceiling, OOUI's own: main 46,216)
     CHECK_EQ(chars_at(r, 1, 60, 12, 2), std::string("Z3"));
     same("a menu down");
 }
@@ -6701,4 +6720,34 @@ TEST(cv_a_window_hidden_takes_its_child_window_with_it)
     CHECK_EQ(ui(r, 'D').substr(6), std::string("00"));
     poll(r);
     CHECK(cov_cells(r, 1) == drawn);
+}
+
+TEST(cv_a_repaint_s_figure_is_ooui_s_own)
+{
+    // (The covered repaint, review r1, F1) The cv_ cases' cycle ceilings hold watched_poll's figure, OOUI's own
+    // cycles: the interrupts taken inside its ui_polls are taken out, so where a tick lands moves it by nothing. Block
+    // 9, the backdrop and the dialog up, V_L1 under both given a new text, 8 times, each poll begun a different
+    // number of cycles after the last (0 to 7 x 1,013, about a tick's period, 7,160, all told): OOUI's own figure
+    // the same within 2 cycles each time; the span with the interrupts printed beside it.
+    CcpRig r;
+    REQUIRE(r.ok);
+    open_cov(r);
+    CHECK_EQ(ui(r, 's', V_BACK).substr(6), std::string("00"));
+    CHECK_EQ(ui(r, 's', V_DLG).substr(6), std::string("00"));
+    poll(r);
+    poll(r);
+    unsigned long lo = ~0ul, hi = 0, rlo = ~0ul, rhi = 0;
+    for (unsigned k = 0; k < 8; ++k)
+    {
+        r.run(k * 1013u);
+        cov_text(r, V_L1, k % 2 ? "Phase, odd!" : "Phase, even"); // (the same length: the same work)
+        const Watched w = watched_poll(r, 1, {});
+        std::printf("  begun %u cycles later: OOUI's own %lu cycles, %lu with %lu interrupts\n", k * 1013u, w.cycles, w.raw, w.irqs);
+        lo = std::min(lo, w.cycles);
+        hi = std::max(hi, w.cycles);
+        rlo = std::min(rlo, w.raw);
+        rhi = std::max(rhi, w.raw);
+    }
+    std::printf("  OOUI's own: %lu to %lu; with the interrupts: %lu to %lu\n", lo, hi, rlo, rhi);
+    CHECK(hi - lo <= 2);
 }

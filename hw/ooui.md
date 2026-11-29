@@ -2466,19 +2466,26 @@ before ([the outcome](#u3b-the-outcome)'s gaps): a clean widget drawn again in a
 windows over it, so hiding a window over a whole-screen backdrop draws the widgets under the backdrop there before
 the backdrop.
 
-**What it costs** (emulated cycles of OOUI's `ui_poll`s; "main", c331354d's OOUI against the same scene):
+**What it costs** (emulated cycles of OOUI's `ui_poll`s, its own: *review r1, F1,* the interrupts taken inside them
+are taken out, from each one's first cycle, 7 before OODOS's `IRQ`, to its `RTI`'s last, so where a tick lands moves
+no figure; "main", c331354d's OOUI against the same scene):
 
-| UITBAR's blocks 9 and 10 | Main | Now | The ceiling held (U7: + 4) |
+| UITBAR's blocks 9 and 10 | Main | Now | The ceiling held (+ 4) |
 | --- | --- | --- | --- |
-| A label under the backdrop and the dialog changed (OO-Amp's marquee) | 161,479, 4 `ONE` | 14,737, 1 `ONE` | 14,741 |
-| The second window hidden over the backdrop (its 9 rows drawn again) | 467,933, 7,912 `EMIT` | 268,907, 3,184 `EMIT` | 268,911 |
-| A label across the dialog's left edge (one piece) | 40,719 | 15,666 | 15,670 |
-| A label across the dialog (two pieces) | 53,469 | 40,953 | 40,957 |
-| A label under the dialog and the second window | 55,963 | 15,341 | 15,345 |
-| A label hidden under the dialog | 256,713 | 14,956 | 14,960 |
-| A label hidden across its edge | 255,174 | 47,130 | 47,134 |
-| Two layers: a label under the dialog | 45,003 | 17,676 | 17,680 |
-| Two layers: a label under its shadow; with a menu down | 41,737; 48,526 | 28,163; 33,534 | 28,167; 33,538 |
+| A label under the backdrop and the dialog changed (OO-Amp's marquee) | 156,844, 4 `ONE` | 14,656, 1 `ONE` | 14,660 |
+| The second window hidden over the backdrop (its 9 rows drawn again) | 452,958, 7,912 `EMIT` | 260,567, 3,184 `EMIT` | 260,571 |
+| A label across the dialog's left edge (one piece) | 39,347 | 15,586 | 15,590 |
+| A label across the dialog (two pieces) | 51,650 | 39,671 | 39,675 |
+| A label under the dialog and the second window | 54,281 | 15,493 | 15,497 |
+| A label hidden under the dialog | 248,683 | 14,646 | 14,650 |
+| A label hidden across its edge | 247,144 | 46,200 | 46,204 |
+| Two layers: a label under the dialog | 43,631 | 17,211 | 17,215 |
+| Two layers: a label under its shadow; with a menu down | 40,365; 46,216 | 27,101; 32,317 | 27,105; 32,321 |
+
+`cv_a_repaint_s_figure_is_ooui_s_own` holds the method: the first row's poll begun 0 to 7 x 1,013 cycles later (about
+a tick's period all told) is 13,888 cycles of OOUI's own every time, while the span with its interrupts (2 or 3)
+runs 14,198 to 14,981. (The ceilings set at U7, before F1, held the span, and moved by about 160 cycles with
+origin/main's merge alone.)
 
 Block 8 (90 records, nothing covered), S1-S3's cases, their ceilings unchanged and held: one label dirty 11,990 to
 12,493 (`COVER`'s look at the window list), a track's start 209,149 to 218,514, 26 track labels 140,644 to 148,781,
