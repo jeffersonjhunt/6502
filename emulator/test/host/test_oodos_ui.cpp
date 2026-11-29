@@ -6177,6 +6177,15 @@ namespace
             s += static_cast<char>(vid(r).card_peek(m + row * 160u + (col + i) * 2u));
         return s;
     }
+    /// OOUI's cells in layer `layer`'s map, as base_cells gives them, but every column of layer 1: in blocks 9 and
+    /// 10 layer 1 is OOUI's alone (the program's replies are on layer 0's first columns, which base_cells skips).
+    std::string cov_cells(CcpRig &r, unsigned layer)
+    {
+        if (layer == 0)
+            return base_cells(r, 0);
+        const std::vector<uint8_t> v = area_cells(r, 1, {{0, 0, 80, 30}});
+        return std::string(v.begin(), v.end());
+    }
     /// Block 9 or 10 opened and drawn, the pointer out of the way (bottom left, on the player's window).
     void open_cov(CcpRig &r, uint8_t block = BLK_COV)
     {
@@ -6253,17 +6262,17 @@ TEST(cv_every_box_is_repaired_on_the_overlay_pass)
     const auto redrawn = [&] {
         CHECK_EQ(ui(r, 'D').substr(6), std::string("00"));
         poll(r);
-        return base_cells(r, 1);
+        return cov_cells(r, 1);
     };
     const std::string want = redrawn();
     for (uint8_t h : {V_L2, V_L3, V_L4, V_L5})
         CHECK_EQ(ui(r, 'd', h).substr(6), std::string("00"));
     poll(r);
-    CHECK(base_cells(r, 1) == want);
+    CHECK(cov_cells(r, 1) == want);
     for (uint8_t h = V_L1; h <= V_L9; ++h)
         CHECK_EQ(ui(r, 'd', h).substr(6), std::string("00"));
     poll(r);
-    CHECK(base_cells(r, 1) == want);
+    CHECK(cov_cells(r, 1) == want);
 }
 
 TEST(cv_a_clipped_repair_skips_its_clipped_rows)
@@ -6286,10 +6295,10 @@ TEST(cv_a_clipped_repair_skips_its_clipped_rows)
     // Each record drawn (ONE) its box's 9 rows at most, 80 cells each: 720 EMITs a record. (Every row: 7,912.)
     CHECK(w.emits <= w.ones * 9 * 80);
     CHECK(w.cycles <= 268907u + 4); // (the covered repaint's ceiling, U7: 268,907 measured, main 467,933)
-    const std::string drawn = base_cells(r, 1);
+    const std::string drawn = cov_cells(r, 1);
     CHECK_EQ(ui(r, 'D').substr(6), std::string("00"));
     poll(r);
-    CHECK(base_cells(r, 1) == drawn);
+    CHECK(cov_cells(r, 1) == drawn);
 }
 
 namespace
@@ -6395,10 +6404,10 @@ TEST(cv_a_widget_under_a_window_draws_no_cell_of_it)
     CHECK_EQ(ui(r, 'D').substr(6), std::string("00"));
     poll(r);
     CHECK(spr_bytes(r, 1) == thumb);
-    const std::string drawn = base_cells(r, 1);
+    const std::string drawn = cov_cells(r, 1);
     CHECK_EQ(ui(r, 'D').substr(6), std::string("00"));
     poll(r);
-    CHECK(base_cells(r, 1) == drawn);
+    CHECK(cov_cells(r, 1) == drawn);
 }
 
 TEST(cv_a_widget_partly_under_windows_draws_only_what_shows)
@@ -6418,10 +6427,10 @@ TEST(cv_a_widget_partly_under_windows_draws_only_what_shows)
     poll(r);
     poll(r);
     const auto same = [&](const char *what) {
-        const std::string drawn = base_cells(r, 1);
+        const std::string drawn = cov_cells(r, 1);
         CHECK_EQ(ui(r, 'D').substr(6), std::string("00"));
         poll(r);
-        const std::string want = base_cells(r, 1);
+        const std::string want = cov_cells(r, 1);
         const bool ok = want == drawn;
         if (!ok)
         {
@@ -6430,7 +6439,7 @@ TEST(cv_a_widget_partly_under_windows_draws_only_what_shows)
                 if (want[i] != drawn[i])
                 {
                     ++n;
-                    std::printf(" %zu,%zu%s %02x/%02x", (i % 134) / 2 + 13, i / 134, i % 2 ? "a" : "", drawn[i] & 0xFF, want[i] & 0xFF);
+                    std::printf(" %zu,%zu%s %02x/%02x", (i % 160) / 2, i / 160, i % 2 ? "a" : "", drawn[i] & 0xFF, want[i] & 0xFF);
                 }
             std::printf("\n");
         }
@@ -6489,10 +6498,10 @@ TEST(cv_a_widget_hidden_under_a_window_clears_none_of_it)
     poll(r);
     poll(r);
     const auto same = [&](const char *what) {
-        const std::string drawn = base_cells(r, 1);
+        const std::string drawn = cov_cells(r, 1);
         CHECK_EQ(ui(r, 'D').substr(6), std::string("00"));
         poll(r);
-        const bool ok = base_cells(r, 1) == drawn;
+        const bool ok = cov_cells(r, 1) == drawn;
         if (!ok)
             std::printf("  %s: the cells aren't ui_redraw's\n", what);
         CHECK(ok);
@@ -6543,10 +6552,10 @@ TEST(cv_two_layers_a_widget_under_the_dialog_leaves_the_overlay_alone)
     poll(r);
     poll(r);
     const auto same = [&](const char *what) {
-        const std::string b = base_cells(r, 0), o = base_cells(r, 1);
+        const std::string b = base_cells(r, 0), o = cov_cells(r, 1);
         CHECK_EQ(ui(r, 'D').substr(6), std::string("00"));
         poll(r);
-        const bool ok = base_cells(r, 0) == b && base_cells(r, 1) == o;
+        const bool ok = base_cells(r, 0) == b && cov_cells(r, 1) == o;
         if (!ok)
             std::printf("  %s: the maps aren't ui_redraw's\n", what);
         CHECK(ok);
