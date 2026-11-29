@@ -6662,3 +6662,23 @@ TEST(cv_a_sibling_window_shown_over_a_covered_label_is_drawn)
     poll(r);
     CHECK(cov_cells(r, 1) == drawn);
 }
+
+TEST(cv_a_window_hidden_takes_its_child_window_with_it)
+{
+    // (The covered repaint, review r1, F3) TRIM takes from a hidden record's place the windows over it, but none
+    // inside the record: DAMAGE runs before the record is hidden, so a child window's entry still shows, and taken
+    // as a cover it would keep its cells out of the damage, left on screen after its window went. Block 9, the
+    // second window made the dialog's child (cv_a_window_shown_draws_its_child_window's), the dialog hidden: the
+    // first DAMAGE since ui_open; nothing of the child left, OOUI's cells as ui_redraw draws them.
+    CcpRig r;
+    REQUIRE(r.ok);
+    open_with_a_child_window(r);
+    CHECK_EQ(ui(r, 'h', V_DLG).substr(6), std::string("00"));
+    poll(r);
+    const std::string drawn = cov_cells(r, 1), gone = chars_at(r, 1, 41, 12, 12);
+    std::printf("  the child's top row once its window was hidden: %s\n", gone.c_str());
+    CHECK(gone.find("Second") == std::string::npos);
+    CHECK_EQ(ui(r, 'D').substr(6), std::string("00"));
+    poll(r);
+    CHECK(cov_cells(r, 1) == drawn);
+}
