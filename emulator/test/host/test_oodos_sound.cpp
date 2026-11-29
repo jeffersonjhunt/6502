@@ -2679,12 +2679,12 @@ TEST(sn_status_s_block_is_its_own_reply_s_with_the_frame_s_between)
 
 TEST(the_interface_is_18)
 {
-    // OOLIB's interface pin: function 80's FT_INFO (L3TEST's F) answers interface 22 and its areas, $2F: frame and
+    // OOLIB's interface pin: function 80's FT_INFO (L3TEST's F) answers interface 23 and its areas, $2F: frame and
     // timing, input, sound, DMA and the serial line.
     CcpRig r;
     REQUIRE(r.ok);
     open(r, "2");
-    CHECK_EQ(command(r, 'F', "F"), std::string("16 2F"));
+    CHECK_EQ(command(r, 'F', "F"), std::string("17 2F"));
 }
 
 // --- F3 (OODOS 0.22, interface 21): function 82's loads from a file, the transfer framework's sound row -------------
