@@ -28,6 +28,10 @@ BP = "backplane/bios/backplane.inc"
 UNWRITTEN = "docs/tools/unwritten.txt"
 UTILS = "oodos/utils"
 CCP = "oodos/sys/ccp.s"
+SYSINC = "oodos/sys/sys.inc"
+APPA = "docs/oodos-programmers-guide/appendix-a-errors.md"
+APPD = "docs/oodos-programmers-guide/appendix-d-function-summary.md"
+PG8 = "docs/oodos-programmers-guide/08-game-services.md"
 
 # A utility entry as the template has it, for a command that isn't one.
 FROB = """
@@ -97,7 +101,7 @@ def copy_tree(dest):
     ignore = shutil.ignore_patterns("build", "__pycache__")
     for d in ("docs", "hw", UTILS):
         shutil.copytree(os.path.join(REPO, d), os.path.join(dest, d), ignore=ignore)
-    for f in sorted({"AGENTS.md", "README.md", INC, BP, CCP} | links_out(REPO)):
+    for f in sorted({"AGENTS.md", "README.md", INC, BP, CCP, SYSINC} | links_out(REPO)):
         src = os.path.join(REPO, f)
         if os.path.isdir(src):
             os.makedirs(os.path.join(dest, f), exist_ok=True)  # a link to a directory: it need only exist
@@ -153,6 +157,12 @@ def drop_line(root, rel, pattern):
         raise AssertionError(f"no line {pattern!r} in {rel}")
     with open(path, "w", encoding="utf-8") as f:
         f.writelines(kept)
+
+
+def oolib_iface(root):
+    """sys.inc's OOLIB_IFACE in the copy, so a case needn't name a version the books change."""
+    with open(os.path.join(root, SYSINC), encoding="utf-8") as f:
+        return int(re.search(r"^OOLIB_IFACE\s*=\s*(\d+)", f.read(), re.M).group(1))
 
 
 def drop_listings(root):
@@ -345,6 +355,21 @@ CASES = [
     ("an index naming an anchor that isn't there",
      lambda r: edit(r, "docs/index/functions.json", '"anchor": "bdos-9"', '"anchor": "bdos-999"'),
      "anchor bdos-999 isn't in oodos-programmers-guide/07-function-reference.md"),
+    ("appendix A's unassigned numbers with 77-97 back in them (guard D1)",
+     lambda r: edit_re(r, APPA, r"the unassigned 61–71, \d+–97 and", "the unassigned 61–71, 77–97 and"),
+     "listed but not free"),
+    ("appendix D's unassigned numbers missing one (guard D1)",
+     lambda r: edit_re(r, APPD, r"the unassigned 61-71, 86-97 and", "the unassigned 61-71, 87-97 and"),
+     "free but not listed"),
+    ("a reserved number given a function in oodos.inc (guard D1)",
+     lambda r: edit(r, INC, "F_PARSE         = 152", "F_PARSE         = 152\nO_RESERVED      = 79"),
+     "79 is reserved, but oodos.inc names it O_RESERVED"),
+    ("chapter 8's current interface version behind sys.inc's (guard D2)",
+     lambda r: edit_re(r, PG8, r"\*\*The current interface version is \d+\*\*",
+                       "**The current interface version is 22**"),
+     "says the current interface version is 22"),
+    ("chapter 8's table of versions short of sys.inc's (guard D2)",
+     lambda r: drop_line(r, PG8, rf"^\| {oolib_iface(r)} \| "), "the table of interface versions ends at"),
     ("no function numbers in oodos.inc",
      lambda r: edit(r, INC, "; BDOS functions", "; (no functions)"), "examined no function numbers in oodos.inc"),
     ("no I/O equates in backplane.inc",
