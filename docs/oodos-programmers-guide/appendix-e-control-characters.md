@@ -32,7 +32,7 @@ may be anywhere in the line, and a key typed goes in at the cursor.
 
 - The line ends at CR or LF wherever the cursor is, the whole line taken, and becomes the previous line.
 - Any other control character is part of the line, shown as `^` and its letter, two columns.
-- A key past the buffer's size is dropped with a bell.
+- A key past the buffer's size is dropped, and a BEL written (silent on the screen: [below](#the-vt52-subset)).
 - The line is shown on rows of the console's width, never in its last column. Typing at a full row's end starts a
   new row; a move before the row's start types the line again on a new row.
 
@@ -46,7 +46,7 @@ may be anywhere in the line, and a key typed goes in at the cursor.
 - **Anywhere else** a ^C is a key like any other: functions 1, 6 and 11 return it, and the output functions keep it
   for the next read. A program that wants ^C to stop it sets bit 0 of the console mode and asks function 11.
 - **Bit 3 of the console mode** turns the ending off: a ^C in an empty line is a character, and after a ^S it
-  rings the bell.
+  writes a BEL.
 
 ## ^S, ^Q and ^P
 
@@ -57,10 +57,10 @@ Before each character functions 2, 9 and 111 write, the BDOS looks at the keyboa
 |---|---|---|
 | ^S | `$13` | stops the output, until ^Q |
 | ^Q | `$11` | goes on after a ^S; on its own, dropped |
-| ^P | `$10` | dropped; printer echo on (with a bell) or off only after a ^S (below) or in function 10's line |
+| ^P | `$10` | dropped; printer echo on (with a BEL) or off only after a ^S (below) or in function 10's line |
 
 While the output is stopped, ^Q goes on, ^C ends the program, ^P turns printer echo over and stays stopped, and any
-other key rings the bell and is dropped. **Printer echo** sends what functions 1, 2, 9, 10 and 111 put on the
+other key writes a BEL and is dropped. **Printer echo** sends what functions 1, 2, 9, 10 and 111 put on the
 console to LST: as well, but not raw output (console mode bit 2), nor function 6's. Bit 1 of the console mode turns
 the handling of all three off ([chapter 4](04-console-devices-scb.md#console-modes)).
 
@@ -73,7 +73,7 @@ The screen takes these, written by any console function:
 | CR (`$0D`) | the cursor to column 0 |
 | LF (`$0A`) | down a line, the screen scrolling at the bottom |
 | BS (`$08`) | back a column |
-| BEL (`$07`) | nothing yet: no bell |
+| BEL (`$07`) | nothing on the screen: the console has no bell, and keeps none at OODOS 1.0 (the interface audit's Q13). The serial line sends it as it is. A program that wants a sound asks function 82's `SN_BEEP` ([function 82](07-function-reference.md#bdos-82)) |
 | ESC A, ESC B, ESC C, ESC D | the cursor up, down, right, left, stopping at the edge |
 | ESC H | the cursor home, the top left |
 | ESC J | erase to the end of the screen |
