@@ -2,14 +2,15 @@
 ; a 7-byte stub each, in ui/uiimp.inc's order, which ui_load fills as JSR
 ; FARCALL, the block, the call's address in it, RTS. Until then each says
 ; UX_VERSION, carry set: a call before ui_load goes nowhere. After them,
-; UI_NOIMP (the review's F1): resident with the stubs, so what ui_load gave a
-; later bank outlives an overlay that ran ui_load (hw/ooui.md, "Overlays").
+; UI_NOIMP and UI_BANKIF (the review's F1, F2): resident with the stubs, so
+; what ui_load gave outlives an overlay that ran ui_load (hw/ooui.md,
+; "Overlays").
 
         .setcpu "65C02"
         .include "oodos.inc"
         .include "ooui.inc"
         .include "../ui/uiimp.inc"
-        .export UI_STUBS, UI_NOIMP
+        .export UI_STUBS, UI_NOIMP, UI_BANKIF
 
 .macro UIENT name
         .export name
@@ -35,3 +36,9 @@ UI_NOIMP:
         tax
         sec
         rts
+.assert * - UI_NOIMP = UI_NOIMP_LEN, error, "UI_NOIMP is UI_NOIMP_LEN bytes"
+
+; (The review's F2) the loaded bank's interface version (its +4), which
+; ui_load sets: here, so a program sees it after an overlay that ran ui_load
+; is gone. At UI_NOIMP + UI_NOIMP_LEN.
+UI_BANKIF: .byte 0

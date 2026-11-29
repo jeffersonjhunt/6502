@@ -12,7 +12,8 @@
 ;              user 0: OOUI.BNK loaded and the stubs filled. After GX_INIT,
 ;              before ui_open. Refusals: UX_STATE, UX_BUSY, UX_LOAD,
 ;              UX_VERSION, UX_MEMORY, UX_GX (uiprog/uiload.s says when).
-;              UI_BANKIF then holds the bank's interface version (its +4).
+;              UI_BANKIF then holds the bank's interface version (its +4; in
+;              uistub.s with the stubs, after UI_NOIMP).
 ;
 ; Phase U1 built the core and the text backend: the desktop, windows,
 ; panels, labels, buttons, check boxes, the menu bar and its menus, focus,

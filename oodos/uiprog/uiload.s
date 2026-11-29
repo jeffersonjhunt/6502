@@ -27,9 +27,9 @@
         .include "oolib.inc"
         .include "ooui.inc"
         .include "../ui/uiimp.inc"
-        .import UISTATE, UI_STUBS, UI_NOIMP
+        .import UISTATE, UI_STUBS, UI_NOIMP, UI_BANKIF
         .importzp UIP
-        .export ui_load, UI_BLOCKS, UI_BANKIF
+        .export ui_load, UI_BLOCKS
 
 UB_FORMAT       = 2                    ; mkbank.py's header (UI_IFACE 3)
 UB_MAXBLK       = 4                    ; a bank's blocks: 1 to 4 (the header's four slots)
@@ -88,7 +88,6 @@ DEFFCB_LEN = * - DEFFCB
         .data
 lflag:  .byte   0                      ; 1: loaded (the program part's DATA, not UISTATE's)
 UI_BLOCKS: .res UB_MAXBLK              ; OOUI's blocks, A, B, C (and D), 0 past the bank's (for a debugger, and the tests)
-UI_BANKIF: .byte 0                     ; the loaded bank's interface version (its +4: ooui.inc)
 
         .code
 
