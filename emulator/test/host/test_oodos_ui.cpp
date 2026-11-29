@@ -3045,6 +3045,8 @@ TEST(ui_load_s_refusals_leave_nothing_taken)
     refused(&f, "uitest", 'N', UX_VERSION_, "no block");
     f[5] = 2;
     refused(&f, "uitest", 'N', UX_LOAD_, "two blocks, a call in the third");
+    f[5] = 1; // (the review's F5) one block, its calls in B and C: refused by HEADOK's entry check, nothing taken
+    refused(&f, "uitest", 'N', UX_LOAD_, "one block, calls in the other two");
     f = bnk();
     f[3] = 1;
     refused(&f, "uitest", 'N', UX_LOAD_, "format 1");
@@ -3068,6 +3070,33 @@ TEST(ui_load_s_refusals_leave_nothing_taken)
     CHECK_EQ(free_blocks(r), all - 3);
     CHECK_EQ(ac(ui(r, 'L', 1)), hex2(UX_BUSY_) + "01");
     CHECK_EQ(ui(r, 'o', BLK_MAIN).substr(6), std::string("00"));
+}
+
+TEST(a_four_block_bank_loads_takes_four_blocks_and_the_warm_boot_frees_them)
+{
+    // (The review's F5) a bank of UB_MAXBLK (4) blocks: OOUI.BNK with slot D a copy of slot C (+34-41: C's image
+    // and fixups again; no call names D). ui_load takes four blocks, UI_BLOCKS + 3 the fourth, and OOUI opens and
+    // draws as ever; the warm boot frees all four.
+    std::vector<uint8_t> f = bnk();
+    REQUIRE(f[5] == 3);
+    f[5] = 4;
+    std::copy(f.begin() + 26, f.begin() + 34, f.begin() + 34);
+    CcpRig r;
+    REQUIRE(r.ok);
+    r.put_m({{BNK_USER, "OOUI    BNK", f}});
+    start_ui(r, "uitest", 'N');
+    const unsigned all = free_blocks(r);
+    CHECK_EQ(ui(r, 'L', 1).substr(6), std::string("00"));
+    CHECK_EQ(free_blocks(r), all - 4);
+    CHECK(r.phys(lab("UI_BLOCKS") + 3u) != 0);
+    CHECK(r.phys(lab("UI_BLOCKS") + 3u) != r.phys(lab("UI_BLOCKS") + 2u));
+    CHECK_EQ(ui(r, 'o', BLK_MAIN).substr(6), std::string("00"));
+    poll(r);
+    CHECK_EQ(frame_hash(r), read_golden().at("window"));
+    ui(r, '!');
+    r.run(ms(200));
+    start_ui(r, "uitest", 'N');
+    CHECK_EQ(free_blocks(r), all);
 }
 
 TEST(ui_load_zeroes_uistate_and_the_warm_boot_frees_the_blocks)
