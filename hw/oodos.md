@@ -405,7 +405,8 @@ CONOST, AUXIST, AUXOST, DEVTBL, DEVINI, DRVTBL, MULTIO, FLUSH, MOVE, TIME, SELME
 - **The screen:** cold boot sets the font (from flash block 30), the palette and the card's registers as the ROM's
   VINIT does. The cursor is the cell's attribute while it's there, black on light grey and blinking, so the
   character under it stays; a character in the last column wraps; ESC E clears and homes; ESC Y past the edge
-  stops at it; BEL and DEL do nothing for now.
+  stops at it; DEL does nothing. *(Since OODOS 0.17 BEL rings the sound card's bell, crt.s's BELL through sound.s's
+  SBELL: SOUND_BELL to a revision 3 card that is up, not waited for; nothing without one.)*
 
 
 ## Real-time clock ##
@@ -6327,7 +6328,8 @@ and `docs/iface-audit` (the books).
 - **Function 72's +2-3** is function 50's BIOS interface version (Q2): 1.0 at OODOS 1.0, raised when a BIOS function
   is added; 0.9 before. **"The BIOS jump table"** freezes function 50's numbers 0-29, their registers and their
   returns, DEVTBL's table and DRVTBL's and SELDSK's DPHs among them (Q3, F14); the table at `$F800` itself is
-  OODOS's.
+  OODOS's. DEVTBL's rule is its 0 terminator, not its count (review F3): a later OODOS may add a device. DEVICE
+  (device.s's `NDEVMAX` 4, a 32-byte copy) shows four at most: a limit of the utility, not of the interface.
 - **Banks 9-B stay the program's unmanaged RAM** (Q4, O7): functions 53-58 don't hand them out; 72's +6-7 stays
   320 KB. GX_STAGE, GW-BASIC's far4.s and OO-Amp rely on it.
 - **SHELL and ENVIRON are left out of 1.0** (Q5, O11), with no OODOS interface ([GW-BASIC's list](#gw-basic)).
@@ -6342,7 +6344,11 @@ and `docs/iface-audit` (the books).
 - **Function 83's `DM_` shorthands are kept**, frozen, beside `DM_MOVE` (Q9).
 - **UISTATE 2,048 bytes, OOUI.BNK up to 4 blocks, `UV_Y` 2 bytes** (Q10, Q11): [ooui.md](ooui.md#the-10-interface-audit-ui_iface-3).
 - **`OF_NOT816` accepted** by the CCP and function 59 on the OO-1's 65C02 (Q12).
-- **BEL is silent at 1.0**, and documented so: a program beeps by function 82's `SN_BEEP` (Q13).
+- **BEL rings the sound card's bell at 1.0** (Q13, **reversed** by the owner, 2026-11-29, at the branch's review,
+  F1): crt.s's BELL sends SOUND_BELL to a revision 3 card that is up (sound.s's SBELL), not waited for, and nothing
+  sounds without one; test_oodos_sound's `a_bel_rings_the_card_s_bell` guards it. Q13 had recommended a silent BEL
+  from appendix E's "nothing yet", text written before the sound card became a device and gave the console a
+  bell; the code rang it all along, and chapter 8 said so. A program that wants its own tone uses `SN_BEEP`.
 - **OOLIB's linked library is frozen as a source API**, and as binary only through OOUI.BNK's imports; the retired
   names went first (Q14).
 - **No renumbering of versions at 1.0** (Q15): 1.0 reports the last raise (24, `UI_IFACE` 3).
@@ -6391,20 +6397,21 @@ only grow": its "FARCALL and common memory's table" and "the BIOS's jump table" 
 > **It covers:**
 > - the BDOS functions 0-60, 72-85, 98-112 and 152, with the calling convention, the entries and the unassigned and
 >   reserved numbers;
-> - OOLIB's 78, 80, 81, 82, 83 and 85, with FT_INFO's fields, the OA_, FC_ and FK_ bits, the event-area layouts 1
+> - OOLIB's 80, 81, 82, 83 and 85, and OODOS's 78 (the random source), with FT_INFO's fields, the OA_, FC_ and FK_ bits, the event-area layouts 1
 >   and 2 (2 final), the EQ_ events, the EK_ and SK_ kinds, the hook rules, the W1 contract, the endpoints and the
 >   lent buffer;
 > - function 82's records (`SN_IDENTIFY`, `SN_TSTATUS`, `SN_TINFO`, `SN_MSTATUS`, `SN_VIS`, `SN_SIDREGS`,
 >   `SN_LEVELS`) and the `SK_` codes, which are OODOS's interface whatever the card's firmware: a later firmware
 >   keeps them, or OODOS translates;
 > - FARCALL's calling sequence via 72's +8-9, and `$F800-$FFFF` as OODOS's;
-> - function 50's BIOS numbers 0-29, their registers and their returns: DEVTBL's table (8-byte entries, four, then
->   a 0), DRVTBL's 16 words and SELDSK's DPHs (the table at `$F800` itself is OODOS's);
+> - function 50's BIOS numbers 0-29, their registers and their returns: DEVTBL's table (8-byte entries ended by a 0
+>   name byte: a program walks to the 0 and never assumes four, and a later OODOS may add a device at the end, with
+>   the next vector bit down), DRVTBL's 16 words and SELDSK's DPHs (the table at `$F800` itself is OODOS's);
 > - OOUI: `UI_IFACE`'s calls, ooui.inc's records, events and errors, the `OOUI.BNK` format, and OOUI's OOLIB imports;
 > - OOLIB's linked library as a source API;
 > - the program formats: the 16-byte header, `.PRL`, the RSX prefix and table, overlays, the base page, the zero page
 >   split and the 65C816 rules;
-> - the error codes and modes, the SCB offsets, the control characters, VT52 (ANSI on serial), the device names and
+> - the error codes and modes, the SCB offsets, the control characters (BEL ringing the sound card's bell), VT52 (ANSI on serial), the device names and
 >   vector bits, and the version reports (12, 72, 77, `FT_INFO`, `SN_IDENTIFY`, `OOUI.BNK`'s +4).
 >
 > **It doesn't cover:** OODOS.SYS's segments, system.inc, cycle timing, the ROM BIOS's entries, or the emulator.
