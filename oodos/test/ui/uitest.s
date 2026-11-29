@@ -890,6 +890,10 @@ blk_cov2: .word AREA, cov
         UI_WINDOW  V_DLG, V_DESK, 20, 8, 40, 10, "Dialog", UF_OVERLAY | UF_MODAL | UF_HIDDEN
         UI_BUTTON  V_OK, V_DLG, 14, 6, 10, "&OK", 0
         UI_WINDOW  V_DLG2, V_DESK, 50, 14, 20, 8, "Second", UF_OVERLAY | UF_HIDDEN
+; (U6) a menu bar, hidden till the test shows it, for a drop-down down.
+        _UI_REC    V_BAR, UT_MENUBAR, UI_NONE, 0, 0, 0, 1, UF_HIDDEN, 0, 0, 0, 0
+        UI_MENU    V_MENU, V_BAR, "&Menu"
+        UI_ITEM    V_I1, V_MENU, "An item", 0, 0, 0
         UI_END     cov
 
         UI_BEGIN u3b

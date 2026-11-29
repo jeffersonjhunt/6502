@@ -24,10 +24,10 @@ CENT:   stx     xsx
 
         .segment "CRODATA"
 CTAB:
-        .word   DF1, DF2, DIDLE, FILLROWS, PASS, HIT, MARGIN, SHOWS, CSET, CCLR, GLYPHS, TRIM
-.assert * - CTAB = XC_TRIM + 2, error, "CTAB in XC_* order"
+        .word   DF1, DF2, DIDLE, FILLROWS, PASS, HIT, MARGIN, SHOWS, CSET, CCLR, GLYPHS, TRIM, SHJOIN
+.assert * - CTAB = XC_SHJOIN + 2, error, "CTAB in XC_* order"
         .import FILLROWS                ; uipick.s's: the picker's shown rows into prbuf (U3a, E3)
-        .import PASS, HIT, MARGIN, SHOWS, CSET, CCLR, TRIM ; uicache.s's: the position cache's walks (S2)
+        .import PASS, HIT, MARGIN, SHOWS, CSET, CCLR, TRIM, SHJOIN ; uicache.s's: the position cache's walks (S2)
         .import GLYPHS                  ; uiglyph.s's: OOUI's font and glyphs (S3-0)
 
         .segment "CCODE"

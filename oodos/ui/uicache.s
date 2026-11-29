@@ -26,7 +26,7 @@
         .include "ooui.inc"
         .include "ui.inc"
 
-        .export PASS, HIT, MARGIN, SHOWS, CSET, CCLR, CFILL, FRONT, TRIM, cx0, cy0, cx1, cy1, cfl
+        .export PASS, HIT, MARGIN, SHOWS, CSET, CCLR, CFILL, FRONT, TRIM, SHJOIN, cx0, cy0, cx1, cy1, cfl
         .import tc, tr                  ; uislider.s's: the thumb's first cell (SHOWS's)
 
 CMAX    = UI_MAXREC + DLG_RECS          ; the records: the table's and the dialogs'
@@ -639,6 +639,124 @@ TRIM:   sta     cth
         bra     @p
 @whole: ldx     tbx
         XGO     FARA, XA_BOXADD
+@r:     rts
+
+; (The covered repaint, U6) Two layers (XC_SHJOIN: A's PAINT, after the
+; overlay's own boxes were cleared): the base's boxes joined to the
+; overlay's, so what the overlay draws from the base is drawn again, not
+; cleared: only where a base box meets a strip of a shown overlay window's
+; shadow (whose cells are the base's characters: SHADOW), from the cache,
+; the strips taken whole (its right, the corner with it, and below); every
+; base box whole when the cache is stale, the window list too long, or a
+; menu is down (its drop-down's shadow: no entry in the cache).
+SHJOIN: lda     #UQ_CSTALE
+        bit     uany
+        bne     @all
+        lda     wn
+        cmp     #UI_WINS + 1
+        bcs     @all
+        lda     umenu
+        cmp     #UI_NONE
+        bne     @all
+        stz     cwi
+@w:     ldx     cwi
+        cpx     wn
+        bcc     @nw
+        rts
+@nw:    inc     cwi
+        ldy     wl,x
+        lda     cfl,y                   ; shown, on the overlay, casting a shadow
+        cmp     #CF_OVER | CF_SHAD
+        bne     @w
+        phy
+        ldy     #TM_SHADOWX             ; the strips' ends: the window's, and its shadow's
+        lda     (UIT),y
+        sta     cq
+        iny
+        lda     (UIT),y
+        ply
+        clc
+        adc     cy1,y
+        bcc     @y
+        lda     #$FF
+@y:     sta     cq + 3
+        lda     cq
+        clc
+        adc     cx1,y
+        bcc     @x
+        lda     #$FF
+@x:     sta     cq + 2
+        lda     cx1,y                   ; its right: from its end, its rows to the shadow's
+        sta     cq
+        lda     cy0,y
+        sta     cq + 1
+        jsr     SJ
+        lda     cx0,y                   ; below: its columns to the shadow's, from its end
+        sta     cq
+        lda     cy1,y
+        sta     cq + 1
+        jsr     SJ
+        bra     @w
+@all:   ldx     #0                      ; every base box
+@a:     stx     cpi
+        lda     udmg,x
+        cmp     udmg + 2,x
+        bcs     @an
+        ldy     #0
+@c:     lda     udmg,x
+        sta     er,y
+        inx
+        iny
+        cpy     #4
+        bne     @c
+        ldx     #4
+        XGO     FARA, XA_BOXADD
+@an:    lda     cpi
+        clc
+        adc     #8
+        tax
+        cpx     #8 * UI_BOXES
+        bcc     @a
+@r:     rts
+
+; cq (a strip) and each base box that meets it, the part they share joined
+; to the overlay's boxes (XA_BOXADD, X 4). Keeps Y.
+SJ:     ldx     #0
+@b:     stx     cpi
+        cpx     udend
+        bcs     @r
+        lda     udmg,x                  ; (an empty box: c0 not before c1)
+        cmp     udmg + 2,x
+        bcs     @n
+        lda     udmg,x                  ; the greater starts, the lesser ends
+        cmp     cq
+        bcs     @1
+        lda     cq
+@1:     sta     er
+        lda     udmg + 1,x
+        cmp     cq + 1
+        bcs     @2
+        lda     cq + 1
+@2:     sta     er + 1
+        lda     udmg + 2,x
+        cmp     cq + 2
+        bcc     @3
+        lda     cq + 2
+@3:     sta     er + 2
+        lda     udmg + 3,x
+        cmp     cq + 3
+        bcc     @4
+        lda     cq + 3
+@4:     sta     er + 3
+        phy
+        ldx     #4                      ; (BOXADD adds nothing empty)
+        XGO     FARA, XA_BOXADD
+        ply
+@n:     lda     cpi
+        clc
+        adc     #8
+        tax
+        bra     @b
 @r:     rts
 
 ; (U3, U4) Dirty record ph (PREC's: RECT placed it, ce its entry, the cache

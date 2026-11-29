@@ -113,6 +113,7 @@ XC_CSET         = 16
 XC_CCLR         = 18                   ; (S2, round 8) every entry hidden: ui_open's
 XC_GLYPHS       = 20                   ; (S3-0) uiglyph.s's GLYPHS: ui_open's
 XC_TRIM         = 22                   ; (the covered repaint, U5) uicache.s's TRIM: DAMAGE's place less what covers it
+XC_SHJOIN       = 24                   ; (U6) uicache.s's SHJOIN: two layers, the base's boxes joined to the overlay's
 PR_ROWS         = 16                   ; uirows.s's prbuf: the picker's rows shown
 PR_LEN          = 40                   ;   each one's text with its 0, as uipick.s's rowbuf
 .global prtop, prn, prsty, prbuf, PROFS, PROWS

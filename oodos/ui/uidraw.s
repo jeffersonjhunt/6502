@@ -448,31 +448,18 @@ PAINT:  lda     ususp
         lda     uover
         cmp     #UI_NONE
         beq     @same
-        ldx     #0                      ; its own layer: its boxes, which the base's join (shadows; B5:
-@j:     stx     obx                     ;   each of the base's)
-        ldy     #0
-@jc:    lda     udmg,x
-        sta     er,y
-        inx
-        iny
-        cpy     #4
-        bne     @jc
-        ldx     #4
-        jsr     BOXADD                  ; (an empty one adds nothing)
-        lda     obx
-        clc
-        adc     #8
-        tax
-        cpx     #8 * UI_BOXES
-        bcc     @j
-        lda     #4
-        sta     pbx
-        lda     #1
-        sta     pclr
-        lda     mapO
-        sta     cmap
+        lda     #4                      ; its own layer: (the covered repaint, U6) its own boxes cleared
+        sta     pbx                     ;   first, then the base's joined (block C's SHJOIN: where an
+        lda     mapO                    ;   overlay window's shadow shows the base's characters), drawn
+        sta     cmap                    ;   again there, not cleared
         lda     mapO + 1
         sta     cmap + 1
+        jsr     PCLR
+        lda     udmg                    ; (no base damage: nothing to join, no crossing; B5: the
+        cmp     udmg + 2                ;   first box empty only when all are)
+        bcs     @nj
+        XGO     FARC, XC_SHJOIN
+@nj:    stz     pclr
         bra     @p2
 @same:  stz     pclr                    ; on the base: box 0 again, not cleared again
         jsr     OVERS                   ; (U3b, B2) no record can be on the overlay: no
@@ -579,9 +566,13 @@ PNONE:  rts
 ; One layer's pass (pl the layer, pbx its box, pclr 1 to clear the box,
 ; cmap its map): the box cleared here, the walk block C's (S2: uicache.s's
 ; PASS, with the position cache), which draws each record by ONE.
-PASSA:  lda     pclr                    ; (B5) each of its boxes cleared
+PASSA:  lda     pclr
         beq     @go
-        ldx     pbx
+        jsr     PCLR
+@go:    XGO     FARC, XC_PASS
+        rts
+; (B5) Each of layer pbx's boxes cleared (transparent), in cmap.
+PCLR:   ldx     pbx
 @b:     stx     obx
         lda     udmg,x
         cmp     udmg + 2,x
@@ -609,7 +600,6 @@ PASSA:  lda     pclr                    ; (B5) each of its boxes cleared
         tax
         cpx     #8 * UI_BOXES
         bcc     @b
-@go:    XGO     FARC, XC_PASS
         rts
 
 ; Record A (RECT just placed it) drawn: whole if dirty, its rectangle added

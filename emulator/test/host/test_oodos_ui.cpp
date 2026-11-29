@@ -6126,7 +6126,7 @@ namespace
     enum : uint8_t
     {
         V_DESK, V_WIN, V_L1, V_L2, V_L3, V_L4, V_L5, V_L6, V_L7, V_L8, V_L9, V_SLD, V_BACK, V_BCNV, V_DLG, V_OK, V_DLG2,
-        COV_COUNT
+        V_BAR, V_MENU, V_I1, COV_COUNT
     };
     enum : uint8_t { BLK_COV = 9, BLK_COV2 = 10 }; ///< uitest.s's (UITBAR): one layer (OOUI's on 1), two (0 and 1)
     /// Cells of the screen, c0 to c1 and r0 to r1, the ends not in it.
@@ -6517,4 +6517,61 @@ TEST(cv_a_widget_hidden_under_a_window_clears_none_of_it)
     CHECK_EQ(chars_at(r, 1, 25, 11, 16), std::string("Under the dialog"));
     CHECK_EQ(chars_at(r, 1, 14, 13, 9), std::string("Left edge"));
     same("the dialog hidden");
+}
+
+TEST(cv_two_layers_a_widget_under_the_dialog_leaves_the_overlay_alone)
+{
+    // (The covered repaint, U6) On two layers the overlay's pass joined every base box to its own and cleared them
+    // all: a change on the base under an overlay dialog cleared the dialog's cells till they were drawn again. Its
+    // reason is the overlay's shadows, whose cells are the base's characters (SHADOW): now the overlay's own boxes
+    // are cleared first, and of the base's boxes only the parts meeting a shown overlay window's shadow strips are
+    // joined (block C's SHJOIN, from the cache), drawn again there, not cleared; with a menu down (its drop-down's
+    // shadow isn't in the cache) every base box is joined, still not cleared. Block 10 (OOUI's base on layer 0, the
+    // overlay on 1), the dialog shown: V_L1, under it, changed: no cell of the dialog in the overlay's map changes
+    // at any instruction, nor a pixel there in any frame; V_L4, under the shadow's right strip, changed: the dialog's
+    // cells untouched, its shadow there V_L4's new characters; both maps as ui_redraw draws them. The same with the
+    // menu down (the dialog not modal then).
+    CcpRig r;
+    REQUIRE(r.ok);
+    open_cov(r, BLK_COV2);
+    CHECK_EQ(ui(r, 's', V_DLG).substr(6), std::string("00"));
+    poll(r);
+    poll(r);
+    const auto same = [&](const char *what) {
+        const std::string b = base_cells(r, 0), o = base_cells(r, 1);
+        CHECK_EQ(ui(r, 'D').substr(6), std::string("00"));
+        poll(r);
+        const bool ok = base_cells(r, 0) == b && base_cells(r, 1) == o;
+        if (!ok)
+            std::printf("  %s: the maps aren't ui_redraw's\n", what);
+        CHECK(ok);
+    };
+    cov_text(r, V_L1, "Changed under it");
+    Watched w = watched_poll(r, 1, DLG_ONLY);
+    std::printf("  two layers, V_L1 under the dialog: %lu cycles, %lu ONE, %lu instructions with a dialog's cell changed, %lu of %lu frames\n",
+                w.cycles, w.ones, w.changed, w.differ, w.frames);
+    CHECK_EQ(w.changed, 0ul);
+    CHECK_EQ(w.differ, 0ul);
+    same("V_L1");
+    cov_text(r, V_L4, "Q2 shade");
+    w = watched_poll(r, 1, DLG_ONLY);
+    std::printf("  two layers, V_L4 under the shadow: %lu cycles, %lu ONE, %lu instructions with a dialog's cell changed\n",
+                w.cycles, w.ones, w.changed);
+    CHECK_EQ(w.changed, 0ul);
+    CHECK_EQ(chars_at(r, 1, 60, 12, 2), std::string("Q2"));
+    same("V_L4");
+    // A menu down (the dialog made not modal, so the menu can come down): every base box joined, none cleared.
+    CHECK_EQ(flags(r, V_DLG, 0, UF_MODAL).substr(6), std::string("00"));
+    CHECK_EQ(ui(r, 's', V_BAR).substr(6), std::string("00"));
+    poll(r);
+    key(r, 0x43); // F10: the first menu down
+    poll(r);
+    CHECK_EQ(r.phys(lab("umenu")), V_MENU);
+    cov_text(r, V_L4, "Z3 shade");
+    w = watched_poll(r, 1, DLG_ONLY);
+    std::printf("  two layers, a menu down, V_L4 under the shadow: %lu cycles, %lu ONE, %lu instructions with a dialog's cell changed\n",
+                w.cycles, w.ones, w.changed);
+    CHECK_EQ(w.changed, 0ul);
+    CHECK_EQ(chars_at(r, 1, 60, 12, 2), std::string("Z3"));
+    same("a menu down");
 }
