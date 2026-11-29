@@ -2833,11 +2833,11 @@ The same. Function bytes 0-127 are for programs' RSXs, 128-255 the system's; OOD
 
   | Offset | What |
   |---|---|
-  | +0, +1 | OODOS's version: major, minor (0, 4) |
+  | +0, +1 | OODOS's version: major, minor (0, 25 for OODOS 0.25) |
   | +2, +3 | the BIOS's interface version, major, minor: [function 50](#bdos-50)'s BIOS functions as OODOS's own BIOS (in OODOS.SYS, not the ROM's: that is [function 77](#bdos-77)) serves them. 1.0 from OODOS 1.0, raised when a BIOS function is added; 0.9 before 1.0 (since OODOS 0.25: before, a fixed 0.2) |
   | +4-5 | the memory fitted, in KB: 1,024 |
   | +6-7 | the memory the memory functions can give programs, in KB: 320, banks 1-5. The total, fixed: not what is free |
-  | +8-9 | FARCALL's address in common memory (since OODOS 0.16 the north bridge's common hole: a far-called block needs no copy of it) |
+  | +8-9 | FARCALL's address in common memory (since OODOS 0.16 the north bridge's common hole: a far-called block needs no copy of it). FARCALL only: there is no table of other far routines |
 
 - A/X = FARCALL's address.
 - Y is not kept. The flags come back as they were before the call, the decimal flag clear.
@@ -2865,7 +2865,7 @@ OODOS 0.4
 #### CP/M 3
 
 OODOS's own: CP/M 3 has no function 72 (hw/oodos.md, ["OODOS's own"](../../hw/oodos.md#oodoss-own)). FARCALL is in
-[chapter 5](05-memory-and-banking.md#far-calls-farcall-and-the-far-call-table).
+[chapter 5](05-memory-and-banking.md#far-calls-farcall).
 
 <a id="bdos-73"></a>
 ### 73 O_PHYSADDR: a CPU address's physical address
@@ -3301,7 +3301,7 @@ Five dice: 2 3 3 6 3
 
   | A or +0 | Name | The block, after +0 | What it does |
   |---|---|---|---|
-  | 0 | `FT_INFO` | 8 bytes to fill (optional; 4 before interface 23) | says which services OODOS has, and the CPU's clock |
+  | 0 | `FT_INFO` | 8 bytes to fill (optional) | says which services OODOS has, and the CPU's clock |
   | 1 | `FT_COUNT` | 8 bytes to fill (optional) | reads the millisecond and frame counters |
   | 2 | `FT_OPEN` | +1–2 the event area's address, +3 its size | opens the event area |
   | 3 | `FT_CLOSE` | none | closes it |
@@ -3314,25 +3314,8 @@ Five dice: 2 3 3 6 3
 
 #### Exit
 
-- `FT_INFO`: A = OOLIB's interface version (23: 1 was L1's, 2 L2's, 3 L3's, 4 L4's; 5 L4b's hold, go and
-  volume; 6 L5a's mailbox stamp; 7 OODOS 0.8's `EV_SFLAGS` (the hold, the stamp and `EV_SFLAGS` gone at 18); 8 OODOS 0.9's,
-  the video card: function 83's card operations and the W1 contract on the aperture,
-  [chapter 5](05-memory-and-banking.md#video-memory-on-revision-2); 9 OODOS 0.10's [function 77](#bdos-77), the ROM
-  BIOS's version: the number marks OODOS's own additions a program needs to detect too; 10 OODOS 0.10's [function
-  75](#bdos-75)'s A = 2, the ROM's diagnostics; 11 OODOS 0.11's function 75 A = 3, Apple II mode with an image;
-  12 OODOS 0.11's [function 83](#bdos-83)'s `DM_BANK8`, and WIN1H in the W1 contract,
-  [chapter 5](05-memory-and-banking.md#the-w1-contract); 13 OODOS 0.12's function 83 `DM_VFILLW` and the 640x480
-  colour layers; 14 OODOS 0.13's full-resolution pointer (`DM_POINTER` 64 + n) and SPRCTL cleared at the warm boot;
-  15 OODOS 0.14's, nothing a program uses; 16 OODOS 0.15's [function 85](#bdos-85), the serial line's
-  receive buffer, and the event area's `EV_RXCNT`; 17 OODOS 0.16's [function 78](#bdos-78), the random source,
-  `FC_T1` and `FT_CLOCK`; 18 OODOS 0.17's sound card revision 3, the card as a device: [function 82](#bdos-82)
-  numbered afresh as one table grouped by job, with its new operations (tunes, the sound bank, music, `SN_NEXT`, the
-  mix, IDENTIFY and the firmware), `SN_REFUSED`, and the event area's tune and music fields; 19 OODOS 0.19's:
-  functions 51, 82 and 83 no longer reach blocks 58–63; 20 OODOS 0.20's: the event area's `EV_MS` written by the
-  north bridge's mirror, no tick interrupt without a hook or a layout-2 area, `FT_DELAY` polled; 21 OODOS 0.22's:
-  [function 83](#bdos-83)'s `DM_MOVE`, the transfer framework, and [function 82](#bdos-82)'s loads from a source
-  endpoint, a file among them; 22 OODOS 0.23's: the serial card's TL16C552A, DEVICE's TTY rate, COM2, function 85
-  laid out afresh and `LST:` on the LPT; 23 OODOS 0.24's: the block's +5–8, the CPU's native clock),
+- `FT_INFO`: A = OOLIB's interface version ([chapter 8's table](08-game-services.md#interface-versions) has each
+  version and what it added),
   X = a bit for each service area OODOS
   has (`OA_FRAME`, `$01`: this function; `OA_INPUT`, `$02`: [function 81](#bdos-81); `OA_SOUND`, `$04`: [function
   82](#bdos-82); `OA_DMA`, `$08`: [function 83](#bdos-83); `OA_SERIAL`, `$20`: [function 85](#bdos-85), since
@@ -3361,16 +3344,14 @@ Five dice: 2 3 3 6 3
 
 #### Errors
 
-A = X = `$FF`, and nothing done, for an operation past 8, one that needs a block given none, a block or a field in
-memory that isn't the program's (the I/O hole, flash), and:
+A = X = `$FF`, and nothing done, for an operation past 9 (`FT_CLOCK`), one that needs a block given none
+(`FT_OPEN`, `FT_DELAY`, `FT_COSTS`, `FT_CLOCK`), a block or a field in memory that isn't the program's (the I/O hole,
+flash), and:
 
 - `FT_OPEN`: a size under 16 (`EV_LEN`; 0 is 256); an area that crosses a 16 KB window, is in W3 (`$C000` up), or is in a
   block that isn't the program's RAM in banks 0–5 (flash, a read-only window, OODOS's own memory, M:, video memory).
-- `FT_WAIT` with no video card, `FT_DELAY` with no VIA: their clock doesn't run.
-- `FT_DELAY` when the millisecond counter stands still for 4 frames: timer 1 has stopped (a program changed it,
-  against [chapter 8's rules](08-game-services.md#hooks)), so the wait would never end. It returns early, A = X =
-  `$FF`. The frame counter is the witness, so without a running frame counter (no video card, or its vertical
-  blank turned off) it waits on.
+- `FT_WAIT` with no video card: the frame counter doesn't run. `FT_DELAY` has no such case: it counts the north
+  bridge's millisecond counter, which always runs, and polls it (since OODOS 0.20), so it never returns early.
 - `FT_FRAMEHOOK`, `FT_TICKHOOK`: an address in the I/O hole or common memory (`$C000–$C7FF`, `$F800` up), or a
   call made with W0 on the system's block; a tick hook every 0 ms. The old hook is off either way.
 
