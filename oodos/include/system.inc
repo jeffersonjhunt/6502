@@ -46,40 +46,9 @@ TPA_TOP         = BDOS_ENTRY - 1
 CODE_WINDOW     = $C800                ; $C800-$F7FF
 COMMON          = $F800                ; $F800-$FFFF: the north bridge's common hole (OODOS 0.16), whatever W3 holds
 
-; The BIOS's jump table, at COMMON: CP/M 3's entries in CP/M 3's order
-.enum BIOS
-        BOOT
-        WBOOT
-        CONST
-        CONIN
-        CONOUT
-        LIST
-        AUXOUT
-        AUXIN
-        HOME
-        SELDSK
-        SETTRK
-        SETSEC
-        SETDMA
-        READ
-        WRITE
-        LISTST
-        SECTRN
-        CONOST
-        AUXIST
-        AUXOST
-        DEVTBL
-        DEVINI
-        DRVTBL
-        MULTIO
-        FLUSH
-        MOVE
-        TIME
-        SELMEM
-        SETBNK
-        XMOVE
-        COUNT
-.endenum
+; The BIOS's jump table, at COMMON: CP/M 3's entries in CP/M 3's order, one
+; for each of function 50's BIOS functions (BIOS::name, biosfn.inc's)
+.include "biosfn.inc"
 .define BIOS_ENTRY(n) (COMMON + 3 * (n))
 
 ; OODOS.SYS's header, its first 128-byte record

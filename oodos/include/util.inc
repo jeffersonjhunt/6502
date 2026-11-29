@@ -181,7 +181,7 @@
 ;   UT_SCBSET   A an SCB offset, X the byte: set there (49)
 ;   UT_SCBSETW  A an SCB offset: the word at UT_SCBW set there (49)
 ;   UT_SCBW     the word UT_SCBSETW sets
-;   UT_BIOS     a BIOS call by 50: A the function (system.inc's BIOS::),
+;   UT_BIOS     a BIOS call by 50: A the function (oodos.inc's BIOS::, biosfn.inc),
 ;               X its A, Y its X, UT_BPB + 4-5 and + 6-7 its two words
 ;               (set them first); A/X the BIOS's A/X
 ;   UT_BPB      function 50's parameter block, 8 bytes

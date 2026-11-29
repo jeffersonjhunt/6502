@@ -16,8 +16,9 @@
 #
 # The utilities (hw/oodos.md, "The utilities, phase 4b") are every
 # utils/NAME.s there is, .COMs only, through the same gate; each includes
-# include/cmd.inc and include/util.inc, and some include/system.inc (the
-# BIOS entries, for function 50): each is rebuilt when any of them changes.
+# include/cmd.inc and include/util.inc (oodos.inc includes biosfn.inc, the
+# BIOS functions for function 50), and PIP include/system.inc (the version):
+# each is rebuilt when any of them changes.
 # A new one needs no change here, unless it uses OOLIB (below: OOLIB_USERS) or oohw (OOHW_USERS).
 
 SRC      ?= examples
@@ -35,7 +36,7 @@ COMS = $(PROGRAMS:%=$(BUILD)/%.com)
 PRLS = $(PROGRAMS:%=$(BUILD)/%.prl)
 UTILS = $(patsubst utils/%.s,%,$(wildcard utils/*.s))
 UTIL_COMS = $(UTILS:%=$(BUILD)/%.com)
-UTIL_INCS = include/oodos.inc include/system.inc include/cmd.inc include/util.inc include/redir.inc
+UTIL_INCS = include/oodos.inc include/biosfn.inc include/system.inc include/cmd.inc include/util.inc include/redir.inc
 # OODOS's RSXs (phase 5b): rsx/NAME.s, built as NAME.rsx (cfg/rsx.cfg, three links
 # and mkprl.py, as a .PRL). A utility in ATTACHED gets its RSX, NAMErsx.rsx,
 # attached by tools/gencom.py: GET.COM and PUT.COM.
@@ -56,7 +57,7 @@ $(BUILD)/%.o: $(SRC)/%.s $(wildcard include/*.inc) | $(BUILD)
 $(UTILS:%=$(BUILD)/%.o): $(BUILD)/%.o: utils/%.s $(UTIL_INCS) | $(BUILD)
 	ca65 $(AFLAGS) $(UTIL_AFLAGS) $< -o $@
 
-$(RSXS:%=$(BUILD)/%.o): $(BUILD)/%.o: rsx/%.s include/oodos.inc include/rsx.inc include/rxfile.inc | $(BUILD)
+$(RSXS:%=$(BUILD)/%.o): $(BUILD)/%.o: rsx/%.s include/oodos.inc include/biosfn.inc include/rsx.inc include/rxfile.inc | $(BUILD)
 	ca65 $(AFLAGS) $< -o $@
 
 $(BUILD)/%.rsx: $(BUILD)/%.o cfg/rsx.cfg tools/rules.py tools/mkprl.py
@@ -91,7 +92,7 @@ LIBS = $(foreach m,$(filter-out zp%,$(LIBSRC)),$(m) $(filter zp$(m),$(LIBSRC)))
 $(if $(filter-out $(LIBS),$(LIBSRC)),$(error lib/: zero page modules without their code: $(filter-out $(LIBS),$(LIBSRC))))
 OOLIB_USERS = playsid view
 
-$(LIBS:%=$(BUILD)/lib-%.o): $(BUILD)/lib-%.o: lib/%.s $(wildcard lib/*.inc) include/oodos.inc include/oolib.inc | $(BUILD)
+$(LIBS:%=$(BUILD)/lib-%.o): $(BUILD)/lib-%.o: lib/%.s $(wildcard lib/*.inc) include/oodos.inc include/biosfn.inc include/oolib.inc | $(BUILD)
 	ca65 $(AFLAGS) -I lib --bin-include-dir $(BUILD) $< -o $@
 
 # Every module's zero page in a lib/zp*.s of its own (tools/libzp.py), so an overlay can link the library.
@@ -158,7 +159,7 @@ $(if $(filter $(UISRC),$(LIBSRC)),$(error ui/ and lib/ share a module's name: $(
 $(if $(filter $(UIPROG),$(UISRC) $(LIBSRC)),$(error uiprog/ shares a module's name: $(filter $(UIPROG),$(UISRC) $(LIBSRC))))
 OOUI_USERS =
 OOUI_CFG = test/ui/uiprog.cfg
-UI_INCS = $(wildcard ui/*.inc) include/oodos.inc include/oolib.inc include/vmem.inc include/ooui.inc
+UI_INCS = $(wildcard ui/*.inc) include/oodos.inc include/biosfn.inc include/oolib.inc include/vmem.inc include/ooui.inc
 
 $(BANKMODS:%=$(BUILD)/bnk-%.o): $(BUILD)/bnk-%.o: ui/%.s $(UI_INCS) | $(BUILD)
 	ca65 $(AFLAGS) -I ui -D UIBANK=1 $< -o $@

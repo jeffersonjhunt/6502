@@ -122,16 +122,16 @@ WBOOT           = BP_WBOOT
 BDOS            = BP_BDOS
 
 ; What OODOS's services are (hw/oolib.md, question 1): function 80's FT_INFO,
-; A = OOLIB's interface version (1 from L1, 2 from L2, 3 from L3, 4 from L4; 9 since function
-; 77, O_ROMVER, 10 since function 75's A = 2, and 11 since its A = 3: interface numbers mark
-; OODOS additions too, hw/oolib.md), X = a bit for each
-; service area. An OODOS without them answers 80 with A = X = $FF.
+; A = OOLIB's interface version (it marks OODOS's additions too; what each
+; version added: the Programmer's Guide, chapter 8, "Asking what there is"),
+; X = a bit for each service area, bit n function 80 + n. An OODOS without
+; them answers 80 with A = X = $FF.
 OA_FRAME        = $01                  ;   80, frame and timing
 OA_INPUT        = $02                  ;   81, input (L2)
 OA_SOUND        = $04                  ;   82, sound (L3)
 OA_DMA          = $08                  ;   83, DMA and loading (L4)
-OA_VIDEO        = $10                  ;   84, video memory (not yet)
-OA_SERIAL       = $20                  ;   85, the serial line's receive buffer (interface 16)
+                                       ;   bit 4 ($10) and function 84: reserved (for the OO-AP), 0
+OA_SERIAL       = $20                  ;   85, the serial card's two ports (interface 16; COM2 from 22)
 
 ; Function 80's operations. X = 0: A is the operation, with no block. Else
 ; A/X is a block, its +0 the operation and its parameters after.
@@ -166,7 +166,7 @@ EV_VBGO         = 12                   ; the vertical-blank copies' go bits (L4)
                                        ;   (set it with TSB; OODOS clears it when the copy is done)
 EV_RXCNT        = 13                   ; COM1's bytes received, modulo 256 (interface 16): 0 at the open,
                                        ;   +1 each byte the serial line's ring takes while it is open
-EV_RXCNT2       = 14                   ; COM2's, kept: 0
+EV_RXCNT2       = 14                   ; COM2's, the same (interface 22)
 EV_LEN          = 16                   ; layout 1's size: +3 and +15 reserved, 0
 EV_LAYOUT1      = 1
 ; Layout 2 (L2): input. Reserved bytes are 0.
@@ -481,6 +481,9 @@ RS_CHIP         = $01                  ; RN_INFO: a locked chip: a source
 RS_UNLOCKED     = $02                  ; RN_INFO: a chip that isn't locked: no source
 RS_FAULT        = $04                  ; RN_INFO: its last draw failed
 
+; Function 50's BIOS functions (BIOS::DEVTBL and the rest)
+.include "biosfn.inc"
+
 ; BDOS functions, in Y. CP/M 3's, then CP/M-86's memory functions, then
 ; OODOS's own from 72.
 P_TERMCPM       = 0
@@ -524,6 +527,7 @@ DRV_RESET       = 37
 DRV_ACCESS      = 38                   ; MP/M's: here, as CP/M 3, nothing done, A = 0
 DRV_FREEDRV     = 39                   ; MP/M's: here, as CP/M 3, nothing done, A = 0
 F_WRITEZF       = 40
+F_TESTWRITE     = 41                   ; MP/M's test and write: not supported, A = $FF, X = 0 (as CP/M 3)
 F_LOCK          = 42
 F_UNLOCK        = 43
 F_MULTISEC      = 44
@@ -570,6 +574,6 @@ O_FRAME         = 80                   ; frame and timing (OOLIB's first area: h
 O_INPUT         = 81                   ; input (OOLIB's second: hw/oolib.md, L2)
 O_SOUND         = 82                   ; sound (OOLIB's third: hw/oolib.md, L3)
 O_DMA           = 83                   ; DMA and loading (OOLIB's fourth: hw/oolib.md, L4)
-O_SERIAL        = 85                   ; the serial line's receive buffer (OOLIB's sixth area, interface 16)
+O_SERIAL        = 85                   ; the serial card's two ports (OOLIB's sixth area, interface 16)
 
 .endif

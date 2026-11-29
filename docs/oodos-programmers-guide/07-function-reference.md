@@ -1917,6 +1917,45 @@ OODOS 0.4
 CP/M 3 zeroes a new block only for 40. OODOS zeroes every block a write takes, so 40 is 34, Media Change (10) on
 O: and P: included.
 
+<a id="bdos-41"></a>
+### 41 F_TESTWRITE: test and write a record (not supported)
+
+#### Entry
+
+- Y = 41 (`F_TESTWRITE`). Anything in A and X is ignored: no FCB is read.
+
+#### Exit
+
+- A = `$FF`, X = 0.
+- Y is not kept. The flags come back as they were before the call, the decimal flag clear.
+
+#### Errors
+
+None: the error mode doesn't apply, and nothing is printed.
+
+#### Side effects
+
+None.
+
+#### Cycles
+
+Not measured.
+
+#### Since
+
+OODOS 0.3
+
+#### Status
+
+**built**
+
+#### CP/M 3
+
+The same answer as CP/M 3's. In MP/M the call compares a record on the disk with one in memory and writes a new
+record only if they match, so that two programs sharing a file can tell whether the other changed it. One program
+runs at a time on OODOS, as on CP/M 3, and there is nothing to guard against: the function isn't there, and says
+so with `$FF`. (Until 2026-11-04 OODOS answered it with A = X = `$FF`; oodos.inc named it in OODOS 0.25.)
+
 <a id="bdos-42"></a>
 ### 42 F_LOCK: lock records
 
@@ -2289,7 +2328,9 @@ not the program's: a program reaches it only through this function.
 - A/X = the address of an 8-byte parameter block:
   - +0 the BIOS function: 1 WBOOT, 2 CONST, 3 CONIN, 4 CONOUT, 5 LIST, 6 AUXOUT, 7 AUXIN, 8 HOME, 9 SELDSK,
     10 SETTRK, 11 SETSEC, 12 SETDMA, 13 READ, 14 WRITE, 15 LISTST, 16 SECTRN, 17 CONOST, 18 AUXIST, 19 AUXOST,
-    20 DEVTBL, 21 DEVINI, 22 DRVTBL, 23 MULTIO, 24 FLUSH, 25 MOVE, 26 TIME, 27 SELMEM, 28 SETBNK, 29 XMOVE;
+    20 DEVTBL, 21 DEVINI, 22 DRVTBL, 23 MULTIO, 24 FLUSH, 25 MOVE, 26 TIME, 27 SELMEM, 28 SETBNK, 29 XMOVE
+    (oodos.inc names them `BIOS::WBOOT` to `BIOS::XMOVE`, from
+    [`biosfn.inc`](../../oodos/include/biosfn.inc));
   - +1 the BIOS's A, +2 its X, +3 its Y;
   - +4-5 and +6-7 its two words: MOVE's source and destination, SECTRN's table in the first.
 - What each BIOS function takes and returns is [chapter 4's](04-console-devices-scb.md#direct-bios-calls-function-50).

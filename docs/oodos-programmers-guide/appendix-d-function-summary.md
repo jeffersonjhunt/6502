@@ -52,6 +52,7 @@ the function's entry, and the physical errors, A = `$FF` with a code in X, are i
 | [38](07-function-reference.md#bdos-38) | `DRV_ACCESS` | claim drives (MP/M's) | - | A/X = 0 |
 | [39](07-function-reference.md#bdos-39) | `DRV_FREEDRV` | release drives (MP/M's) | - | A/X = 0 |
 | [40](07-function-reference.md#bdos-40) | `F_WRITEZF` | write a random record, zero-filled | A/X = the FCB | as 34 |
+| [41](07-function-reference.md#bdos-41) | `F_TESTWRITE` | test and write a record (MP/M's; not supported) | — (A and X aren't read) | A = `$FF`, X = 0 |
 | [42](07-function-reference.md#bdos-42) | `F_LOCK` | lock records | — (A and X aren't read) | A/X = 0 |
 | [43](07-function-reference.md#bdos-43) | `F_UNLOCK` | unlock records | — (A and X aren't read) | A/X = 0 |
 | [44](07-function-reference.md#bdos-44) | `F_MULTISEC` | set the multi-sector count | A = 1-128 | A = 0, `$FF` |
@@ -101,4 +102,4 @@ the function's entry, and the physical errors, A = `$FF` with a code in X, are i
 | [152](07-function-reference.md#bdos-152) | `F_PARSE` | parse a file name into an FCB | A/X = the parse block | A/X = what follows, 0, or `$FFFF` |
 
 A function number OODOS doesn't have returns A = X = `$FF`: 61-71, 79, 84, 86-97, 113-151 and 153 on
-([appendix A](appendix-a-errors.md)). 41, MP/M's test and write, returns A = `$FF` with X 0, as CP/M 3 answers it.
+([appendix A](appendix-a-errors.md)). [41](07-function-reference.md#bdos-41), MP/M's test and write, returns A = `$FF` with X 0, as CP/M 3 answers it.

@@ -30,7 +30,7 @@ A program that uses these services asks first, once: function 80's `FT_INFO`, wi
 A is OOLIB's interface version: 1 from L1, 2 from L2, 3 from L3, 4 from L4, 5 from L4b (function 82's hold, go and volume), 6 from L5a (the mailbox's stamp), 7 from OODOS 0.8 (`EV_SFLAGS`; the hold, the stamp and `EV_SFLAGS` went at 18), 8 from OODOS 0.9 (the video card: function 83's card operations and the W1 contract on the aperture, [below](#video-memory)), 9 from OODOS 0.10 ([function 77](07-function-reference.md#bdos-77), the ROM BIOS's version: from 9 the number marks OODOS's own additions a program needs to detect too), 10 from OODOS 0.10 ([function 75](07-function-reference.md#bdos-75)'s A = 2, the ROM's diagnostics), 11 from OODOS 0.11 (function 75's A = 3, Apple II mode with ROM A's image X), 12 from OODOS 0.11 (function 83's `DM_BANK8` and WIN1H in the W1 contract, [below](#video-memory)), 13 from OODOS 0.12 (function 83's `DM_VFILLW` and the 640x480 colour layers), 14 from OODOS 0.13 (the full-resolution pointer), 15 from OODOS 0.14 (nothing a program uses), 16 from OODOS 0.15 ([function 85](07-function-reference.md#bdos-85), the serial line's receive buffer, and the event area's `EV_RXCNT`, [below](#the-serial-line)), 17 from OODOS 0.16 ([function 78](07-function-reference.md#bdos-78), the random source, `FC_T1` and `FT_CLOCK`), 18 from OODOS 0.17 (sound card revision 3: function 82 numbered afresh, [below](#sound)), 19 from 0.19, 20 from 0.20, 21 from 0.22 (function 83's `DM_MOVE`), 22 from OODOS 0.23 (the serial card's TL16C552A: [function 85](07-function-reference.md#bdos-85) laid out afresh, COM2 and `EV_RXCNT2`, [below](#the-serial-line)); each step that adds to the services
 raises it. X has a bit for each service area OODOS has, one BDOS function each from 80: `OA_FRAME` (`$01`, 80, frame
 and timing), `OA_INPUT` (`$02`, 81, input), `OA_SOUND` (`$04`, 82, sound), `OA_DMA` (`$08`, 83, DMA and loading)
-and `OA_SERIAL` (`$20`, 85, the serial line, since interface 16) now; `OA_VIDEO` (84) isn't needed (the program has its video memory whole) and stays unassigned. An OODOS without the services answers 80 as a
+and `OA_SERIAL` (`$20`, 85, the serial line, since interface 16) now; bit 4 (`$10`) and function 84 are reserved (for the OO-AP) and 0: the program has its video memory whole. An OODOS without the services answers 80 as a
 function it doesn't have, A = X = `$FF`, so a version of `$FF` means none. A program that needs what isn't there
 says so and ends, rather than calling it. [Function 72](07-function-reference.md#bdos-72) says OODOS's own version,
 as before.
@@ -999,7 +999,7 @@ each library module's zero page is in a module of its own, `lib/zp*.s`, which ho
   `libzp.py` refuses a name the caller's map doesn't have. Those bytes are the library's while an overlay runs, as
   they would be for the caller's own calls.
 - **One copy for a job.** The zero page is shared, but a module's state is in its own BSS: if the caller links
-  `lib-sid` too, its copy doesn't see what the overlay's `SID_PLAY` set (`SID_STUB`, `SID_CTRL`, the fields). So
+  `lib-sid` too, its copy doesn't see what the overlay's `SID_PLAY` set (`SID_CTRL`, the fields). So
   make a tune's calls, `SID_PARSE` to `SID_STOP`, through one copy, the overlay's.
 - An overlay linked **without** its caller's names takes the zero page modules with the code, and 59 refuses it
   (`$FE02`).
