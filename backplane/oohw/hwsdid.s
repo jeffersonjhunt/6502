@@ -68,8 +68,13 @@ HW_SD_ID:
         sec
         rts
 
+; The waits' outer counts: about a second of passes, 11 and 17 cycles each, 65,536 a count (oodos/sys/bios.s's
+; SDIDLE_N and SDDATA_N): 10 and 7 at 7.16 MHz, 12 and 8 at 8.18.
+IDLE_N  = (HZ + 11 * 65536 - 1) / (11 * 65536)
+DATA_N  = (HZ + 17 * 65536 - 1) / (17 * 65536)
+
 ; BUSY clear: carry clear; still on after about a second: set.
-idle:   lda     #10
+idle:   lda     #IDLE_N
         sta     tmo
         ldx     #0
         ldy     #0
@@ -88,7 +93,7 @@ idle:   lda     #10
 
 ; A sector for DATA: carry clear; the command ended without one, or about a
 ; second went by: set.
-data:   lda     #7
+data:   lda     #DATA_N
         sta     tmo
         ldx     #0
         ldy     #0
