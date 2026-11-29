@@ -881,16 +881,28 @@ EMIT:   ldx     roff
         dec     ucol
 @r:     rts
 
-; Character A, X times.
+; Character A, X times. (The covered repaint, U2) A row GOTO clipped
+; draws none of them: the column on by X, held at 255 as EMIT holds it, and
+; no EMIT (a repair clipped to a box walked every cell of every row of a
+; big widget: OO-Amp's whole-screen backdrop, 98,000 cycles).
 REPT:   cpx     #0
         beq     @r
         sta     rch
+        lda     roff
+        bne     @off
         stx     rn
 @l:     lda     rch
         jsr     EMIT
         dec     rn
         bne     @l
 @r:     rts
+@off:   txa
+        clc
+        adc     ucol
+        bcc     @h
+        lda     #$FF
+@h:     sta     ucol
+        rts
 
 ; UIQ's string (0 none), at most X characters: a key's letter in uacc.
 PUTS:   stx     pm

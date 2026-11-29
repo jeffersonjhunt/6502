@@ -6197,13 +6197,13 @@ namespace
         unsigned long cycles = 0, ones = 0, onecs = 0, emits = 0, changed = 0, frames = 0, differ = 0;
         std::vector<Event> ev;
     };
-    [[maybe_unused]] Watched watched_poll(CcpRig &r, unsigned layer, const std::vector<Area> &areas)
+    Watched watched_poll(CcpRig &r, unsigned layer, const std::vector<Area> &areas)
     {
         const uint16_t stub = lab("ui_poll"), back = lab("PRET"), one = lab("ONE"), emit = lab("EMIT");
         const auto &bl = bank_labels();
         const bool has_onec = bl.find("ONEC") != bl.end();
         const uint16_t onec = has_onec ? lab("ONEC") : 0;
-        const unsigned blka = bank_block(r, "PAINT");
+        const unsigned blka = bank_block(r, "PAINT"), blkb = bank_block(r, "POST"), blkc = bank_block(r, "PASS");
         const std::vector<uint8_t> cells0 = area_cells(r, layer, areas);
         const std::vector<uint32_t> px0 = area_pixels(r, areas);
         uint64_t f0 = vid(r).frames();
@@ -6222,7 +6222,7 @@ namespace
                 ++w.ones;
             if (has_onec && w3 == blka && pc == onec)
                 ++w.onecs;
-            if (pc == emit && w3 == blka)
+            if (pc == emit && (w3 == blka || w3 == blkb || w3 == blkc)) // (UICOM's: every block's)
                 ++w.emits;
             if (start && area_cells(r, layer, areas) != cells0)
                 ++w.changed;
@@ -6268,4 +6268,29 @@ TEST(cv_every_box_is_repaired_on_the_overlay_pass)
         CHECK_EQ(ui(r, 'd', h).substr(6), std::string("00"));
     poll(r);
     CHECK(base_cells(r, 1) == want);
+}
+
+TEST(cv_a_clipped_repair_skips_its_clipped_rows)
+{
+    // (The covered repaint, U2) A repair clipped to a box draws each record that meets it again; REPT, which fills a
+    // row, called EMIT for every cell even on a row GOTO had clipped, so a big record cost every cell of every row
+    // (OO-Amp's whole-screen backdrop: about 98,000 cycles a repair). Now a clipped row's REPT only moves the column
+    // on. Block 9: the backdrop shown and the second window over it; the second window hidden: its place (with its
+    // shadow, 9 rows) cleared and drawn again, the backdrop's 80 x 30 and the player's window among what meets it.
+    // EMIT entered only for the box's rows; OOUI's cells as ui_redraw draws them. (Main: 467,399 cycles, 7,912 EMIT.)
+    CcpRig r;
+    REQUIRE(r.ok);
+    open_cov(r);
+    CHECK_EQ(ui(r, 's', V_BACK).substr(6), std::string("00"));
+    CHECK_EQ(ui(r, 's', V_DLG2).substr(6), std::string("00"));
+    poll(r);
+    CHECK_EQ(ui(r, 'h', V_DLG2).substr(6), std::string("00"));
+    const Watched w = watched_poll(r, 1, {});
+    std::printf("  the second window hidden over the backdrop: %lu cycles, %lu ONE, %lu EMIT\n", w.cycles, w.ones, w.emits);
+    // Each record drawn (ONE) its box's 9 rows at most, 80 cells each: 720 EMITs a record. (Every row: 7,912.)
+    CHECK(w.emits <= w.ones * 9 * 80);
+    const std::string drawn = base_cells(r, 1);
+    CHECK_EQ(ui(r, 'D').substr(6), std::string("00"));
+    poll(r);
+    CHECK(base_cells(r, 1) == drawn);
 }
