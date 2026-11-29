@@ -14,7 +14,7 @@ Guide's chapter 8 on what is decided. **A plan for building it is proposed (2026
 - **One way to do each thing.** Every program sets up the screen, plays a tune, waits for a frame or reads the
   joystick through the same interface. A program that does it its own way gets no help from the system and may
   collide with it.
-- **Fast enough for games.** A frame at 60 Hz is about 119,300 cycles at 7.16 MHz. Anything a game does many times a
+- **Fast enough for games.** A frame at 60 Hz is about 136,400 cycles at 8.18 MHz (119,300 at 7.16 before OODOS 0.24). Anything a game does many times a
   frame (put a tile, move a sprite, plot a point) must cost what a `JSR` costs, not what an operating system call
   costs.
 - **The system owns what is shared.** Interrupts, DMA channels, the sound card's processor and the event queues
@@ -537,8 +537,8 @@ something open it was decided as below, each with its reason; the first two are 
   fewer than L1's 188 (W1 kept in X, not on the stack); a layout-2 area's 234 (1.2% of the CPU more than none),
   and per frame one tick of 366 (PTRIG) and one of 673 (the paddles read, controller 3 written). The USB card's
   interrupt for a key is 651 cycles; a burst is taken 16 events an interrupt at most (`UBATCH`: a pass of 16
-  measures 3,000–3,400 cycles, about 5,000 when a tick shares it, under a tick's 7,159; the test holds every pass
-  under 7,159): KEY's flag is cleared only when the FIFO is seen empty, and looked at again after, so
+  measures 3,000–3,400 cycles, about 5,000 when a tick shares it, under a tick's 7,159 (8,181 at 8.18 MHz); the test holds every pass
+  under a tick, `HZ` / 1000): KEY's flag is cleared only when the FIFO is seen empty, and looked at again after, so
   while events wait /IRQ stays low and the next interrupt takes the rest, the tick due first.
 - **The event's fields:** a key's and a button's value 1 pressed, 0 let go; a controller's its new bits; the
   wheel's the steps that interrupt latched (signed), its code 0; a device's the new DEVICES, code 0. The modifiers

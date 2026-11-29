@@ -6293,6 +6293,41 @@ offsets up to `$BFFF` it names the CPU's own addresses: a PEEK of VARPTR's resul
   offset in the segment), and is refused whole if it passes `$FFFFF`, meets bank 8, or has a 16 KB block 83 won't
   copy from (a 1-byte probe of each). USR under any segment but 0 is Illegal function call.
 
+## OODOS 0.24: the 8.18 MHz clock ##
+
+**Built (2026-11-28), OODOS 0.24, ROM BIOS 0.26, OOLIB interface 23** (`feat/clock-818`, from main `71eb9d86`: phase
+2, step 6; [clock-8mhz.md](clock-8mhz.md)). Native mode runs at 8,181,818 Hz, the master ÷7, exactly eight times the
+Apple II's clock; Apple II mode is as it was.
+
+- **One figure each side.** The emulator's is `oo1_clock.h` (seven OSC clocks in four native cycles: every card, the
+  bridge's OSC count and TBSUB, the Disk II's sequencer); the ROM's and OODOS's is `HZ` in `backplane.inc`, which
+  `sys.inc` includes: `TICK_CYCLES` is `HZ / 1000` (8,181), ADDTK stays exact while Y + 1 ticks fit 16 bits (Y 7
+  at most), disk2.s's DELAYMS counts turns of 2,305 cycles from `TICK_CYCLES` (4), bios.s's SDIDLE and SDDATA a
+  second of their passes (12, 8). The page's is `NATIVE_HZ` in `machine-port.ts`. test_clock holds the three to
+  their figures and each card to the clock; test_clock_literals (`tools/clock_literals.py`) fails on a clock figure
+  written as a number anywhere else in the code.
+- **The Disk II's write loop** is counted from `disk2.inc`'s table, a row for each clock: a disk byte, a sync byte
+  and a load's hold, 224, 280 and 28 cycles at 7.16 MHz, 256, 320 and 32 at 8.18 (a step is 4 cycles, whole: no
+  drift). Each wait after a hold is the period less the hold and the loop's own cycles; the write-protect sense
+  waits `D2_HOLD` + 2. Another clock is an assembly error, not a loop out of step.
+- **`FT_INFO` reports the clock** ([open question 9](clock-8mhz.md#open-questions); the owner's answer 2,
+  2026-11-28: the design's figure): with a block, +5-8 are `HZ`, low byte first; the block is 9 bytes with its
+  +0. OOLIB's interface version 23. The only callers with a block are L1TEST and L2TEST; OOLIB, OOUI, SYSINFO and
+  OO-Amp ask without one.
+- **What doesn't move:** the bridge's tick counts OSC, so the millisecond counter, `EV_MS`, `FT_CLOCK`, `FT_DELAY`
+  and every ms the BDOS and BIOS count keep their rate; frames are the video card's. What a program counts in cycles
+  (timer 1's latch, a delay loop) is 8/7 as long a count for the same time: a 1 kHz timer 1 is a latch of 8,179.
+- **The budgets, re-pinned once** (the plan's section 4): no instruction-cycle figure moved (a layout-2 tick 155, the
+  serial dispatcher's 107.2 and 137.2 a byte, CALLDSK's 46, an idle `ui_poll` 878, the frame copies' latest end
+  491); those that count time (a character, 3,729 -> 4,261; a millisecond; a frame, 119,437 -> 136,499; the flash's
+  busy times; the Disk II's bytes) are derived from the constant in the tests. The tick and frame hooks read
+  through TBSUB (the debug build) move by its quantum, 438 -> 439 and 9,833 -> 9,832.
+- **Space:** OODOS.SYS 0.24's segments (`make -C oodos/sys sizes`): block 60 15,701 bytes, 61 5,358, 62 6,405 and
+  2,048, 30 4,550, 58 6,113, 59 8,832 (disk2.s's DELAYMS has a turn more at 8.18 MHz; `FT_INFOX` four more `PPUT`s).
+- **Left after it:** the TL16C552A's `set_cpu_hz` (it times its line at the native clock whatever speed the
+  emulator runs the CPU at: the owner's answer 5, a small follow-up), and TBSUB's highest reading, 8,182 in the
+  emulator against the design's 0-8,181 ([clock-8mhz.md](clock-8mhz.md#open-questions), question 6).
+
 ## OODOS 0.23: the TL16C552A ##
 
 **Built (2026-11-28), OODOS 0.23, ROM BIOS 0.25, OOLIB interface 22** (`feat/tl16c552a`, from main `2694b31c`:
@@ -6352,7 +6387,7 @@ keeps COM1's SR_INFO, SR_STATUS and SR_FLUSH. In BDOS2 (block 62's code window, 
 
 **Measured** (`test_oodos_serial`, records set at the figure + 4): a stream costs the dispatcher **107.2 cycles a
 byte**, 137.2 with a layout 1 area (8 bytes a pass); a lone key's pass, by the timeout, **284 cycles**, 314 with an
-area (the 320 gate holds); the longest pass in a stream 858 and 1,103, under a character's 3,729. The tick's and
+area (the 320 gate holds); the longest pass in a stream 858 and 1,103, under a character's 3,729 (4,261 since OODOS 0.24's 8.18 MHz). The tick's and
 the frame's passes are unchanged.
 
 **Space** (main `2694b31c` → this): block 60 15,824 → 15,681 (function 85 moved out); block 61 4,842 → 5,291;

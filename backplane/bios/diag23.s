@@ -37,7 +37,8 @@
 .include "oohw.inc"
 
 FLASH30         = NB_ROM | NB_RO | 30  ; the font
-DG_PROMPTWRAPS  = 38                   ; the prompt's CPU count: 38 x 256 polls of about 5,170 cycles, 7 s
+DG_PROMPTWRAPS  = (7 * HZ + 1323520 / 2) / 1323520 ; the prompt's CPU count: 7 s of wraps of 256 polls of about
+                                       ; 5,170 cycles, to the nearest (38 at 7.16 MHz, 43 at 8.18)
 
 .segment "D23"
                 DG_HEADER 0, PROMPT, GO, LOOP

@@ -224,15 +224,15 @@ Status: **emulated**
 
 The emulator's figures are estimates for an RP2350 reading the SD card 4 bits at a time:
 
-| What | Time | At 7.16 MHz |
+| What | Time | At 8.18 MHz |
 |---|---|---|
-| starting up | 50 ms | 357,954 cycles |
-| a READ's first sector, after CMD | 100 µs | 715 cycles |
-| each further sector read, or a written sector programmed | 25 µs | 178 cycles |
-| FLUSH, UNMOUNT, IDENTIFY, and MOUNT or LIST once their sector is in | 100 µs | 715 cycles |
+| starting up | 50 ms | 409,090 cycles |
+| a READ's first sector, after CMD | 100 µs | 818 cycles |
+| each further sector read, or a written sector programmed | 25 µs | 204 cycles |
+| FLUSH, UNMOUNT, IDENTIFY, and MOUNT or LIST once their sector is in | 100 µs | 818 cycles |
 
 A LIST's first sector of entries is ready as its 100 µs end, the others 25 µs apart. A DMA transfer at a byte a
-cycle empties a sector in 512 cycles, 72 µs, so after the first sector it never waits for the card. The BIOS's CPU
+cycle empties a sector in 512 cycles, 63 µs, so after the first sector it never waits for the card. The BIOS's CPU
 loop above takes 14 cycles a byte.
 
 ## Mounting FAT images
@@ -520,17 +520,18 @@ the card's own block:
 Status: **emulated**
 
 The sequencer's clock is the backplane's oscillator divided by 7, 2.045 MHz, in either mode and whatever the CPU's
-speed. Native mode's CPU runs at the oscillator divided by 2, 7.16 MHz, so a sequencer step is exactly 3.5 CPU
-cycles:
+speed. Native mode's CPU runs at the oscillator × 4 ÷ 7, 8.18 MHz, so a sequencer step is exactly 4 CPU cycles
+(3.5 at 7.16 MHz, the oscillator ÷ 2, before OODOS 0.24):
 
-| | Steps | CPU cycles at 7.16 MHz |
-|---|---|---|
-| a step | 1 | 3.5 |
-| a bit cell | 8 | 28 |
-| a disk byte, 8 bits | 64 | **224** |
-| a sync byte, 10 bits | 80 | 280 |
+| | Steps | CPU cycles at 8.18 MHz | At 7.16 MHz |
+|---|---|---|---|
+| a step | 1 | 4 | 3.5 |
+| a bit cell | 8 | 32 | 28 |
+| a disk byte, 8 bits | 64 | **256** | 224 |
+| a sync byte, 10 bits | 80 | 320 | 280 |
 
-The count comes out whole every two steps, so a loop counted in cycles stays in step with the disk with no drift.
+The count comes out whole at every step, so a loop counted in cycles stays in step with the disk with no drift.
+OODOS's driver counts its write loop from a table of both rows (`oodos/sys/disk2.inc`), chosen by `HZ`.
 The emulator run at a slower clock keeps the sequencer at its own speed, so there a disk byte is fewer cycles
 ([chapter 14](14-emulator-notes.md#what-differs)).
 
@@ -538,12 +539,12 @@ The emulator run at a slower clock keeps the sequencer at its own speed, so ther
   an even switch (`DISK2_Q6OFF` is the one OODOS uses) until bit 7 is set, then takes the byte. To take each byte
   once, wait for bit 7 to go clear between them, as OODOS's driver does. Bound every wait: with no disk turning,
   or no sequencer PROM, bit 7 may never come.
-- **Sensing the write protection:** Q6 on with Q7 off, a whole loop of the sequencer's eight steps (OODOS waits 30
+- **Sensing the write protection:** Q6 on with Q7 off, a whole loop of the sequencer's eight steps (OODOS waits 34
   cycles), then read an even switch: bit 7 is 1 for a protected disk. An empty drive reads as protected.
 - **Writing is timed by the CPU.** With Q6 on, a write to `DISK2_Q7ON` starts write mode and puts its byte on the
   bus. For each byte after it, write the byte to `DISK2_Q6ON` (load) and hold Q6 on for at least a whole loop of
-  eight steps, 28 cycles, before a read of `DISK2_Q6OFF` (shift); the load is missed, and nothing written, if Q6 is
-  on for less. Each load comes 224 cycles after the last, or 280 after a sync byte. A load a cycle late still reads
+  eight steps, 32 cycles, before a read of `DISK2_Q6OFF` (shift); the load is missed, and nothing written, if Q6 is
+  on for less. Each load comes 256 cycles after the last, or 320 after a sync byte. A load a cycle late still reads
   back: now and then the byte gains a ninth bit, a 0, which a reader passes over as it does in sync bytes. A load
   a cycle early loses bits. A read of `DISK2_Q7OFF` ends write mode.
 - **Nothing may stretch a write loop:** no interrupt, no DMA transfer (a channel holds the CPU off the bus) and no
@@ -616,9 +617,9 @@ for Apple CP/M disks. The drives it gives programs, O: and P:, are in the Progra
 - **Interrupts and DMA during a sector.** The BDOS runs with interrupts on, so the driver masks them only a field
   at a time: from an address field's first byte (its `D5`) to the end of the data field read or written after it,
   about 12 ms a sector, less than a frame. It turns them back on, if its caller had them on, before it looks for
-  the next field; the seek and the search run with them on. The millisecond counter misses the ticks of a masked
-  field, so the driver adds that time back from the disk bytes it read (224 cycles each); a vertical blank that
-  comes meanwhile is taken afterwards, so the frame counter loses none. A write also turns the DMA controller's
+  the next field; the seek and the search run with them on. The millisecond counter loses nothing meanwhile: it is
+  the north bridge's, counted there and mirrored by DMA, with no handler to miss; a vertical blank that comes
+  meanwhile is taken afterwards, so the frame counter loses none. A write also turns the DMA controller's
   master enable off ([`$C47E`](05-dma.md#reg-c47e)) while it writes and puts it back after; a read leaves DMA
   alone, since OODOS runs no transfer while the driver does. Break (NMI) can't be masked: the NMI handler turns the card's write mode
   and motor off and the master enable back on before the monitor, so a write it cuts short loses that sector and

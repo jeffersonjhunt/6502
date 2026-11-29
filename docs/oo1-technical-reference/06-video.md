@@ -18,8 +18,8 @@ things are and how to show them.
 | | |
 |---|---|
 | Pixel clock | 25.175 MHz |
-| A line | 800 pixel clocks, 640 of them shown: 31.8 µs, 227.5 CPU cycles at 7.16 MHz |
-| A frame | 525 lines, 480 of them shown: 16.7 ms, about 119,400 CPU cycles |
+| A line | 800 pixel clocks, 640 of them shown: 31.8 µs, 260 CPU cycles at 8.18 MHz |
+| A frame | 525 lines, 480 of them shown: 16.7 ms, about 136,500 CPU cycles |
 | Vertical blank | lines 480–524: 45 lines, 1.43 ms |
 
 The card's timing runs from its own clock. The picture stays at 60 frames a second whatever the CPU's clock is. It
@@ -236,9 +236,9 @@ flip shows on the next frame; written in the vertical blank, a frame later.
 
 hw/design.md, "Video" ([`hw/design.md:556`](../../hw/design.md#video)), puts a copy of the whole 512-byte table at
 about 72 µs. The DMA controller takes two cycles a byte for a memory-to-memory copy into the aperture
-(`DmaController::transfer()` in `emulator/components/devices/dma_controller.cpp`), so it is about 143 µs at 7.16 MHz.
-With WIDE and both addresses even it takes two cycles a word, 1 + 512 cycles, about 72 µs; through the port it is
-514 cycles, also about 72 µs.
+(`DmaController::transfer()` in `emulator/components/devices/dma_controller.cpp`), so it is about 125 µs at 8.18 MHz.
+With WIDE and both addresses even it takes two cycles a word, 1 + 512 cycles, about 63 µs; through the port it is
+514 cycles, also about 63 µs.
 
 ### Full-resolution sprites
 
@@ -605,7 +605,7 @@ is set, as from reset, bank 8 is the aperture too, `$80000–$8FFFF` (`VIDEO_APE
 window pointed at block 32 + *n* ([chapter 2](02-memory-and-banking.md#the-four-windows)) shows slot *n*, so a
 program can have a sprite table in one window and part of a bitmap in another.
 
-- **Reads and writes** are ordinary memory cycles, with no wait states at 7.16 MHz. The aperture answers word
+- **Reads and writes** are ordinary memory cycles, with no wait states at 8.18 MHz (the card's aperture cache, which pulls /WAIT on a miss in the hardware, isn't modelled: [hw/clock-8mhz.md](../../hw/clock-8mhz.md#the-video-card-the-aperture-cache-and-wait)). The aperture answers word
   cycles too (DMA with WIDE, *proposed*, B4: [chapter 5](05-dma.md#16-bit-transfers)), both bytes of the word, as
   any memory does: a WIDE copy of 256 bytes into it takes 1 + 256 cycles.
 - **At /RESET** SLOT*n* is *n*: the aperture shows card memory `$000000–$00FFFF` in order, so slot 0 (`$E00000`,

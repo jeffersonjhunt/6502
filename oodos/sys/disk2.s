@@ -853,19 +853,22 @@ PRENIB:         LDY     #0             ; VBUF's 86 low values
 ; write to Q7 on, which starts write mode, Q6 already on from the sense.
 ; Every count is to the cycle: STA's write is its last cycle, an absolute
 ; LDA's read its last, and the loop and its branches in one page.
+; Each wait after a load's hold is the period less the hold and the loop's
+; own instructions (6 to 17 cycles), so the hold and the period are counted
+; apart.
 .align 256
 WLOOP:          LDA     #$FF
                 STA     DISK2_Q7ON
                 DLY     D2_HOLD - 4
                 LDA     DISK2_Q6OFF
 .repeat 4
-                DLY     D2_SYNC - 34
+                DLY     D2_SYNC - D2_HOLD - 6
                 LDA     #$FF
                 STA     DISK2_Q6ON
                 DLY     D2_HOLD - 4
                 LDA     DISK2_Q6OFF
 .endrepeat
-                DLY     D2_SYNC - 38
+                DLY     D2_SYNC - D2_HOLD - 10
                 LDY     #0
 WLA:            LDA     NIBBUF,Y
                 STA     DISK2_Q6ON
@@ -873,9 +876,9 @@ WLA:            LDA     NIBBUF,Y
                 LDA     DISK2_Q6OFF
                 INY
                 BEQ     WLWRAP
-                DLY     D2_BYTE - 43
+                DLY     D2_BYTE - D2_HOLD - 15
                 JMP     WLA
-WLWRAP:         DLY     D2_BYTE - 41
+WLWRAP:         DLY     D2_BYTE - D2_HOLD - 13
 WLB:            LDA     NIBBUF + 256,Y
                 STA     DISK2_Q6ON
                 DLY     D2_HOLD - 4
@@ -883,9 +886,9 @@ WLB:            LDA     NIBBUF + 256,Y
                 INY
                 CPY     #NIB_B
                 BEQ     WLEND
-                DLY     D2_BYTE - 45
+                DLY     D2_BYTE - D2_HOLD - 17
                 JMP     WLB
-WLEND:          DLY     D2_BYTE - 39
+WLEND:          DLY     D2_BYTE - D2_HOLD - 11
                 LDA     DISK2_Q7OFF
                 LDA     DISK2_Q6OFF
                 RTS

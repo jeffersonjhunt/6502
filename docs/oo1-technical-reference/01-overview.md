@@ -59,7 +59,7 @@ Status: **proposed**
 The slots take the 98-contact card edge that PCIe x8 uses, 49 contacts a side, but the bus is the OO-1's own:
 each slot is shrouded and keyed so that no other card fits. The backplane carries 5 V only, and a card that needs
 another voltage makes it on the card. There are 8 slots (the owner, 2026-11-22), on a
-passive bus at 7.16 MHz; a possible expansion bus would take the machine to 15 cards: 13 cards with module IDs, plus the RAM card and the cartridge. The pull-ups are on the backplane, so an empty slot leaves its lines in a known
+passive bus at 8.18 MHz; a possible expansion bus would take the machine to 15 cards: 13 cards with module IDs, plus the RAM card and the cartridge. The pull-ups are on the backplane, so an empty slot leaves its lines in a known
 state, and a cycle that no master drives, as one master hands the bus to another with BE, is a read that selects
 no memory, no card's registers (PS0–PS3 are pulled up to `0xF`, the idle bus's ID, which no card is given) and no
 poll. A pull-up alone is slow to raise a line on a loaded bus, so the Console card and the bus spy leave none of
@@ -113,13 +113,18 @@ backplane.inc names each ID byte's value: `SD_ID_V1`, `DMA_ID_V3`, and so on.
 
 Status: **emulated**
 
-One 14.31818 MHz crystal, the Apple II's master clock, sits on the CPU card. Every CPU speed is divided down from it,
-and the north bridge picks the divider:
+A clock generator on the CPU card (an Si5351A, programmed at the factory) makes a 57.2727 MHz master, four times the
+Apple II's 14.31818 MHz, and OSC (B30), the 14.31818 MHz itself, from one PLL, so the two stay locked. Every CPU speed
+is divided down from the master, and the north bridge picks the divider (revision 4; [hw/clock-8mhz.md](../../hw/clock-8mhz.md)):
 
-| Divider | PHI2 | For |
+| Divider of the master | PHI2 | For |
 |---|---|---|
-| ÷2 | 7.15909 MHz, a 139.7 ns cycle | native mode |
-| ÷14, with every 65th cycle ÷16 | 1.0205 MHz on average | Apple II mode: 65 cycles a scan line, as the Apple has |
+| ÷7, high 4 ticks and low 3 | 8.18182 MHz, a 122.2 ns cycle: 8,181,818 Hz, exactly 8 × the Apple II's | native mode |
+| ÷56, with every 65th cycle ÷64 | 1.0205 MHz on average | Apple II mode: 65 cycles a scan line, as the Apple has |
+
+Until OODOS 0.24 and ROM BIOS 0.26 (the roadmap's phase 2, step 6) native mode was OSC ÷2, 7.15909 MHz. The ROM and
+OODOS count time by one figure, `HZ` in backplane.inc (8,181,818), and a program reads it from function 80's
+`FT_INFO`; the north bridge's millisecond tick counts OSC, so it keeps its rate at either clock.
 
 The other cards keep their own clocks: the video card's 25.175 MHz pixel clock, the sound card's SID clock (NTSC or
 PAL, as its CTRL says), and the RP2350s on the storage, USB and sound cards. None of them needs to be in step with the CPU.
@@ -127,9 +132,9 @@ PAL, as its CTRL says), and the RP2350s on the storage, USB and sound cards. Non
 **In the emulator** the CPU runs at the clock the app sets, and the cards are told that clock, so their timing stays
 right: a second of the clock, a frame of video, a sector's time.
 
-- The WebUI offers 1.02, 1.79, 3.58 and 7.16 MHz and Max, and starts at 7.16 MHz.
+- The WebUI offers 1.02, 1.79, 3.58 and 8.18 MHz and Max, and starts at 8.18 MHz.
 - The terminal app's `--clock` is 1 MHz unless set. `--clock 0` runs as fast as the host can, with the cards keeping
-  7.16 MHz time.
+  8.18 MHz time.
 - Apple II mode fixes the clock at 1,020,484 Hz, an even rate. The emulator doesn't make every 65th cycle long; it
   keeps the average.
 
