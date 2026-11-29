@@ -27,8 +27,9 @@ A program that uses these services asks first, once: function 80's `FT_INFO`, wi
         jsr     BDOS            ; A = OOLIB's interface version, X = the service areas
 ```
 
-A is OOLIB's interface version: 1 from L1, 2 from L2, 3 from L3, 4 from L4, 5 from L4b (function 82's hold, go and volume), 6 from L5a (the mailbox's stamp), 7 from OODOS 0.8 (`EV_SFLAGS`; the hold, the stamp and `EV_SFLAGS` went at 18), 8 from OODOS 0.9 (the video card: function 83's card operations and the W1 contract on the aperture, [below](#video-memory)), 9 from OODOS 0.10 ([function 77](07-function-reference.md#bdos-77), the ROM BIOS's version: from 9 the number marks OODOS's own additions a program needs to detect too), 10 from OODOS 0.10 ([function 75](07-function-reference.md#bdos-75)'s A = 2, the ROM's diagnostics), 11 from OODOS 0.11 (function 75's A = 3, Apple II mode with ROM A's image X), 12 from OODOS 0.11 (function 83's `DM_BANK8` and WIN1H in the W1 contract, [below](#video-memory)), 13 from OODOS 0.12 (function 83's `DM_VFILLW` and the 640x480 colour layers), 14 from OODOS 0.13 (the full-resolution pointer), 15 from OODOS 0.14 (nothing a program uses), 16 from OODOS 0.15 ([function 85](07-function-reference.md#bdos-85), the serial line's receive buffer, and the event area's `EV_RXCNT`, [below](#the-serial-line)), 17 from OODOS 0.16 ([function 78](07-function-reference.md#bdos-78), the random source, `FC_T1` and `FT_CLOCK`), 18 from OODOS 0.17 (sound card revision 3: function 82 numbered afresh, [below](#sound)), 19 from 0.19, 20 from 0.20, 21 from 0.22 (function 83's `DM_MOVE`), 22 from OODOS 0.23 (the serial card's TL16C552A: [function 85](07-function-reference.md#bdos-85) laid out afresh, COM2 and `EV_RXCNT2`, [below](#the-serial-line)), 23 from OODOS 0.24 (`FT_INFO`'s block gains the CPU's native clock at +5–8), 24 from OODOS 0.25 (the interface audit before 1.0: unknown values and reserved bits refused by functions 49, 74, 81, 82 and 85 and by the loader, `OF_NOT816` accepted, function 35 in the user f8' says, 41 named, `OA_VIDEO` retired, 72's BIOS version 0.9); each step that adds to the services
-raises it. X has a bit for each service area OODOS has, one BDOS function each from 80: `OA_FRAME` (`$01`, 80, frame
+A is OOLIB's interface version, raised by each step that adds to the services or to OODOS's own functions (from 9
+on, the number marks OODOS's additions a program needs to detect too); [the table below](#interface-versions) says
+what each version added. X has a bit for each service area OODOS has, one BDOS function each from 80: `OA_FRAME` (`$01`, 80, frame
 and timing), `OA_INPUT` (`$02`, 81, input), `OA_SOUND` (`$04`, 82, sound), `OA_DMA` (`$08`, 83, DMA and loading)
 and `OA_SERIAL` (`$20`, 85, the serial line, since interface 16) now; bit 4 (`$10`) and function 84 are reserved (for the OO-AP) and 0: the program has its video memory whole. An OODOS without the services answers 80 as a
 function it doesn't have, A = X = `$FF`, so a version of `$FF` means none. A program that needs what isn't there
@@ -38,6 +39,40 @@ as before.
 Whether a card is there is another question, the program's own, by the card's ID byte, as the BIOS asks. `FT_INFO`
 with a block says which clocks run: the frame counter needs the video card; the millisecond counter is the north
 bridge's, and always runs; `FC_T1` says the serial card's VIA is there, its timer 1 the program's.
+
+### Interface versions
+
+**The current interface version is 24** (OODOS 0.25). Before OODOS 1.0 a program ships with the OODOS it was built
+for and checks no version: `FT_INFO` reports it. From OODOS 1.0 a program that uses an addition tests A against the
+version that brought it, `>=`, never `=`, or calls and takes the A = X = `$FF` of an operation OODOS doesn't have;
+OODOS refuses no program for its version ([chapter 2](02-system-interface.md#how-the-interface-grows)).
+
+| Version | From | What it added |
+|---|---|---|
+| 1 | L1 | [function 80](07-function-reference.md#bdos-80): the clocks, the event area, the hooks |
+| 2 | L2 | [function 81](07-function-reference.md#bdos-81), input, and the event area's layout 2 |
+| 3 | L3 | [function 82](07-function-reference.md#bdos-82), sound |
+| 4 | L4 | [function 83](07-function-reference.md#bdos-83), DMA and loading, and the W1 contract |
+| 5 | L4b | function 82's hold, go and volume (the hold went at 18) |
+| 6 | L5a | the mailbox's stamp (gone at 18) |
+| 7 | OODOS 0.8 | `EV_SFLAGS` (gone at 18) |
+| 8 | OODOS 0.9 | the video card, revision 2: function 83's card operations and the W1 contract on the aperture ([below](#video-memory)) |
+| 9 | OODOS 0.10 | [function 77](07-function-reference.md#bdos-77), the ROM BIOS's version |
+| 10 | OODOS 0.10 | [function 75](07-function-reference.md#bdos-75)'s A = 2, the ROM's diagnostics |
+| 11 | OODOS 0.11 | function 75's A = 3, Apple II mode with ROM A's image X |
+| 12 | OODOS 0.11 | function 83's `DM_BANK8`, and WIN1H in the W1 contract ([below](#video-memory)) |
+| 13 | OODOS 0.12 | function 83's `DM_VFILLW` and the 640x480 colour layers |
+| 14 | OODOS 0.13 | the full-resolution pointer (`DM_POINTER` 64 + n), and SPRCTL cleared at the warm boot |
+| 15 | OODOS 0.14 | nothing a program uses |
+| 16 | OODOS 0.15 | [function 85](07-function-reference.md#bdos-85), the serial line's receive buffer, and the event area's `EV_RXCNT` ([below](#the-serial-line)) |
+| 17 | OODOS 0.16 | [function 78](07-function-reference.md#bdos-78), the random source; `FC_T1`; `FT_CLOCK` |
+| 18 | OODOS 0.17 | sound card revision 3, the card as a device: function 82 numbered afresh as one table grouped by job, with its new operations (tunes, the sound bank, music, `SN_NEXT`, the mix, IDENTIFY and the firmware), `SN_REFUSED`, and the event area's tune and music fields ([below](#sound)) |
+| 19 | OODOS 0.19 | functions 51, 82 and 83 no longer reach blocks 58–63 |
+| 20 | OODOS 0.20 | the event area's `EV_MS` written by the north bridge's mirror; no tick interrupt without a hook or a layout-2 area; `FT_DELAY` polled |
+| 21 | OODOS 0.22 | function 83's `DM_MOVE`, the transfer framework, and function 82's loads from a source endpoint, a file among them |
+| 22 | OODOS 0.23 | the serial card's TL16C552A: function 85 laid out afresh, COM2 and `EV_RXCNT2`, DEVICE's TTY rate, and `LST:` on the LPT ([below](#the-serial-line)) |
+| 23 | OODOS 0.24 | `FT_INFO`'s block gains +5–8, the CPU's native clock |
+| 24 | OODOS 0.25 | the interface audit before 1.0: unknown values and reserved bits refused by functions 49, 74, 81, 82 and 85 and by the loader; `OF_NOT816` accepted; function 35 in the user f8' says; 41 named; `OA_VIDEO` retired (bit 4 and function 84 reserved); 72's BIOS version 0.9 |
 
 ## Calling function 80
 
@@ -342,10 +377,13 @@ registers. It asks OODOS, through function 82, and OODOS sends the card command 
 events. The card does the playing: once a tune, a block of notes or an effect is loaded and started, it costs the
 65C02 nothing.
 
-This is OOLIB's interface 22 (OODOS 0.23; nothing here changed from 21). Interface 18 (OODOS 0.17) numbered function 82 afresh; 19 keeps its
-operations, and its loads, like function 51's segments, no longer reach blocks 58–63; 20 changes nothing here (the
-event area's counter is the north bridge's mirror); 21 adds function 83's `DM_MOVE`, the transfer framework. Before OODOS 1.0 a program ships with
-the OODOS it was built for and checks no version: `FT_INFO` reports the interface, it isn't a gate.
+Function 82 is laid out as interface 18 (OODOS 0.17) numbered it afresh, for the card as a device. Since then 19
+keeps its operations, and its loads, like function 51's segments, no longer reach blocks 58–63; 20 changes nothing
+here (the event area's counter is the north bridge's mirror); 21 adds function 83's `DM_MOVE`, the transfer
+framework, and the loads from a source endpoint; 22 and 23 change nothing here; 24 refuses a claim of a part the
+card hasn't and an `SN_EQ` switch but 0 or 1 ([the table](#interface-versions)). Before OODOS 1.0 a program ships with
+the OODOS it was built for and checks no version: `FT_INFO` reports the interface, it isn't a gate. From 1.0 a
+program may test it, `>=`, to use an addition, and OODOS refuses no program for its version.
 
 **The parts.** Three things on the card are taken by one program at a time: **the tune player** (`SC_TUNE`, `$01`:
 a `.sid` tune on the 6510 and the SIDs it holds), **the stream** (`SC_STREAM`, `$02`) and **music** (`SC_MUSIC`,
@@ -470,7 +508,7 @@ PLAYSID ([the User's Guide](../oodos-users-guide/05-utilities.md#util-playsid)) 
 
 ### The stream
 
-`SN_STREAM` starts a stream: +1 the codec (0 raw PCM, 1 MP3), +2–3 the rate and +4 the format (raw PCM's: bit 0
+`SN_STREAM` starts a stream: +1 the codec (0 raw PCM, 1 MP3; any other the card refuses, PARAM), +2–3 the rate and +4 the format (raw PCM's: bit 0
 stereo, bit 1 16-bit). The card keeps a ring for it in its store and plays from it on its own clock. Then the
 program gives OODOS its data a buffer at a time: `SN_BUFFER`, +1–3 a physical address and +4–5 a length (0 for 64
 KB). OODOS keeps two, taken **in turn**, 0, 1, 0, 1 (A says which), and `SN_BUFFER` is refused with A = `SN_BUSY`

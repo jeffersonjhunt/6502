@@ -1,6 +1,7 @@
 # 9 User interface (OOUI)
 
-**A placeholder.** This chapter is written in OOUI's phase U5. Until then the API is
+**A placeholder.** This chapter is written in roadmap phase 4, the books for OODOS 1.0
+([hw/roadmap.md](../../hw/roadmap.md#phase-4-the-books-for-10)). Until then the API is
 [hw/ooui.md's](../../hw/ooui.md): its phase U0 set it down and the owner accepted it, with the six recommended
 answers to its open questions, on 2026-11-11, and the later phases built it, so this chapter doesn't repeat it.
 
@@ -9,7 +10,8 @@ backend (the desktop, windows, panels, labels, buttons, check boxes, the menu ba
 themes, the pointer); in U2 the group and radio buttons, a choice, scroll bars, list boxes, a text field, bars,
 sliders and the canvas, with the message box (`ui_msgbox`) and the file picker (`ui_pick`), which reads the
 directory of an SD drive, M: or an Apple CP/M disk image a few entries a frame. Since U3a OOUI is a banked library,
-`OOUI.BNK` (on A:): a program calls `ui_load` to load it into three blocks of its own and reaches it through small
+`OOUI.BNK` (on A:): a program calls `ui_load` to load it into blocks of its own (three today; a bank may have 1 to 4
+since `UI_IFACE` 3) and reaches it through small
 stubs, about 3.5 KB of the program's memory with its state (2,048 of it `UISTATE`)
 ([hw/ooui.md, "U3a: OOUI as a banked library"](../../hw/ooui.md#u3a-ooui-as-a-banked-library)). U3b added what
 OO-Amp's port asked for (own thumbs, hit margins, the picker's Add all) and made the repaint and the hit tests
@@ -21,8 +23,9 @@ the files listed so far
 3, before OODOS 1.0, makes room to grow: `UV_Y` is two bytes (`UI_EV` 16, `UI_RECT` and `UI_RAW` after it),
 `UV_X` and `UV_Y` mean something only in a canvas's event, `UISTATE` is 2,048 bytes, `OOUI.BNK`'s header is format
 2 (1 to 4 blocks), `UI_BANKIF` holds the loaded bank's version, and a program loads a later bank and opens a later
-event area ([hw/ooui.md, "The 1.0 interface audit"](../../hw/ooui.md#the-10-interface-audit-ui_iface-3)). The
-reference comes with phase U5.
+event area: a later bank that needs an import the program doesn't give gets `UI_NOIMP` for it (resident with the
+stubs, as `UI_BANKIF` is) and turns off what needs it, and the variable imports are frozen at 1.0 ([hw/ooui.md, "The 1.0 interface
+audit"](../../hw/ooui.md#the-10-interface-audit-ui_iface-3)). The reference comes with roadmap phase 4.
 
 **A program to read:** `UIDEMO.COM`, on the demo card's A:, is an OOUI program a visitor runs in under a
 minute: one window with a menu bar, check boxes, radio buttons, a slider and a bar that follows it, a list, a text

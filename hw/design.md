@@ -1828,7 +1828,8 @@ decision; where the build later changed it, the note says so.
 - **Q8.** **The note block's units:** lengths and gate times in µs, 32 bits; frequencies as Hz × 16 in 24 bits, or a
   note number; up to 8 logical voices a block.
 - **Q9.** **The SID effect format:** our own step table ([below](#the-sound-banks-definitions)), with a Linux
-  converter later; tracker formats wait for codec 2 (MOD), as OOLIB's question 5 said.
+  converter later; tracker formats wait for codec 2 (MOD), as OOLIB's question 5 said. *(Codec 2 retired (the interface audit, M1, the owner 2026-11-29):
+  a stream's codec is 0 or 1, 2 up unassigned; a MOD player would be a command group of the card's own, after 1.0.)*
 - **Q10.** **A tune's length:** TUNE_PLAY takes an optional length and fade from the program (a `.sid` has no end);
   the card reports ms played and play calls. A song-length list is the program's, not the card's.
 - **Q11.** **Gapless MP3 trimming:** yes, the encoder delay and padding taken off when the file's gapless header
@@ -1942,7 +1943,7 @@ the events and the errors; the Programmer's Guide's [function
 - Results don't depend on the host's speed or the emulator's audio rate.
 
 **Out of scope:** the real card's schematic and the part that implements it, OO-Amp's port (its own repo), a MOD
-player (codec 2 stays reserved), Apple II mode sound, and the random-number source that replaced the noise seed.
+player (a later command group of the card's, not a codec: codec 2 retired by the interface audit, M1, the owner 2026-11-29), Apple II mode sound, and the random-number source that replaced the noise seed.
 
 #### The card's logic ####
 

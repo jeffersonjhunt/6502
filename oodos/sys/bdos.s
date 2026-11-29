@@ -307,7 +307,7 @@ F_ROMVER:       LDA     ROMVER
 ; running ROM BIOS's $C806 looks for it: ROM A's images 0-3 (the first good
 ; one).
 ; Apple II mode needs the video card and the DMA controller too (ID
-; $82 exactly; the ROM's APPLE checks both, the card first, and goes to its monitor
+; $83, DMA_ID_V3, exactly; the ROM's APPLE checks both, the card first, and goes to its monitor
 ; without either): looked at first, in APPLE's order, before anything is
 ; written back (without DMA SDIO can't move a sector). Without the card
 ; A = $FF, X = $FD; without DMA A = $FF, X = $FE; so a

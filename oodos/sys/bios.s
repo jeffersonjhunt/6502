@@ -96,10 +96,11 @@
 ; directory checksums.
 ;
 ; Character devices (DEVTBL): 0 CRT, the video card's 80x30 text and the USB
-; keyboard (crt.s); 1 TTY, the serial card (the 6551 for now); 2 LPT, which
-; takes and drops. CONIN, CONOUT and the rest go to the devices their SCB
-; vector names (bit 15 device 0). Input from a vector with no device that
-; has input (none, or LPT alone) is ^Z at once, as CP/M 3 has a device that
+; keyboard (crt.s); 1 TTY, the serial card's COM1 (the TL16C552A's first
+; port); 2 LPT, its parallel port (output only); 3 TTY2, its COM2. CONIN,
+; CONOUT and the rest go to the devices their SCB vector names (bit 15
+; device 0, bit 12 device 3). Input from a vector with no device that has
+; input (none, or LPT alone) is ^Z at once, as CP/M 3 has a device that
 ; isn't there.
 
 .setcpu "65C02"

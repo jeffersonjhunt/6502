@@ -31,7 +31,10 @@ table entry, BIOS jump-table entry and OOUI call once. Remove or reserve what is
 addresses)". Status: not started (my proposal; not in any record). Deps: -> nothing; <- O1. Size: M. Where:
 oodos/include/oodos.inc:133; hw/future/fs.md:296-297; hw/design.md:954-994. 1.0: rec (roadmap phase 2, step 7).
 After 1.0, every mistake found here can only be added to, never fixed. OA_VIDEO's "function 84" is one of the stale
-list's items, handled here.
+list's items, handled here. **Done 2026-11-29** (the owner's answers "as recommended"): OODOS 0.25 and OOLIB
+interface 24 (`fix/iface-1-0`), OOUI `UI_IFACE` 3 (`fix/ooui-1-0`) and the books (`docs/iface-audit`); `OA_VIDEO`
+retired, bit 4 and function 84 reserved for the OO-AP; the decisions and the 1.0 wording for AGENTS.md are in
+hw/oodos.md, "OODOS 0.25: the interface audit before 1.0".
 
 **O3. Direct writes for functions 21, 34, 40.** The write side of fn20's direct path. Its hazards: a changed buffer
 of the same sector, ZEROBLK, 40's zero fill. Status: deferred ("not now", the owner, 2026-11-26). Deps: none. Size:
@@ -44,7 +47,8 @@ fn20/decisions.md answer 4. 1.0: no.
 **O5. Function 35 (F_SIZE) uses SCB_USER, not the user the file was found in.** A user-0 SYS file used from
 another user may give no size. Check the CP/M 3 meaning first (manuals, read only). Status: backlog. Deps: none.
 Size: S. Where: memory oodos-todo.md (backlog line after 19); oodos/sys/bdosfile.s F_SIZE. 1.0: rec (it changes
-what a frozen function means).
+what a frozen function means). **Decided and done 2026-11-29** (the interface audit, the owner): user 0 if f8' is set,
+else the current user, through EXTUSER; built in OODOS 0.25 (`fix/iface-1-0`).
 
 **O6. Function 15 (Open) grew from 5,342 to about 6,700 cycles since 3c; cause unknown.** Status: never looked at.
 fn20's COPY change (A) has moved these paths since. Size: S. Where: memory oodos-todo.md item 10 (last bullet).
@@ -55,6 +59,8 @@ real time: more cycles at 8.18), 3,470 on an `oodos-32m` A:, 3,737 on M:. Nothin
 
 **O7. Should functions 53-58 hand out banks 9-B now that they are RAM?** Status: open question. Deps: owner
 decision. Size: S. Where: hw/oolib.md:1501 (1); memory video-rev2.md. 1.0: rec (it is the meaning of an interface).
+**Decided 2026-11-29** (the interface audit, Q4): no; banks 9-B stay the program's unmanaged RAM, and 72's +6-7 stays
+320 KB (GX_STAGE, GW-BASIC's far4.s and OO-Amp rely on it).
 
 **O8. OODOS's memory is nearly full.** Free: block 60 285 bytes, block 62 (RES) 192, common memory 61, SYSBSS 26;
 *(OODOS 0.23, 2026-11-28: function 85 moved to BDOS2, block 60 145 bytes freer; block 62's code 1,231 bytes fuller
@@ -73,7 +79,8 @@ freeze on the real chip).
 2026-11-10). Size: M. Where: memory oodos.md ("Next C steps"); hw/oolib.md question 5. 1.0: no.
 
 **O11. SHELL and ENVIRON/ENVIRON$.** An OODOS interface question raised by GW-BASIC, listed among 7g's questions.
-Settle it, or leave it out on purpose. Status: open. Size: S (the decision). Where: hw/oodos.md:5191. 1.0: yes
+Settle it, or leave it out on purpose. Status: **decided 2026-11-29** (the interface audit, Q5): left out of 1.0
+on purpose, with no OODOS interface (recorded in hw/oodos.md's GW-BASIC list). Size: S (the decision). Where: hw/oodos.md:5191. 1.0: yes
 (7g's "settled or left out").
 
 **O12. A sound-card load from an open file, through OODOS's buffer.** Status: taken into the DMA campaign
@@ -234,7 +241,9 @@ campaign). Where: hw/oodos.md:7294-7296; hw/diag.md:219, :344, :756, :1662; back
 hw/video640.md:50; ~/workspace/ooamp/HARDWARE-RUN.md. 1.0: no.
 
 **H17. A 65C816 and 16 MB.** A note, not a decision. Size: L. Where: hw/design.md:954-994. 1.0: no (but O2 decides
-the headroom).
+the headroom). **O2 decided (2026-11-29, Q8):** no widening at 1.0; OODOS's records already carry 3-byte addresses
+(82, 83, the endpoints), the CP/M-86 forms stay 1 MB, a 65C816 gets new calls in the reserve (86-97) and a native
+file system its own group; a 65C816 OODOS is a build of its own and may refuse `OF_NOT816` (F13).
 
 **H18. Old emulator gaps.** Harte's invalid-BCD decimal cases (HARTE_STRICT); the Eater keyboard's #/$ swap and its
 2 ms init race; the open-ended RDY halt. Size: S each. Where: memory emulator-refactor.md. 1.0: no. All on the
@@ -264,7 +273,10 @@ sid_device_known_failures.txt. 1.0: no.
 **S4. Audio in the terminal app, and the card playing on while the CPU is halted.** Size: S-M. Where:
 EMULATOR_PLAN.md:911-913. 1.0: no.
 
-**S5. Trackers (MOD) through the reserved codec 2.** Size: L. Where: hw/oolib.md:1634. 1.0: no.
+**S5. Trackers (MOD): a MOD player on the card's digital path.** No longer through codec 2, which the interface
+audit retired (M1, the owner 2026-11-29: a stream's codec is 0 or 1, 2 up unassigned): a command group of the
+card's own, with a parts bit (`SN_CLAIM`'s bits 3-7 are refused until then) and the event area's sound part's
+reserved +124-127 for its state. Size: L. Where: hw/oolib.md:1649. 1.0: no.
 
 **S6. The sound card's memory size on the real card.** The spec's question; about 2 MB recommended, and OO-Amp's
 checklist says a 2-8 MB store. Size: S (decide). Where: memory sound-device.md; ooamp/HARDWARE-RUN.md. 1.0: no.

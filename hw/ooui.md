@@ -1285,7 +1285,7 @@ So phase 2 changes the tool, and runs it like this:
 - **Memory.** The blocks are allocated by function 55 and freed by the warm boot, or by `ui_load` itself on a
   refusal. A segment may reach banks 1-5, so `DM_LOAD` can load them.
 - **Common memory** is never written by OOUI, and since OODOS 0.16 not copied either:
-  [chapter 5, "Far calls"](../docs/oodos-programmers-guide/05-memory-and-banking.md#far-calls-farcall-and-the-far-call-table).
+  [chapter 5, "Far calls"](../docs/oodos-programmers-guide/05-memory-and-banking.md#far-calls-farcall).
   FARCALL writes its own operand, in the hole's one slot.
 - **No hardware of its own:** no interrupts, DMA channels or VIA registers.
 - **The program's state** is left as found: the user is put back, and the DMA address and segment are never

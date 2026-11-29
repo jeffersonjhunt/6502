@@ -1,6 +1,6 @@
 # OODOS: One Off DOS #
 
-Draft, 2026-10-26; OODOS 0.21 since 2026-11-27 (DMA revision 3, a block of registers per channel and the SELECT rule retired, and WIDE in use; ROM BIOS 0.24, OOLIB interface 20 still, [below](#oodos-021-dma-revision-3-and-wide)); 0.20 since 2026-11-27 (north bridge revision 4: the millisecond mirror, the tick hook divider and the window shadow, OOLIB interface 20, ROM BIOS 0.23, [below](#oodos-020-north-bridge-revision-4)); 0.19 since 2026-11-27 (the subsystems step: the Disk II, sound and video drivers, the CCP, the loader and cold boot moved into blocks of their own, OOLIB interface 19, [below](#oodos-019-the-subsystems-step)); 0.18 since 2026-11-26 (the cleanup pass: superseded card and bridge revisions and pre-1.0 version gates removed, ROM BIOS 0.22, sound card firmware 1.1); 0.17 since 2026-11-24 (sound card revision 3, the card as a device: function 82 numbered afresh as one table, OOLIB interface 18, ROM BIOS 0.21, [below](#oodos-017-sound-card-revision-3)); 0.16 since 2026-11-22 (north bridge revision 3, the random source and the common hole, OOLIB interface 17, ROM BIOS 0.20, [below](#oodos-016-north-bridge-revision-3)); 0.15 since 2026-11-21 (the serial line's receive buffer and function 85, OOLIB interface 16, [below](#the-serial-receive-buffer)); 0.14 since 2026-11-21 (OOLIB interface 15); 0.13 since 2026-11-20 (full-resolution sprites, function 83's `DM_POINTER` with 64 + the sprite and SPRCTL cleared at the warm boot, OOLIB interface 14, [sprites640.md](sprites640.md)); 0.12 since 2026-11-20 (the 640×480 colour layers and function 83's `DM_VFILLW`, OOLIB interface 13, [video640.md](video640.md)); 0.11 since 2026-11-18 (`APPLE2 n` and ROM A's IIe images, bank 8 as RAM, OOLIB interfaces 11 and 12, [design.md](design.md#b5-as-built)). The plan for the OO-1's disk operating system: CP/M Plus (CP/M 3) written again for the
+Draft, 2026-10-26; OODOS 0.25 since 2026-11-29 (the interface audit before 1.0: OOLIB interface 24, OOUI `UI_IFACE` 3, function 72's BIOS interface version 0.9, [below](#oodos-025-the-interface-audit-before-10)); 0.24 since 2026-11-28 (the CPU at 8.18 MHz, ROM BIOS 0.26, OOLIB interface 23, [below](#oodos-024-the-818-mhz-clock)); 0.23 since 2026-11-28 (the serial card's TL16C552A: COM2, TTY2 and LST: on the LPT, ROM BIOS 0.25, OOLIB interface 22, [below](#oodos-023-the-tl16c552a)); 0.22 since 2026-11-28 (the transfer framework, function 83's `DM_MOVE`, OOLIB interface 21, [below](#oodos-022-the-transfer-framework)); 0.21 since 2026-11-27 (DMA revision 3, a block of registers per channel and the SELECT rule retired, and WIDE in use; ROM BIOS 0.24, OOLIB interface 20 still, [below](#oodos-021-dma-revision-3-and-wide)); 0.20 since 2026-11-27 (north bridge revision 4: the millisecond mirror, the tick hook divider and the window shadow, OOLIB interface 20, ROM BIOS 0.23, [below](#oodos-020-north-bridge-revision-4)); 0.19 since 2026-11-27 (the subsystems step: the Disk II, sound and video drivers, the CCP, the loader and cold boot moved into blocks of their own, OOLIB interface 19, [below](#oodos-019-the-subsystems-step)); 0.18 since 2026-11-26 (the cleanup pass: superseded card and bridge revisions and pre-1.0 version gates removed, ROM BIOS 0.22, sound card firmware 1.1); 0.17 since 2026-11-24 (sound card revision 3, the card as a device: function 82 numbered afresh as one table, OOLIB interface 18, ROM BIOS 0.21, [below](#oodos-017-sound-card-revision-3)); 0.16 since 2026-11-22 (north bridge revision 3, the random source and the common hole, OOLIB interface 17, ROM BIOS 0.20, [below](#oodos-016-north-bridge-revision-3)); 0.15 since 2026-11-21 (the serial line's receive buffer and function 85, OOLIB interface 16, [below](#the-serial-receive-buffer)); 0.14 since 2026-11-21 (OOLIB interface 15); 0.13 since 2026-11-20 (full-resolution sprites, function 83's `DM_POINTER` with 64 + the sprite and SPRCTL cleared at the warm boot, OOLIB interface 14, [sprites640.md](sprites640.md)); 0.12 since 2026-11-20 (the 640×480 colour layers and function 83's `DM_VFILLW`, OOLIB interface 13, [video640.md](video640.md)); 0.11 since 2026-11-18 (`APPLE2 n` and ROM A's IIe images, bank 8 as RAM, OOLIB interfaces 11 and 12, [design.md](design.md#b5-as-built)). The plan for the OO-1's disk operating system: CP/M Plus (CP/M 3) written again for the
 W65C02S and the backplane. As in [design.md](design.md), each section separates what is **decided** from what is
 **proposed**; open questions are collected at the end.
 
@@ -135,7 +135,7 @@ Each line is one of these, and anything else is an error:
 | `$BFFD–$BFFF` | W2 | the BDOS's entry: a `JMP` to the stub in common memory, the TPA's top (phase 2, below) |
 | `$C000–$C7FF` | — | the I/O hole, always there |
 | `$C800–$F7FF` | W3 | the **code window** (12 KB): OODOS's resident code, or a program's banked code during a far call |
-| `$F800–$FFFF` | the hole | **common memory** (2 KB): the BDOS entry stub, the BIOS jump table, the far call table, interrupt entry. Since OODOS 0.16 the north bridge's common hole, whatever W3 holds |
+| `$F800–$FFFF` | the hole | **common memory** (2 KB): the BDOS entry stub, the BIOS jump table, FARCALL, interrupt entry. Since OODOS 0.16 the north bridge's common hole, whatever W3 holds |
 
 **The base page** keeps CP/M's offsets, so ported code keeps its constants:
 
@@ -189,7 +189,7 @@ back in A (low) and X (high), as CP/M 3 returns it in A and HL.
 **Common memory is the same whatever block W3 maps.** Since OODOS 0.16 it is north bridge revision 3's common
 hole: HOLE `$BE` maps `$F800–$FFFF` to block 62's top 2 KB whatever W3 holds
 ([design.md](design.md#the-common-hole); [OODOS 0.16](#oodos-016-north-bridge-revision-3)). So the BDOS entry, the
-interrupt entry and the far call table are always at the same addresses, a far call can swap W3 without losing
+interrupt entry and FARCALL are always at the same addresses, a far call can swap W3 without losing
 them, and no block needs a copy. *(Before 0.16 each far-called block needed its own copy, which the program made:
 GW-BASIC's loader and OOUI's ui_load did; 0.16 dropped both.)* Common memory keeps no state but FARCALL's operand,
 one slot now for every block; the rest lives in the system's zero page block.
@@ -291,17 +291,30 @@ From 72, a range no Digital Research system uses (CP/Net has 64–71).
 
 | No. | What |
 |---|---|
-| 72 | OODOS's version, the BIOS's version, the memory fitted and the total for programs (not what is free), and the address of the far call table |
+| 72 | OODOS's version, the BIOS's version, the memory fitted and the total for programs (not what is free), and the address of the far call table. *(The interface audit, 2026-11-29: +2-3 is function 50's BIOS interface version, 0.9 before 1.0 (Q2); +8-9 is FARCALL's address alone, no table (row 15).)* |
 | 73 | translate a CPU address in the program's map to a physical address (the paragraph and the offset), for programs that program the DMA controller themselves |
 | 74 | mount an SD image as a drive, or unmount one: a drive and a path, as MOUNT does |
-| 75 | leave OODOS for the ROM BIOS, not to come back: A = 0 its Woz Monitor (as Break goes there); A = 1 Apple II mode (the ROM's `$C806`), if the cartridge holds a IIe ROM (`$FBB3` = `$06`, as the ROM checks; *since B5:* where the running ROM BIOS's `$C806` looks, ROM A's images 0–3 under 0.16 or later, the cartridge before) and the DMA controller is there (`DMA_ID` = `$81`, as the ROM checks too: 2026-11-07; `$82`, revision 2, since B2, 2026-11-15), else A = X = `$FF` for no IIe ROM, A = `$FF` and X = `$FE` for no DMA controller (looked at first, before anything is written back), and OODOS goes on. Either way the changed buffers are written back first (as 48), but a file left open isn't closed: a program closes its files first. A = 2 (*since OODOS 0.10, interface version 10, 2026-11-14, the owner: [diag.md](diag.md#plan2-questions), P2-1*) the ROM's diagnostics (the ROM's `$C815`, X the options), if flash block 23 holds the ones linked with the running ROM BIOS, else A = `$FF`, X = `$FC`, nothing written back, and OODOS goes on. A = 3 (*since OODOS 0.11, interface version 11, step B5: [design.md](design.md#b5-as-built)*) Apple II mode with ROM A's image X, 0–3 (the ROM's dispatching entry `$C818`, function `$A1`), with A = 1's card and DMA checks; X of 4 or more A = X = `$FF`, and a ROM BIOS before 0.16 (no `$C818`) A = `$FF`, X = `$FB`, both with nothing written back; image X not a IIe ROM A = X = `$FF` after the write-back. Any other A is A = X = `$FF`, nothing written back (ours). A program can't do it itself: W3 is OODOS's, and the rules let it call only the BDOS. The CCP's WOZMON, APPLE2 and DIAG use it (built-ins since 2026-11-03, DIAG since D3c; `.COM`s from 2026-11-02; `APPLE2 n` A = 3 since B5) |
+| 75 | leave OODOS for the ROM BIOS, not to come back: A = 0 its Woz Monitor (as Break goes there); A = 1 Apple II mode (the ROM's `$C806`), if the cartridge holds a IIe ROM (`$FBB3` = `$06`, as the ROM checks; *since B5:* where the running ROM BIOS's `$C806` looks, ROM A's images 0–3 under 0.16 or later, the cartridge before) and the DMA controller is there (`DMA_ID` = `$81`, as the ROM checks too: 2026-11-07; `$82`, revision 2, since B2, 2026-11-15; `$83`, revision 3, `DMA_ID_V3`, since OODOS 0.21), else A = X = `$FF` for no IIe ROM, A = `$FF` and X = `$FE` for no DMA controller (looked at first, before anything is written back), and OODOS goes on. Either way the changed buffers are written back first (as 48), but a file left open isn't closed: a program closes its files first. A = 2 (*since OODOS 0.10, interface version 10, 2026-11-14, the owner: [diag.md](diag.md#plan2-questions), P2-1*) the ROM's diagnostics (the ROM's `$C815`, X the options), if flash block 23 holds the ones linked with the running ROM BIOS, else A = `$FF`, X = `$FC`, nothing written back, and OODOS goes on. A = 3 (*since OODOS 0.11, interface version 11, step B5: [design.md](design.md#b5-as-built)*) Apple II mode with ROM A's image X, 0–3 (the ROM's dispatching entry `$C818`, function `$A1`), with A = 1's card and DMA checks; X of 4 or more A = X = `$FF`, and a ROM BIOS before 0.16 (no `$C818`) A = `$FF`, X = `$FB`, both with nothing written back; image X not a IIe ROM A = X = `$FF` after the write-back. Any other A is A = X = `$FF`, nothing written back (ours). A program can't do it itself: W3 is OODOS's, and the rules let it call only the BDOS. The CCP's WOZMON, APPLE2 and DIAG use it (built-ins since 2026-11-03, DIAG since D3c; `.COM`s from 2026-11-02; `APPLE2 n` A = 3 since B5) |
 | 76 | an Apple disk's DOS 3.3 sector, read or written: the drive, track, sector, op and a 256-byte buffer; the drive's buffers written back and dropped and it logged out first, as 37 (6d) |
 | 77 | the ROM BIOS's version: A the major, X the minor, `$FF $FF` if the cold boot didn't find its greeting. *Since OODOS 0.10, interface version 9 (2026-11-13, the owner: [diag.md](diag.md#d1-questions), D1-1, EE2), so SYSINFO can show it: a program can't read the ROM's copy in block 63 itself* |
 | 78–97 | reserved for OODOS |
 
+*The numbering since (the interface audit, Q7, the owner 2026-11-29):* 78 is the random source; 80–83 and 85 are
+OOLIB's service areas, function 80 + n for `FT_INFO`'s bit n; **79 and 84 are reserved** (84, with bit 4, once
+`OA_VIDEO`, for the OO-AP after 1.0); **86–97 are OODOS's reserve**, unassigned; 61–71 and 113–151 stay
+unassigned; **153–255 are reserved**. A new group of OODOS's is one function with operations, not a run of
+numbers. The books' statement: [the Programmer's Guide, chapter
+5](../docs/oodos-programmers-guide/05-memory-and-banking.md#function-numbers); check_docs's guard D1 holds that
+table and appendices A's and D's lists to oodos.inc's functions and the reserved 79 and 84, so the three agree.
+
 ### Far calls ###
 
-**Proposed.** Calling code in an allocated block can't wait for a BDOS call; GW-BASIC makes thousands a second. So
+**Built (FARCALL, OODOS 0.4; in the common hole since 0.16). The table is FARCALL alone** (the interface audit, row
+15, the owner 2026-11-29): function 72's +8-9 is FARCALL's address, and FARPEEK, FARPOKE and FARMOVE below are
+dropped, as [phase 7's question 11](#phase-7s-questions) decided for GW-BASIC (2026-11-13). The proposal as it
+was:
+
+Calling code in an allocated block can't wait for a BDOS call; GW-BASIC makes thousands a second. So
 common memory holds a small table, found through function 72, beside the BIOS's jump table:
 
 - **FARCALL:** map a block into W3's code window (the program names the block and an address in `$C800–$F7FF`),
@@ -392,7 +405,8 @@ CONOST, AUXIST, AUXOST, DEVTBL, DEVINI, DRVTBL, MULTIO, FLUSH, MOVE, TIME, SELME
 - **The screen:** cold boot sets the font (from flash block 30), the palette and the card's registers as the ROM's
   VINIT does. The cursor is the cell's attribute while it's there, black on light grey and blinking, so the
   character under it stays; a character in the last column wraps; ESC E clears and homes; ESC Y past the edge
-  stops at it; BEL and DEL do nothing for now.
+  stops at it; DEL does nothing. *(Since OODOS 0.17 BEL rings the sound card's bell, crt.s's BELL through sound.s's
+  SBELL: SOUND_BELL to a revision 3 card that is up, not waited for; nothing without one.)*
 
 
 ## Real-time clock ##
@@ -1899,7 +1913,8 @@ in user 0 on the card); the owner chose to implement every option, H and I among
 - **Devices:** `CON:` (in: function 1, typed and echoed, ^Z ends it; out: 2), `AUX:` (3 and 4), `LST:` (5),
   `PRN:` (LST: with `[T8 N P60]` on each source), `NUL:` (a source: 64 zero bytes), `EOF:` (a source: one ^Z). A
   device as a destination of NUL: or EOF:, or LST: or PRN: as a source: `INVALID DESTINATION`/`INVALID SOURCE`. On
-  OODOS CON: is CRT and TTY, AUX: TTY, LST: LPT (DEVICE moves them; LPT takes and drops, no parallel port yet).
+  OODOS CON: is CRT and TTY, AUX: TTY, LST: LPT (DEVICE moves them; *since OODOS 0.23* LPT is the serial card's
+  parallel port, a byte dropped only with no card or no printer that can take it, or after a busy printer's wait).
 - **How a file is written:** to `NAME.$$$` on the destination's drive and user (one there deleted first; a
   read-only one: `CAN'T DELETE TEMP FILE`, the end; ours, OODOS todo item 18: when `NAME.$$$` is the destination or
   a source of that drive and user, the first of `NAME.$$0`-`$$9`, `$$A`-`$$Z` that is neither and isn't there, one
@@ -5199,6 +5214,8 @@ from the spike's measured ratios: math 1.16, interpreter 1.27, text scanning 1.3
     - OPEN "COM...,PE", parity checking (pp. 226-232);
     - IOCTL and IOCTL$ (pp. 139-141), and OPEN of an installed device driver (3.0), both waiting on OODOS;
     - SHELL (pp. 317-321) and ENVIRON, ENVIRON$ (pp. 81-86), 7g's questions, SHELL an OODOS interface question;
+      *left out of 1.0 deliberately* (the interface audit, O11, the owner 2026-11-29): OODOS 1.0 has no interface
+      for either, and GW-BASIC keeps them unbuilt;
     - ~~record numbers past 65,535 (ADRGET's 16 bits; the manual's reach is 16,777,215).~~ *Built in F3 (below).*
   - **The owner's answers to the first build** (2026-11-19, "recommendations as listed for the four"), built as U5-U8
     on the same branch:
@@ -6292,6 +6309,113 @@ offsets up to `$BFFF` it names the CPU's own addresses: a PEEK of VARPTR's resul
   run (`DSRUN`) is linear, from segment × 16 + offset for its length (a recorded deviation: the 8086 wraps the
   offset in the segment), and is refused whole if it passes `$FFFFF`, meets bank 8, or has a 16 KB block 83 won't
   copy from (a 1-byte probe of each). USR under any segment but 0 is Illegal function call.
+
+## OODOS 0.25: the interface audit before 1.0 ##
+
+**Built (2026-11-29), OODOS 0.25, OOLIB interface 24, OOUI `UI_IFACE` 3** (roadmap phase 2, step 7: item O2 of
+[roadmap-inventory.md](roadmap-inventory.md)). Every BDOS function, every operation of 80-85, FARCALL, function
+50's BIOS numbers and OOUI's calls walked once before the freeze, since after 1.0 a mistake can only be added to.
+The owner answered the audit's sixteen questions "as recommended" (2026-11-29), with four additions from the MOD
+review (M1-M4) and the dispositions of its review round (F1-F18). Three branches: `fix/iface-1-0` (the code,
+OODOS 0.25, OOLIB interface 24), `fix/ooui-1-0` (OOUI, `UI_IFACE` 3: [ooui.md](ooui.md#the-10-interface-audit-ui_iface-3))
+and `docs/iface-audit` (the books).
+
+**The decisions.**
+
+- **Blocks keep their 1.0 length** (Q1; F5): a block OODOS reads or fills is never read or written past it, and a
+  longer answer is a new operation. FT_INFO's is 8 bytes after its +0; `RN_INFO` answers in the registers alone,
+  so its block is its +0 (F9). The Programmer's Guide, [chapter
+  2](../docs/oodos-programmers-guide/02-system-interface.md#how-the-interface-grows), says it to programs.
+- **Function 72's +2-3** is function 50's BIOS interface version (Q2): 1.0 at OODOS 1.0, raised when a BIOS function
+  is added; 0.9 before. **"The BIOS jump table"** freezes function 50's numbers 0-29, their registers and their
+  returns, DEVTBL's table and DRVTBL's and SELDSK's DPHs among them (Q3, F14); the table at `$F800` itself is
+  OODOS's. DEVTBL's rule is its 0 terminator, not its count (review F3): a later OODOS may add a device. DEVICE
+  (device.s's `NDEVMAX` 4, a 32-byte copy) shows four at most: a limit of the utility, not of the interface.
+- **Banks 9-B stay the program's unmanaged RAM** (Q4, O7): functions 53-58 don't hand them out; 72's +6-7 stays
+  320 KB. GX_STAGE, GW-BASIC's far4.s and OO-Amp rely on it.
+- **SHELL and ENVIRON are left out of 1.0** (Q5, O11), with no OODOS interface ([GW-BASIC's list](#gw-basic)).
+- **`OA_VIDEO` retired** (Q6): `FT_INFO`'s bit 4 and function 84 are reserved, for the OO-AP after 1.0 (bit n is
+  function 80 + n).
+- **The numbering** (Q7): 79 and 84 reserved, 86-97 OODOS's reserve, 61-71 and 113-151 unassigned, 153-255 reserved;
+  a new group is one function with operations ([BDOS, "OODOS's own"](#oodoss-own)). check_docs's guard D1.
+- **No 24-bit widening at 1.0** (Q8, H17): OODOS's records already carry 3-byte addresses (82, 83, the endpoints);
+  the CP/M-86 forms (51-58, 50's XMOVE, function 73's paragraph) stay 1 MB; a 65C816 gets new calls in the reserve,
+  and a native file system its own group. A 65C816 OODOS would be a build of its own, which may refuse a program
+  with `OF_NOT816`; OODOS 1.0 has no CPU probe (Q12, F13).
+- **Function 83's `DM_` shorthands are kept**, frozen, beside `DM_MOVE` (Q9).
+- **UISTATE 2,048 bytes, OOUI.BNK up to 4 blocks, `UV_Y` 2 bytes** (Q10, Q11): [ooui.md](ooui.md#the-10-interface-audit-ui_iface-3).
+- **`OF_NOT816` accepted** by the CCP and function 59 on the OO-1's 65C02 (Q12).
+- **BEL rings the sound card's bell at 1.0** (Q13, **reversed** by the owner, 2026-11-29, at the branch's review,
+  F1): crt.s's BELL sends SOUND_BELL to a revision 3 card that is up (sound.s's SBELL), not waited for, and nothing
+  sounds without one; test_oodos_sound's `a_bel_rings_the_card_s_bell` guards it. Q13 had recommended a silent BEL
+  from appendix E's "nothing yet", text written before the sound card became a device and gave the console a
+  bell; the code rang it all along, and chapter 8 said so. A program that wants its own tone uses `SN_BEEP`.
+- **OOLIB's linked library is frozen as a source API**, and as binary only through OOUI.BNK's imports; the retired
+  names went first (Q14).
+- **No renumbering of versions at 1.0** (Q15): 1.0 reports the last raise (24, `UI_IFACE` 3).
+- **`DM_MOVE`'s write error partway into a file** is a known defect, fixed after 1.0 as a fix (Q16, F12): the entry
+  says so, so the fix changes no promise.
+- **Codec 2 retired** (M1): a stream's codec is 0 or 1, 2 up unassigned; a MOD player would come later as the
+  card's own command group on its digital path.
+- **Unknown values are refused**, so that they can be given a meaning later (M2, F3, F4): `SN_CLAIM`'s parts bits
+  3-7, `SN_EQ`'s switch but 0 or 1, 81's LED and repeat bits, 85's line control bits 6-7 and modem bits, 74's flags,
+  76's operation, S_SCB's operations and its reserved and OODOS-kept bytes, and the loader's header byte 13, flags
+  and zero page size, an RSX table entry's flags.
+- **Function 82's table grows at its end** (M4): its groups are the books' presentation, not ranges; a later group
+  (a MOD player's) takes the numbers after the last, with no placeholder ranges. The event area's sound part keeps
+  +124-127 reserved, room for a module's state.
+- **Event area layout 2 is final** (F6): a new field only in its reserved bytes; a reader of layout 2 takes any
+  layout from 2 up.
+
+**The books** (`docs/iface-audit`): function 80's entry (the block, the errors) and one table of OOLIB's
+interface versions in chapter 8, under a marked "current interface version" line (guard D2); chapter 2's
+growth rules; chapter 5's numbering, FARCALL without a table, the W1 contract's start (GX_INIT tests `OA_DMA`,
+not the version) and `DM_MOVE` into card memory; chapter 4's four character devices on the TL16C552A, with
+DEVTBL's and the DPHs' layouts; function 85 named for the serial card, `SR_READ`'s A = 0, function 75's
+`DMA_ID` `$83`, function 60's system RSX bytes; appendices A, D and G for 41, 59 and 72-85, the unassigned and
+reserved numbers apart (guard D1); codec 2 retired in [oolib.md](oolib.md) and [design.md](design.md).
+
+### Frozen at 1.0: the wording for AGENTS.md (phase 5) ###
+
+Revised by review round 1 (F5, F8, F10, F11, F14, M3, M4). It goes into AGENTS.md at OODOS 1.0 (roadmap phase 5),
+with the owner's date, and **replaces** AGENTS.md's bullet "Interfaces programs use: free before 1.0, then they
+only grow": its "FARCALL and common memory's table" and "the BIOS's jump table" go, since FARCALL is function
+72's +8-9 alone and the table at `$F800` is OODOS's (F11).
+
+> **OODOS 1.0's interfaces are stable** (the owner, &lt;date&gt;). From 1.0 the interfaces below only grow, and the
+> books are their reference: where the code and an entry differ, the entry says what the call does, and making the
+> call do it is a fix, not a change. An addition (a function, an operation, a flag, an endpoint or event kind, or
+> a meaning given to a byte reserved at 1.0) comes with its version raised and its entry in the books. Every
+> existing call keeps its number, registers, arguments, results, record layouts and meaning. A block OODOS reads or
+> fills is never read or written past its 1.0 length; a longer one is a new operation. A reserved byte or bit is 0
+> both ways until it is given a meaning. Programs ignore event kinds and flag bits they don't know. A number with no
+> function still returns A = X = `$FF`. Function 82's later groups take the numbers after its last. Anything that
+> would break an existing caller, or remove anything, goes to the owner first, named, with why. OODOS never refuses
+> a caller for its version: a program detects an addition by the version that brought it (`>=`, never `=`), or by
+> the operation's `$FF`. The versions an addition raises are `FT_INFO`'s A (OOLIB's interface), function 72's +2-3
+> (function 50's BIOS interface), `UI_IFACE` (OOUI's calls) and `UI_BANKIF` (the loaded `OOUI.BNK`'s, its +4).
+>
+> **It covers:**
+> - the BDOS functions 0-60, 72-85, 98-112 and 152, with the calling convention, the entries and the unassigned and
+>   reserved numbers;
+> - OOLIB's 80, 81, 82, 83 and 85, and OODOS's 78 (the random source), with FT_INFO's fields, the OA_, FC_ and FK_ bits, the event-area layouts 1
+>   and 2 (2 final), the EQ_ events, the EK_ and SK_ kinds, the hook rules, the W1 contract, the endpoints and the
+>   lent buffer;
+> - function 82's records (`SN_IDENTIFY`, `SN_TSTATUS`, `SN_TINFO`, `SN_MSTATUS`, `SN_VIS`, `SN_SIDREGS`,
+>   `SN_LEVELS`) and the `SK_` codes, which are OODOS's interface whatever the card's firmware: a later firmware
+>   keeps them, or OODOS translates;
+> - FARCALL's calling sequence via 72's +8-9, and `$F800-$FFFF` as OODOS's;
+> - function 50's BIOS numbers 0-29, their registers and their returns: DEVTBL's table (8-byte entries ended by a 0
+>   name byte: a program walks to the 0 and never assumes four, and a later OODOS may add a device at the end, with
+>   the next vector bit down), DRVTBL's 16 words and SELDSK's DPHs (the table at `$F800` itself is OODOS's);
+> - OOUI: `UI_IFACE`'s calls, ooui.inc's records, events and errors, the `OOUI.BNK` format, and OOUI's OOLIB imports;
+> - OOLIB's linked library as a source API;
+> - the program formats: the 16-byte header, `.PRL`, the RSX prefix and table, overlays, the base page, the zero page
+>   split and the 65C816 rules;
+> - the error codes and modes, the SCB offsets, the control characters (BEL ringing the sound card's bell), VT52 (ANSI on serial), the device names and
+>   vector bits, and the version reports (12, 72, 77, `FT_INFO`, `SN_IDENTIFY`, `OOUI.BNK`'s +4).
+>
+> **It doesn't cover:** OODOS.SYS's segments, system.inc, cycle timing, the ROM BIOS's entries, or the emulator.
 
 ## OODOS 0.24: the 8.18 MHz clock ##
 

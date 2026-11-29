@@ -31,7 +31,15 @@ Checks, against the sources the books describe:
     or a name longer than 8 characters;
   - every section of the Technical Reference carries a status tag, and it
     examined some;
-  - docs/index/*.json are what the entries generate.
+  - docs/index/*.json are what the entries generate;
+  - appendices A and D list the function numbers OODOS hasn't: their
+    unassigned numbers are 0-152 less oodos.inc's functions and the reserved
+    79 and 84, which they name apart; and chapter 5's table of function
+    numbers agrees: its assigned rows are oodos.inc's functions, its reserved
+    row 79 and 84, its unassigned rows the rest of 0-152 (the interface
+    audit's guard D1);
+  - chapter 8's line "The current interface version is N" says sys.inc's
+    OOLIB_IFACE, and so does the last row of its table of versions (guard D2).
 
 It says how many of each it examined, and fails if it examined none of the
 sources, files or entries. Python 3's standard library only.
@@ -63,6 +71,13 @@ STATUS_LINE = re.compile(r"^Status: \*\*(\w+)\*\*")
 FN_HEAD = re.compile(r"^### (\d+) ([A-Z][A-Z0-9_]*): \S.*$")
 REG_HEAD = re.compile(r"^### \$([0-9A-F]{4}) ([A-Z][A-Z0-9_]*): \S.*$")
 UTIL_HEAD = re.compile(r"^### ([A-Z][A-Z0-9]*): \S.*$")
+# Function numbers with no function that the books call reserved, not unassigned (chapter 5, "Function numbers"):
+# 84 for the OO-AP, with FT_INFO's bit 4, and 79. The rest of 0-152 that oodos.inc doesn't name is unassigned.
+RESERVED_FNS = frozenset({79, 84})
+UNASSIGNED_LINE = re.compile(r"returns A = X = `\$FF`: the unassigned ([0-9–, and-]+?), the reserved\s+([0-9, and]+?), "
+                             r"and 153 on")
+NUMS = re.compile(r"(\d+)(?:[–-](\d+))?")
+IFACE_LINE = re.compile(r"\*\*The current interface version is (\d+)\*\*")
 
 
 class Check:
@@ -359,6 +374,8 @@ class Check:
 
         self.links_and_listings(files)
         self.status_tags()
+        self.unassigned(fns)
+        self.iface_version()
         self.index(fns, regs, written, write_index)
 
         if coverage:
@@ -371,6 +388,91 @@ class Check:
                 if todo:
                     print("  to write: " + " ".join(todo))
         return self.report()
+
+    @staticmethod
+    def numbers(text):
+        out = set()
+        for a, b in NUMS.findall(text):
+            out |= set(range(int(a), int(b or a) + 1))
+        return out
+
+    def numbering(self, fns, want):
+        """Guard D1's third part: chapter 5's "Function numbers" table, its Numbers column, against oodos.inc and
+        the reserved numbers. A row is reserved if its What starts so (153-255's row, past 152, is passed over),
+        unassigned if its What says so, and assigned otherwise."""
+        path = os.path.join(self.docs, BOOKS[0], "05-memory-and-banking.md")
+        text = self.read(path) if os.path.isfile(path) else ""
+        m = re.search(r"^## Function numbers\s*$(.*?)^## ", text, re.M | re.S)
+        rows = re.findall(r"^\| ([0-9–, -]+?) \| (.+?) \|\s*$", m.group(1), re.M) if m else []
+        if not rows:
+            self.fail(self.rel(path), "no table of function numbers under '## Function numbers' (guard D1)")
+            return
+        kinds = {"assigned": set(), "reserved": set(), "unassigned": set()}
+        for nums, what in rows:
+            ns = self.numbers(nums)
+            if min(ns) > 152:
+                continue
+            kind = ("reserved" if what.startswith("reserved") else "unassigned" if "unassigned" in what
+                    else "assigned")
+            for k, v in kinds.items():
+                if v & ns:
+                    self.fail(self.rel(path), f"{sorted(v & ns)} in two rows of chapter 5's table")
+            kinds[kind] |= ns
+        for kind, have, should in (("assigned", kinds["assigned"], set(fns)),
+                                   ("reserved", kinds["reserved"], set(RESERVED_FNS)),
+                                   ("unassigned", kinds["unassigned"], want)):
+            if have != should:
+                self.fail(self.rel(path), f"chapter 5's {kind} numbers aren't oodos.inc's and the policy's: "
+                                          f"{sorted(have - should)} listed {kind} but not, "
+                                          f"{sorted(should - have)} {kind} but not listed so")
+
+    def unassigned(self, fns):
+        """Guard D1: appendices A's and D's lists of the numbers OODOS hasn't, and chapter 5's table, against
+        oodos.inc."""
+        want = set(range(153)) - set(fns) - RESERVED_FNS
+        self.numbering(fns, want)
+        for name in ("appendix-a-errors.md", "appendix-d-function-summary.md"):
+            path = os.path.join(self.docs, BOOKS[0], name)
+            if not os.path.isfile(path):
+                self.fail(self.rel(path), "missing")
+                continue
+            text = re.sub(r"\s+", " ", self.read(path))
+            found = UNASSIGNED_LINE.findall(text)
+            if len(found) != 1:
+                self.fail(self.rel(path), "no one line 'returns A = X = `$FF`: the unassigned ..., the reserved ..., "
+                                          "and 153 on' (guard D1)")
+                continue
+            got, reserved = self.numbers(found[0][0]), self.numbers(found[0][1])
+            if got != want:
+                extra, missing = sorted(got - want), sorted(want - got)
+                self.fail(self.rel(path), f"the unassigned numbers aren't 0-152 less oodos.inc's functions and the "
+                                          f"reserved: {extra} listed but not free, {missing} free but not listed")
+            if reserved != RESERVED_FNS:
+                self.fail(self.rel(path), f"the reserved numbers are {sorted(reserved)}, not "
+                                          f"{sorted(RESERVED_FNS)}")
+            for n in sorted(RESERVED_FNS & set(fns)):
+                self.fail(self.rel(path), f"{n} is reserved, but oodos.inc names it {fns[n]}")
+
+    def iface_version(self):
+        """Guard D2: chapter 8's current interface version, and its table's last row, are sys.inc's OOLIB_IFACE."""
+        inc = os.path.join(self.root, "oodos", "sys", "sys.inc")
+        m = re.search(r"^OOLIB_IFACE\s*=\s*(\d+)", self.read(inc), re.M) if os.path.isfile(inc) else None
+        if not m:
+            self.fail(self.rel(inc), "no OOLIB_IFACE = n")
+            return
+        iface = int(m.group(1))
+        path = os.path.join(self.docs, BOOKS[0], "08-game-services.md")
+        text = self.read(path) if os.path.isfile(path) else ""
+        lines = IFACE_LINE.findall(text)
+        if len(lines) != 1:
+            self.fail(self.rel(path), "no one line '**The current interface version is N**' (guard D2)")
+        elif int(lines[0]) != iface:
+            self.fail(self.rel(path), f"says the current interface version is {lines[0]}; sys.inc's OOLIB_IFACE "
+                                      f"is {iface}")
+        rows = re.findall(r"^\| (\d+) \| (?:L\d\w*|OODOS \d+\.\d+) \|", text, re.M)
+        if not rows or int(rows[-1]) != iface:
+            self.fail(self.rel(path), f"the table of interface versions ends at {rows[-1] if rows else 'nothing'}; "
+                                      f"sys.inc's OOLIB_IFACE is {iface}")
 
     def describe(self, anchor, fns, addrs):
         if anchor.startswith("bdos-"):

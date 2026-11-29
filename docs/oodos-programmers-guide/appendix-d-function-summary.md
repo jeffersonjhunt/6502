@@ -83,7 +83,7 @@ the function's entry, and the physical errors, A = `$FF` with a code in X, are i
 | [81](07-function-reference.md#bdos-81) | `O_INPUT` | input | A = the operation (X = 0), or A/X = a block, +0 the operation | per the operation; `$FF` refused |
 | [82](07-function-reference.md#bdos-82) | `O_SOUND` | sound | A = the operation (X = 0), or A/X = a block, +0 the operation | per the operation; `$FF` refused, `$FE` busy |
 | [83](07-function-reference.md#bdos-83) | `O_DMA` | DMA and loading | A = the operation (X = 0), or A/X = a block, +0 the operation | per the operation; `$FF` refused, `$FE` busy (`DM_MOVE`) |
-| [85](07-function-reference.md#bdos-85) | `O_SERIAL` | the serial line's receive buffer | A = the operation (X = 0), or A/X = a block, +0 the operation, +1 the port | per the operation; `$FF` refused |
+| [85](07-function-reference.md#bdos-85) | `O_SERIAL` | the serial card's two ports | A = the operation (X = 0), or A/X = a block, +0 the operation, +1 the port | per the operation; `$FF` refused |
 | [98](07-function-reference.md#bdos-98) | `DRV_FREE` | free blocks not closed | — | A/X = 0 |
 | [99](07-function-reference.md#bdos-99) | `F_TRUNCATE` | truncate a file | A/X = the FCB | A = 0, `$FF` |
 | [100](07-function-reference.md#bdos-100) | `DRV_SETLABEL` | make or change a directory label | A/X = the FCB | A = 0, `$FF` |
@@ -101,5 +101,5 @@ the function's entry, and the physical errors, A = `$FF` with a code in X, are i
 | [112](07-function-reference.md#bdos-112) | `L_WRITEBLK` | write a block of characters to LST: | A/X = the CCB | A/X = 0 |
 | [152](07-function-reference.md#bdos-152) | `F_PARSE` | parse a file name into an FCB | A/X = the parse block | A/X = what follows, 0, or `$FFFF` |
 
-A function number OODOS doesn't have returns A = X = `$FF`: 61-71, 79, 84, 86-97, 113-151 and 153 on
-([appendix A](appendix-a-errors.md)). [41](07-function-reference.md#bdos-41), MP/M's test and write, returns A = `$FF` with X 0, as CP/M 3 answers it.
+A function number OODOS doesn't have returns A = X = `$FF`: the unassigned 61-71, 86-97 and 113-151, the reserved 79
+and 84, and 153 on ([appendix A](appendix-a-errors.md); [chapter 5](05-memory-and-banking.md#function-numbers)). [41](07-function-reference.md#bdos-41), MP/M's test and write, returns A = `$FF` with X 0, as CP/M 3 answers it.

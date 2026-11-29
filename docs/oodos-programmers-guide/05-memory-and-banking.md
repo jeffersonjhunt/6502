@@ -75,7 +75,7 @@ Functions from 72 are OODOS's own, a range no Digital Research system uses
 ([hw/oodos.md, "OODOS's own"](../../hw/oodos.md#oodoss-own)).
 
 - **[72 O_VERSION](07-function-reference.md#bdos-72)** fills 10 bytes at A/X: OODOS's version (+0 major, +1 minor),
-  the BIOS's (+2, +3), the memory fitted in KB (+4–5: 1,024), the memory programs may allocate in KB (+6–7: 320, the
+  its BIOS's interface version (+2, +3: 0.9 before 1.0), the memory fitted in KB (+4–5: 1,024), the memory programs may allocate in KB (+6–7: 320, the
   total, not what is free now) and FARCALL's address (+8–9), which also comes back in A/X. Function 12 returns
   CP/M 3's `$0031`, the same on every system; 72 is how a program knows it runs on OODOS, and which.
 - **[73 O_PHYSADDR](07-function-reference.md#bdos-73)** turns one of the program's CPU addresses into its physical
@@ -84,10 +84,28 @@ Functions from 72 are OODOS's own, a range no Digital Research system uses
   line of `DRIVES.TXT` does at boot.
 
 75 (O_ROM), leaving OODOS for the ROM's monitor or Apple II mode, is OODOS's too; the CCP's WOZMON and APPLE2 use it.
-So is [76 (O_SECTOR)](07-function-reference.md#bdos-76), an Apple disk's DOS 3.3 sector, which DOS33 uses. 77–97
-are kept for OODOS.
+So is [76 (O_SECTOR)](07-function-reference.md#bdos-76), an Apple disk's DOS 3.3 sector, which DOS33 uses; and 77
+(the ROM BIOS's version) and 78 (the random source). 80–85 are OOLIB's service areas
+([chapter 8](08-game-services.md)).
 
-## Far calls: FARCALL and the far call table
+## Function numbers
+
+Each number keeps its meaning. What they are:
+
+| Numbers | What |
+|---|---|
+| 0–60, 98–112, 152 | CP/M 3's, but for 51–58, CP/M-86's memory functions ([chapter 7](07-function-reference.md)) |
+| 72–78 | OODOS's own |
+| 80–83, 85 | OOLIB's service areas: function 80 + n has bit n of `FT_INFO`'s X ([chapter 8](08-game-services.md#asking-what-there-is)) |
+| 79, 84 | reserved for OODOS: 84, with `FT_INFO`'s bit 4, for the OO-AP's service area |
+| 86–97 | OODOS's reserve, unassigned: where its later functions go |
+| 61–71, 113–151 | unassigned |
+| 153–255 | reserved |
+
+A number with no function returns A = X = `$FF`, reserved or not. A later group of OODOS's takes one number, its
+functions that number's operations (as 80–85 have them), not a run of numbers.
+
+## Far calls: FARCALL
 
 Code in an allocated block runs in W3's code window, `$C800–$F7FF`. A program calls it through FARCALL, a routine in
 common memory whose address function 72 returns. A call is three bytes after the `JSR`:
@@ -110,9 +128,8 @@ W3 holds ([the Technical Reference, chapter 11](../oo1-technical-reference/11-no
 So a block from 53–56 can be far called as it is, and W3 shows a block's `$C800–$F7FF` only, its own top 2 KB being
 plain RAM reached through W0–W2 or DMA.
 
-FARCALL is the far call table's one entry so far. FARPEEK, FARPOKE and FARMOVE, for bytes at physical addresses, are
-proposed ([hw/oodos.md, "Far calls"](../../hw/oodos.md#far-calls)), not built: a program reaches physical memory by
-the DMA segment or function 50's MOVE.
+FARCALL is all there is: function 72's +8–9 is its address, and no table of other routines comes with it. A program
+reaches physical memory by the DMA segment, function 50's MOVE, or [function 83](07-function-reference.md#bdos-83).
 
 ## The DMA segment
 
@@ -137,7 +154,8 @@ A segment may reach any RAM but OODOS's own: banks 0–5, 8–B and E. Banks 6�
 OODOS's card memory, slot 0's `$80000–$83FFF` or slots 2 and 3's `$88000–$8FFFF`, is refused too
 ([below](#video-memory-on-revision-2)); after `DM_BANK8` bank 8 is the program's RAM and is not. For a
 file into memory, [function 83's](07-function-reference.md#bdos-83) `DM_LOAD` is the faster way: whole sectors
-straight from the SD card; and into card memory, `DM_LOAD` into a buffer, then `DM_VWRITE`.
+straight from the SD card; and into card memory, `DM_MOVE` (since OODOS 0.22, interface 21), the file straight to the
+card's data port ([below](#the-lent-buffer)).
 
 ## Physical addresses
 
@@ -184,8 +202,9 @@ block 33 shows the card memory it draws in. OODOS keeps W1 and `SLOT1`:
 
 A single `STA NB_WIN1` can't be split by an interrupt, and costs 4 cycles against about 450 for a BDOS call, which
 matters to a draw that crosses blocks. That holds while WIN1H stays 0; from interface version 12 a map may be two
-writes (below). The library checks `FT_INFO`'s version at its start (`GX_INIT`) and refuses to
-map below 8; a change to the contract comes with a new version. Only W1: W2 and W3 stay OODOS's (`$0203` jumps to
+writes (below). The library asks `FT_INFO` at its start (`GX_INIT`) and writes W1 only if function 83 is there
+(`OA_DMA`), `DM_INFO` gives it a map and there is a video card: it doesn't compare the version.
+A change to the contract comes with a new version. Only W1: W2 and W3 stay OODOS's (`$0203` jumps to
 `$BFFD` in block 2; FARCALL's block is mapped in W3, under the common hole).
 
 **Interface version 12** (since OODOS 0.11, B7: the north bridge's WIN1H). After the program's `GX_BANK8`,

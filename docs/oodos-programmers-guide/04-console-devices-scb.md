@@ -61,15 +61,18 @@ to `$` at each warm boot.
 
 ## Character devices and DEVTBL
 
-The BIOS has three character devices, in its device table (DEVTBL):
+The BIOS has four character devices, in its device table (DEVTBL). The serial card's TL16C552A has two serial ports
+and a printer port (since OODOS 0.23); the other device is the screen and keyboard:
 
 | Device | What | Input | Output |
 |---|---|---|---|
 | 0 CRT | the video card's 80 × 30 text screen and the USB keyboard | yes | yes |
-| 1 TTY | the serial card, 19,200 baud | yes | yes |
-| 2 LPT | the printer port: there is none yet, so it takes characters and drops them | no | yes |
+| 1 TTY | the serial card's COM1, 19,200 baud unless DEVICE sets another rate; RTS/CTS flow control | yes | yes |
+| 2 LPT | the serial card's printer port (a parallel port) | no | yes |
+| 3 TTY2 | the serial card's COM2, 19,200 baud unless DEVICE sets another rate; no flow control | yes | yes |
 
-The logical devices are the SCB's five vectors, a word each, one bit a device: bit 15 CRT, bit 14 TTY, bit 13 LPT.
+The logical devices are the SCB's five vectors, a word each, one bit a device: bit 15 CRT, bit 14 TTY, bit 13 LPT,
+bit 12 TTY2. Bits 11–0 name no device.
 
 | SCB | Vector | Cold boot |
 |---|---|---|
@@ -80,45 +83,66 @@ The logical devices are the SCB's five vectors, a word each, one bit a device: b
 | `$2A` | LST: output | LPT |
 
 Output goes to every device of the vector. Input comes from the first of its devices that has a character, so
-CON: reads the keyboard and the serial line both; a vector with no device that has input (none, or LPT alone)
-reads ^Z at once. TTY is in CON: and AUX: alike: function 3 and the console read the same line, and a character goes
-to whichever asks first. Status is "a character waits" for input from any of the devices, and "ready" for output
-when all of them are; every device is always ready for output today.
+CON: reads the keyboard and COM1 both; a vector with no device that has input (none, or LPT alone) reads ^Z at once.
+TTY is in CON: and AUX: alike: function 3 and the console read the same line, and a character goes to whichever asks
+first. Status is "a character waits" for input from any of the devices, and "ready" for output when all of them are:
+CRT, TTY and TTY2 always say ready (TTY and TTY2 wait in the output itself while their transmit FIFO is full, or
+while flow control holds them), and LPT says ready unless a printer that can take a byte is busy and it hasn't given
+up on it: ready too with no serial card, or no printer that can take a byte (below).
+
+- **TTY** sends the screen's VT52 codes as ANSI ([appendix E](appendix-e-control-characters.md)), so a terminal on
+  COM1 shows what the screen does. With flow control on (the default for COM1) it sends a byte only while CTS is
+  asserted, when DSR says a far end is connected; with DSR low (no cable, or a 3-wire one) CTS isn't waited for.
+- **TTY2** is raw: what a program writes goes out as it is. Flow control is off for COM2 by default; function 85
+  turns it on.
+- **LPT** writes a byte to the printer port and strobes it. With no serial card, or no printer that can take a byte
+  (off line, out of paper or in error, or a cable with nothing at its end), the byte is dropped at once. While the
+  printer says it is busy LPT waits, at most about a second; then it drops the byte, and drops the next ones at
+  once while the printer stays busy, until one finds it ready. So no printer hangs a program. It has no input.
+- The line of TTY and TTY2 is 8 data bits, no parity and 1 stop bit, at the rate their DEVTBL entries give.
+  `DEVICE TTY [9600]` (or `TTY2`) sets a rate, one of CP/M 3's codes, 1 for 50 baud to 15 for 19,200; the BIOS's
+  DEVINI programs it, and each warm boot puts the line back as DEVTBL has it. [Function
+  85](07-function-reference.md#bdos-85) sets any divisor, a format and the flow control for the running program.
 
 The user moves the devices with DEVICE ([User's Guide](../oodos-users-guide/05-utilities.md)). A program can set
 the vectors with function 49, and read DEVTBL by function 50: the BIOS's DEVTBL returns the table's address in the
-system's memory, where the program copies it from with MOVE (XMOVE from bank 0 to bank 1, below). Each entry is 8
-bytes, CP/M 3's: the name (6 characters, blank-padded), the mode (bit 0 input, bit 1 output, bit 3 serial) and the
-baud rate's code (15 for 19,200; 0 for none); a 0 byte ends the table.
+system's memory, where the program copies it from with MOVE (XMOVE from bank 0 to bank 1, below). The table is CP/M
+3's: an entry of 8 bytes for each device, in the order above, the name (6 characters, blank-padded), the mode (bit 0
+input, bit 1 output, bit 2 the rate can be set, bit 3 serial: CRT `$03`, TTY and TTY2 `$0F`, LPT `$02`) and the baud
+rate's code (15 for 19,200; 0 for none); then a 0 byte, where the next name would start, ends it. A program walks
+the entries to that 0 and doesn't assume four: a later OODOS may add a device at the end, with the next vector bit
+down (bit 11). Today's four and the 0 are 33 bytes. The layout, the 0 that ends it, and each device's number and
+bit keep their meaning from OODOS 1.0 on. (DEVICE copies 32 bytes and shows four devices at most: a limit of the
+utility, not of the table.)
 
 ## The serial line's receive buffer
 
-Since OODOS 0.15 TTY's input is buffered. OODOS's interrupt takes each byte from the serial line as it comes and
-keeps it in a ring of 255 bytes, so a byte that arrives while the program is busy elsewhere waits for it, where
-before only the last one did. Functions 3 and 7 read the ring as they read the line before: 7 says whether a
-byte waits, 3 takes the next, in the order they came. So does the console, through TTY in CON:.
+Since OODOS 0.15 TTY's input is buffered, and since OODOS 0.23 TTY2's too. OODOS's interrupt takes each byte from
+the serial card as it comes and keeps it in a ring of 255 bytes for each port, so a byte that arrives while the
+program is busy elsewhere waits for it. Functions 3 and 7 read COM1's ring through TTY: 7 says whether a byte waits,
+3 takes the next, in the order they came. So does the console, through TTY in CON:, and TTY2 reads COM2's.
 
-- **When the ring is nearly full** OODOS holds the sender back: on COM1 it drops RTS when the ring has 48 bytes of
-  room left, and raises it again once 128 are free (RTS/CTS, on by default for COM1; function 85 turns it off or
-  on, and on for COM2). **When the ring is full** OODOS takes no more: the next bytes stay in the serial chip's
-  16-byte FIFO, and the line's receiver is stopped until the program reads one. Nothing in the ring is written
-  over. Bytes that keep coming while the receiver is stopped, from a sender that doesn't honour RTS, are lost in
-  the chip, and counted. Read the line often enough, or ask [function 85](07-function-reference.md#bdos-85) how
+- **When the ring is nearly full** OODOS holds the sender back, with flow control on (RTS/CTS: on by default for
+  COM1, off for COM2; function 85 turns it on or off for either): it drops RTS when the ring has 48 bytes of room
+  left, and raises it again once 128 are free. **When the ring is full** OODOS takes no more: the next bytes stay in
+  the chip's 16-byte FIFO, and the port's receiver is stopped until the program reads one. Nothing in the ring is
+  written over. Bytes that keep coming while the receiver is stopped, from a sender that doesn't honour RTS, are lost
+  in the chip, and counted. Read the line often enough, or ask [function 85](07-function-reference.md#bdos-85) how
   full it is.
-- **At each program's end** the warm boot empties the ring, so what a sender still sends as a program ends never
+- **At each program's end** the warm boot empties the rings, so what a sender still sends as a program ends never
   reaches the CCP as command lines. A program that wants the bytes reads them before it ends.
 - **The console shares the line.** CON: reads TTY too, by default, and the BDOS looks at the console before each
   character it prints (for ^S and ^C), so a program that prints while bytes wait on AUX: can have the console take
   some of them as keys. A program that uses AUX: for data takes TTY out of CONIN: while it runs, with function 49 on
   SCB `$22` (the vector's bit 14 cleared; `$8000`, CRT alone, is the usual value), and puts the vector back before
-  it ends. At the prompt, `DEVICE CONIN:=CRT` does the same.
-- **The event area's +13** (`EV_RXCNT`) counts the bytes the ring takes while an event area is open, modulo 256
-  ([chapter 8](08-game-services.md#the-serial-line)): a program that compares it with the value it saw last knows
-  a byte came, with no BDOS call.
-- **What it costs:** 247 cycles of interrupt for each byte (277 with an event area open), measured by
-  `test_oodos_serial`; nothing while the line is quiet. A stream at 19,200 baud, 1,920 bytes a second, takes
-  about 7% of the CPU.
-- The speed stays 19,200 baud, 8 data bits, no parity, 1 stop bit; DEVICE can't change it.
+  it ends. At the prompt, `DEVICE CONIN:=CRT` does the same. COM2, out of CON: unless DEVICE puts it there, has no
+  such sharing.
+- **The event area's +13** (`EV_RXCNT`) counts the bytes COM1's ring takes while an event area is open, modulo
+  256, and +14 (`EV_RXCNT2`) COM2's ([chapter 8](08-game-services.md#the-serial-line)): a program that compares one
+  with the value it saw last knows a byte came, with no BDOS call.
+- **What it costs** (OODOS 0.23, `test_oodos_serial`): a stream costs the interrupt 107.2 cycles a byte (137.2 with
+  an event area open); nothing while the line is quiet. A stream at
+  19,200 baud, 1,920 bytes a second, takes under 3% of the CPU.
 
 ## Direct BIOS calls: function 50
 
@@ -167,6 +191,12 @@ other bank is taken as 0, but XMOVE's may also be `$80` + the top four bits of a
 or from physical memory. The warm boot sets SETBNK's and SELMEM's banks back to 0 and drops a pending XMOVE, so
 what one program sets doesn't reach the next. A program that reads a sector into its own buffer says SETBNK 1
 first; one that copies a table out of the BIOS says XMOVE 0, 1, then MOVE.
+
+**The drive tables.** DRVTBL's table is 16 words, the address of a DPH for each drive, A: to P:, 0 for one that
+isn't there; SELDSK returns one of those addresses. A DPH is CP/M 3's 25 bytes: OODOS sets +0–1 (XLT) to 0, no
+translation, and +12–13 to the drive's DPB, the 17 bytes [function 31](07-function-reference.md#bdos-31) gives; the
+rest is 0, or the BDOS's own. Like DEVTBL's, these layouts keep their meaning from OODOS 1.0 on; a program reads them
+and writes none.
 
 **What isn't memory:** an address in the I/O hole, in a window on flash, or a destination in a read-only window
 has no physical address. READ and WRITE return 1 and MOVE moves nothing and returns `$FFFF`. A MOVE can also end

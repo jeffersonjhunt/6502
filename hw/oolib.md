@@ -1,6 +1,6 @@
 # OOLIB: the OO-1's game and device services #
 
-**Status: draft (2026-10-30); the plan and the open questions decided 2026-11-07 ([The plan](#the-plan)); L1–L4, L4a and L4b merged 2026-11-08, OODOS 0.6; L5 merged 2026-11-09, OODOS 0.7; L6 and EV_SFLAGS merged 2026-11-10, OODOS 0.8; video card revision 2 proposed 2026-11-11 and released 2026-11-13, OODOS 0.9 (interface version 8, [below](#the-plan)); function 77 and function 75's A = 2 released 2026-11-14, OODOS 0.10 (interface versions 9 and 10, [diag.md](diag.md)); function 75's A = 3 and bank 8 as RAM released 2026-11-18, OODOS 0.11 (interface versions 11 and 12, [design.md](design.md#b7-as-built)); the 640×480 colour layers built 2026-11-20, OODOS 0.12 (interface version 13, [video640.md](video640.md)); full-resolution sprites built 2026-11-20, OODOS 0.13 (interface version 14, [sprites640.md](sprites640.md)); the serial receive buffer, OODOS 0.15 (interface 16); north bridge revision 3, OODOS 0.16 (interface 17: function 78, `FC_T1`, `FT_CLOCK`, the common hole; [oodos.md](oodos.md#oodos-016-north-bridge-revision-3)).** This document proposes how OO-1 programs reach the
+**Status: draft (2026-10-30); the plan and the open questions decided 2026-11-07 ([The plan](#the-plan)); L1–L4, L4a and L4b merged 2026-11-08, OODOS 0.6; L5 merged 2026-11-09, OODOS 0.7; L6 and EV_SFLAGS merged 2026-11-10, OODOS 0.8; video card revision 2 proposed 2026-11-11 and released 2026-11-13, OODOS 0.9 (interface version 8, [below](#the-plan)); function 77 and function 75's A = 2 released 2026-11-14, OODOS 0.10 (interface versions 9 and 10, [diag.md](diag.md)); function 75's A = 3 and bank 8 as RAM released 2026-11-18, OODOS 0.11 (interface versions 11 and 12, [design.md](design.md#b7-as-built)); the 640×480 colour layers built 2026-11-20, OODOS 0.12 (interface version 13, [video640.md](video640.md)); full-resolution sprites built 2026-11-20, OODOS 0.13 (interface version 14, [sprites640.md](sprites640.md)); the serial receive buffer, OODOS 0.15 (interface 16); north bridge revision 3, OODOS 0.16 (interface 17: function 78, `FC_T1`, `FT_CLOCK`, the common hole; [oodos.md](oodos.md#oodos-016-north-bridge-revision-3)); sound card revision 3, the card as a device, OODOS 0.17 (interface 18); blocks 58–63 out of reach, OODOS 0.19 (19); north bridge revision 4's millisecond mirror, OODOS 0.20 (20); the transfer framework and `DM_MOVE`, OODOS 0.22 (21); the TL16C552A and function 85 laid out afresh, OODOS 0.23 (22); the 8.18 MHz clock in `FT_INFO`'s block, OODOS 0.24 (23); the interface audit before 1.0, OODOS 0.25 (24; [oodos.md](oodos.md)). Each version's additions: the Programmer's Guide, [chapter 8, "Interface versions"](../docs/oodos-programmers-guide/08-game-services.md#interface-versions).** This document proposes how OO-1 programs reach the
 graphics, sound, timing and input hardware, so that every game and GW-BASIC use the same calls and nobody invents
 their own. The hardware is in [design.md](design.md); OODOS, the operating system these services join, is in
 [oodos.md](oodos.md). The questions at the end are for the owner to settle, as OODOS's phase 0 settled its own. They
@@ -342,6 +342,8 @@ Each step reads its part of the books again at its start and says here what chan
   card's vertical-blank, scan-line and collision interrupts; IRQL/IRQH; the USB card's raw event FIFO, mouse and
   game port; the DMA controller's four channels; and sound card revision 2.
 - **Function numbers:** OODOS's own are 50–59 and 72–76; 60 is CP/M 3's RSX call; 61–71 and 77–97 are free.
+  *(Since: 77, 78, 80–83 and 85 taken; 79 and 84 reserved, 86–97 OODOS's reserve, by the interface audit's Q7:
+  [the Programmer's Guide, chapter 5](../docs/oodos-programmers-guide/05-memory-and-banking.md#function-numbers).)*
   Function 72 (O_VERSION) already reports OODOS's version.
 - **The first client is already being written:** OO-Amp, the owner's music player (a separate repo). Its
   `oa_hal.s` does by hand, with the owner's approval, what OOLIB will do: it remaps W1, polls vertical blank, reads
@@ -634,8 +636,9 @@ queue, block 62 as the handlers' home).
   seconds of emulated time; the card's underrun count stays 0 and the bytes at the card's tap match the file's. A
   second case does the same for an MP3 (the repo's own MP3 fixtures, `test/host/mp3`).
 - **The version:** interface version 3 from L3; OODOS stays 0.4 (question 15).
-- **Not in L3:** the music driver for SOUND, PLAY and BEEP (L6), RSID, MOD (codec 2), a `.sid` and a stream
-  together (the card allows it; not tested here).
+- **Not in L3:** the music driver for SOUND, PLAY and BEEP (L6), RSID, MOD, a `.sid` and a stream
+  together (the card allows it; not tested here). *(Codec 2 is no longer MOD's (the interface audit, M1, the owner 2026-11-29): a stream's codec is 0 or 1,
+  2 up unassigned; a MOD player would come later as the card's own command group, on its digital path.)*
 - **Tests:** the claims (refused while held, released by WBOOT, ^C and Break); a card-RAM load by DMA checked
   byte for byte; the 6510 started and stopped; mailbox bytes both ways, the 6510's arriving in the queue; the
   stream started, two buffers chained across terminal counts with no gap, paused, sought, ended, its states and
@@ -1646,7 +1649,9 @@ question 15.
    format (as long as it's free to use)? A converter from MIDI or from a tracker on Linux?
    **Recommended:** none before L6. Music in L1–L5 is `.sid` tunes on the 6510 and streams through the DAC.
    L6's driver takes note-level commands (note, length, voice, envelope); GW-BASIC's PLAY strings are parsed
-   by BASIC itself. Trackers come later through the card's codec 2 (MOD), already reserved.
+   by BASIC itself. Trackers come later through the card's codec 2 (MOD), already reserved. *(Retired (the interface audit, M1, the owner 2026-11-29):
+   a stream's codec is 0 or 1, 2 up unassigned; trackers would come as a MOD player on the card's digital path, a
+   command group of its own, after 1.0.)*
 6. **What a program may own outright.** DMA channel 1 or 3 for a streaming effect, timer 2, the user port, the
    SIDs directly: which may a program claim for itself (and the warm boot take back), and which only through
    OODOS's calls or queue?

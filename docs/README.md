@@ -142,7 +142,12 @@ make -C docs index      # regenerate index/*.json
 - listings are their files, listed examples are tested, and an entry's Example, headings under it too, is a
   listing; an example's name is 8 characters at most and isn't a utility's;
 - every Technical Reference section has a status tag;
-- the indexes are what the entries generate.
+- the indexes are what the entries generate;
+- appendices A and D list the function numbers OODOS hasn't as the unassigned ones, 0-152 less oodos.inc's
+  functions and the reserved 79 and 84, and the reserved apart, and chapter 5's table of function numbers says the
+  same (guard D1 of the interface audit before 1.0);
+- the Programmer's Guide's chapter 8 says the current OOLIB interface version, on its line "**The current
+  interface version is N**" and in its table's last row, as `oodos/sys/sys.inc`'s `OOLIB_IFACE` (guard D2).
 
 It prints how many function numbers, equates, utilities, built-ins, files, entries, links and listings it
 examined, and fails if it found no function numbers, equates, utilities, built-ins, Markdown files, links,
