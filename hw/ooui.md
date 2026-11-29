@@ -1760,7 +1760,7 @@ once, OK's label and staying up, and Add all always stayed up. The owner's answe
   button (2) and Cancel (1) are unchanged.
 - **Add all while "Reading..."** (the listing not done) gives the files listed so far and, without `UP_STAY`,
   closes the picker, which stops the walk. A program that wants every file waits for the listing to end.
-- **Cancel reads "Close" with `UP_STAY`** (answer 3): after an Add, "Cancel" read as "undo the add". Its answer is
+- **Cancel reads "Close" with `UP_STAY`** (the owner's answer 3): after an Add, "Cancel" read as "undo the add". Its answer is
   still 1, and Escape still gives it. No close box (✕) on the picker's window: it would be the mouse's alone, a
   new path through the picker's filter, and it would meet a long title. 23 bytes of block C, 6 of `UICOM`.
 - **`UI_IFACE` 2.** `ooui.inc`'s `UI_IFACE` is 2, and the Makefile passes it to `mkbank.py --version`, so the
