@@ -6187,22 +6187,20 @@ namespace
         poll(r);
         poll(r);
     }
-    /// A 'p' watched (the covered repaint's guards): OOUI's cycles in its ui_polls (as polls_cost's), ONE and ONEC
-    /// entered (a record drawn whole or clipped to boxes; drawn in a piece), EMIT entered; and, at every
+    /// A 'p' watched (the covered repaint's guards): OOUI's cycles in its ui_polls (as polls_cost's), ONE entered
+    /// (a record drawn whole, clipped to boxes, or a piece of it: COVER's, ONE's piece mode), EMIT entered (in any
+    /// block); and, at every
     /// instruction of the ui_polls, `areas`' cells in layer `layer`'s map against what they were at the start:
     /// `changed` the instructions at which any differed; and every frame the card finished meanwhile (the 'p'
     /// and the 40 ms after it) against the frame before it was entered, in `areas`: `frames` and `differ`.
     struct Watched
     {
-        unsigned long cycles = 0, ones = 0, onecs = 0, emits = 0, changed = 0, frames = 0, differ = 0;
+        unsigned long cycles = 0, ones = 0, emits = 0, changed = 0, frames = 0, differ = 0;
         std::vector<Event> ev;
     };
     Watched watched_poll(CcpRig &r, unsigned layer, const std::vector<Area> &areas)
     {
         const uint16_t stub = lab("ui_poll"), back = lab("PRET"), one = lab("ONE"), emit = lab("EMIT");
-        const auto &bl = bank_labels();
-        const bool has_onec = bl.find("ONEC") != bl.end();
-        const uint16_t onec = has_onec ? lab("ONEC") : 0;
         const unsigned blka = bank_block(r, "PAINT"), blkb = bank_block(r, "POST"), blkc = bank_block(r, "PASS");
         const std::vector<uint8_t> cells0 = area_cells(r, layer, areas);
         const std::vector<uint32_t> px0 = area_pixels(r, areas);
@@ -6220,8 +6218,6 @@ namespace
             }
             if (w3 == blka && pc == one)
                 ++w.ones;
-            if (has_onec && w3 == blka && pc == onec)
-                ++w.onecs;
             if (pc == emit && (w3 == blka || w3 == blkb || w3 == blkc)) // (UICOM's: every block's)
                 ++w.emits;
             if (start && area_cells(r, layer, areas) != cells0)
