@@ -413,6 +413,23 @@ colfn:  tya
 c_wboot:
         jmp     WBOOT
 
+; (The 1.0 audit's review, F4) UI_NOIMP called with D set and A, X not $FF:
+; A and X as it gave them, the carry; and its P at MBOX + 8, for its D.
+        .import UI_NOIMP
+c_noimp:
+        sed
+        lda     #$12
+        ldx     #$34
+        jsr     UI_NOIMP
+        php
+        sta     MBOX + 9
+        pla
+        sta     MBOX + 8
+        cld
+        lsr     a                       ; the carry: P's bit 0
+        lda     MBOX + 9
+        rts
+
 ; The blocks free (U3a's cases: what ui_load took is free again): each
 ; taken by function 55, a block at a time, till there is none, counted,
 ; then each given back (57). A the count.
@@ -591,6 +608,7 @@ cmds:   CMD     'o', c_open
         CMD     'E', c_eat
         CMD     'R', c_release
         CMD     '!', c_wboot
+        CMD     'N', c_noimp
 CMDS_LEN = * - cmds
 
 ; ---------------------------------------------------------------------------

@@ -3491,6 +3491,18 @@ TEST(f7_a_later_bank_loads_into_a_program_built_before_it)
     CHECK_EQ(frame_hash(r), read_golden().at("window"));
 }
 
+TEST(ui_noimp_refuses_carry_set_a_and_x_ff_d_clear)
+{
+    // (The review's F4) UI_NOIMP, what ui_load gives a later bank's call import the program hasn't: called with D
+    // set and A = $12, X = $34 (uitest.s's 'N'), it gives A = X = $FF, the carry set and D clear.
+    CcpRig r;
+    REQUIRE(r.ok);
+    start_ui(r, "uitest", 'N');
+    CHECK_EQ(ui(r, 'N'), std::string("FF FF 01"));
+    CHECK_EQ(r.phys(MBOX + 8) & 0x08, 0); // D clear
+    CHECK_EQ(r.phys(MBOX + 8) & 0x01, 1);
+}
+
 TEST(f3_a_variable_import_the_program_hasn_t_is_refused_never_ui_noimp)
 {
     // (The review's F3) the variable imports (UIIMPV) are frozen at 1.0 and their words have a fixup kind of their
