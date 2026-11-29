@@ -142,16 +142,21 @@ CSAME:  lda     ce
 ; shadow, overlap the box. Narrower than ONE's OVERLAP (EXTRECT's er, its whole
 ; place unclipped): what it passes over meets the box only where its parents
 ; clip it, where ONE would draw nothing. Only the boxes up to udend's are
-; looked at (those a paint has used). Keeps Y.
+; looked at (those a paint has used): the end of pbx's layer's boxes, which
+; on one layer are the base's for the overlay's pass too. Keeps Y.
 CMEETS: lda     cfl,y
-        lsr     a                       ; CF_HID
-        bcs     @r
-        lsr     a                       ; CF_OVER: the layer
+        lsr     a                       ; CF_HID: carry set
+        bcc     @sh
+        rts
+@sh:    lsr     a                       ; CF_OVER: the layer
         lda     #0
         rol     a
         cmp     pl
         bne     @no
-        tax                             ; the layer's boxes' end
+        lda     pbx                     ; the boxes' end: pbx's layer's, not pl's (on one layer the
+        lsr     a                       ;   overlay's pass walks the base's boxes: the repaint's U1)
+        lsr     a
+        tax
         lda     udend,x
         sta     cbnd
         lda     cx1,y                   ; the ends, with the shadow
@@ -409,7 +414,7 @@ FAST:   ldx     udn
         sec
         rts
 
-; (S3, O6) cu0-cu3: the union of layer pl's boxes, those CMEETS looks at,
+; (S3, O6) cu0-cu3: the union of the boxes CMEETS looks at (pbx's layer's),
 ; its start (c0, r0) widened by the theme's shadow and less 1, at least 0:
 ; a record whose cells end before it (cx1 < cu0, or cy1 < cu1) meets no box
 ; even with its shadow, nor one that starts at its end or past it (cx0 >=
@@ -419,7 +424,10 @@ FUNION: lda     #$FF
         sta     cu1
         stz     cu2
         stz     cu3
-        ldx     pl
+        lda     pbx                     ; (the boxes' end pbx's layer's, as CMEETS's: the repaint's U1)
+        lsr     a
+        lsr     a
+        tax
         lda     udend,x
         sta     cbnd
         ldx     pbx

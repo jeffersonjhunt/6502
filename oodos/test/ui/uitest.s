@@ -600,7 +600,7 @@ blocks: .word   blk_main, blk_one, blk_desk
         .word   blk_u2, blk_u2one
 .endif
 .if UIVAR = 2
-        .word   blk_amp, blk_u3b, blk_own, blk_big
+        .word   blk_amp, blk_u3b, blk_own, blk_big, blk_cov, blk_cov2
 .endif
 
 ; 0: the main scene, menus and overlay windows on layer 1.
@@ -849,6 +849,48 @@ blk_big: .word  AREA, amp
         .word   0, keys2
         .byte   1, $FF, 0, 16, 0
         .word   amp_WIDGETS
+
+; 9 (the covered repaint, OO-Amp's request): a player's window with labels
+; and a sprite slider under OO-Amp's look of a dialog, on one layer as
+; OO-Amp's (UO_OVER $FF): a whole-screen backdrop on the overlay, no frame,
+; its canvas transparent (a routine of 0), as OO-Amp's; a framed modal
+; dialog with a button, the default theme's shadow (2 columns, a row); and a
+; second overlay window over the dialog's lower right. The three hidden till
+; the test shows them. V_L1 lies under the dialog, V_L4 and V_L5 under its
+; shadow's strips (right, below), V_L7 across its left edge, V_L8 across it
+; (its middle covered), V_L9 under it and the second window together, the
+; slider under it; V_L2, V_L3 and V_L6 far from it and from each other.
+blk_cov: .word  AREA, cov
+        .byte   cov_COUNT
+        .word   0, keys2
+        .byte   1, $FF, 0, 2, 0
+        .word   cov_WIDGETS
+; 10: the same on two layers (the overlay its own, 1).
+blk_cov2: .word AREA, cov
+        .byte   cov_COUNT
+        .word   0, keys2
+        .byte   0, 1, 0, 2, 0
+        .word   cov_WIDGETS
+
+        UI_BEGIN cov
+        UI_DESKTOP V_DESK
+        UI_WINDOW  V_WIN, V_DESK, 1, 1, 78, 27, "Player", 0
+        UI_LABEL   V_L1, V_WIN, 23, 9, 20, "Under the dialog", 0
+        UI_LABEL   V_L2, V_WIN, 13, 1, 12, "Top left", 0
+        UI_LABEL   V_L3, V_WIN, 62, 1, 12, "Top right", 0
+        UI_LABEL   V_L4, V_WIN, 58, 10, 8, "Shadow R", 0
+        UI_LABEL   V_L5, V_WIN, 28, 16, 12, "Shadow below", 0
+        UI_LABEL   V_L6, V_WIN, 13, 22, 12, "Bottom left", 0
+        UI_LABEL   V_L7, V_WIN, 12, 11, 12, "Left edge", 0
+        UI_LABEL   V_L8, V_WIN, 8, 13, 60, "Across the dialog, its middle covered", 0
+        UI_LABEL   V_L9, V_WIN, 43, 14, 20, "Under both windows", 0
+        UI_HSLIDER V_SLD, V_WIN, 23, 12, 20, 100, 50, 5, 1, UF_SPRITE
+        UI_WINDOW  V_BACK, V_DESK, 0, 0, 80, 30, 0, UF_OVERLAY | UF_NOFRAME | UF_HIDDEN
+        UI_CANVAS  V_BCNV, V_BACK, 0, 0, 80, 30, UF_ROUTINE, 0
+        UI_WINDOW  V_DLG, V_DESK, 20, 8, 40, 10, "Dialog", UF_OVERLAY | UF_MODAL | UF_HIDDEN
+        UI_BUTTON  V_OK, V_DLG, 14, 6, 10, "&OK", 0
+        UI_WINDOW  V_DLG2, V_DESK, 50, 14, 20, 8, "Second", UF_OVERLAY | UF_HIDDEN
+        UI_END     cov
 
         UI_BEGIN u3b
         UI_DESKTOP Z_DESK

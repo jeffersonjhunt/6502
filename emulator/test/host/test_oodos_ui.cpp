@@ -6113,3 +6113,159 @@ TEST(s3_a_check_box_s_and_a_radio_button_s_letter)
     key(w, 0x0B); // H: "&High"
     expect(poll(w), {{UE_CHANGE, X_GRP, 0, 2}}, "H");
 }
+
+// ---------------------------------------------------------------------------
+// The covered repaint (OO-Amp's request, 2026-11-28; hw/ooui.md, "U3b: the covered repaint"): a widget that
+// changes under a window drawn later leaves the window's cells alone. UITBAR's blocks 9 (one layer, as OO-Amp's)
+// and 10 (two layers): a player's window with labels and a sprite slider, a whole-screen backdrop on the overlay
+// (no frame, its canvas transparent, as OO-Amp's), a framed modal dialog (the default theme's shadow: 2 columns
+// right, a row below) and a second overlay window over the dialog's lower right, the three hidden till shown.
+
+namespace
+{
+    enum : uint8_t
+    {
+        V_DESK, V_WIN, V_L1, V_L2, V_L3, V_L4, V_L5, V_L6, V_L7, V_L8, V_L9, V_SLD, V_BACK, V_BCNV, V_DLG, V_OK, V_DLG2,
+        COV_COUNT
+    };
+    enum : uint8_t { BLK_COV = 9, BLK_COV2 = 10 }; ///< uitest.s's (UITBAR): one layer (OOUI's on 1), two (0 and 1)
+    /// Cells of the screen, c0 to c1 and r0 to r1, the ends not in it.
+    struct Area
+    {
+        unsigned c0, r0, c1, r1;
+    };
+    /// The dialog (20,8, 40 x 10) and its shadow's two strips; the second window (50,14, 20 x 8) and its strips.
+    const std::vector<Area> DLG_ALL = {{20, 8, 60, 18}, {60, 9, 62, 18}, {22, 18, 60, 19}};
+    const std::vector<Area> DLG_ONLY = {{20, 8, 60, 18}};
+    const std::vector<Area> DLG2_ALL = {{50, 14, 70, 22}, {70, 15, 72, 22}, {52, 22, 70, 23}};
+    [[maybe_unused]] uint16_t recv(uint8_t h) { return static_cast<uint16_t>(lab("cov") + h * 16u); }
+    unsigned map_base(Rig &r, unsigned layer)
+    {
+        return (vid(r).peek(0x11 + 0x10 * layer) | vid(r).peek(0x12 + 0x10 * layer) << 8) * 256u;
+    }
+    /// The cells (character and attribute) of `areas` in layer `layer`'s map.
+    std::vector<uint8_t> area_cells(Rig &r, unsigned layer, const std::vector<Area> &areas)
+    {
+        const unsigned m = map_base(r, layer);
+        std::vector<uint8_t> v;
+        for (const Area &a : areas)
+            for (unsigned row = a.r0; row < a.r1; ++row)
+                for (unsigned col = a.c0; col < a.c1; ++col)
+                {
+                    v.push_back(vid(r).card_peek(m + row * 160u + col * 2u));
+                    v.push_back(vid(r).card_peek(m + row * 160u + col * 2u + 1));
+                }
+        return v;
+    }
+    /// The frame's pixels in `areas` (8 x 16 a cell).
+    std::vector<uint32_t> area_pixels(Rig &r, const std::vector<Area> &areas)
+    {
+        const uint32_t *f = vid(r).frame();
+        std::vector<uint32_t> v;
+        for (const Area &a : areas)
+            for (unsigned y = a.r0 * 16; y < a.r1 * 16; ++y)
+                for (unsigned x = a.c0 * 8; x < a.c1 * 8; ++x)
+                    v.push_back(f[y * 640 + x]);
+        return v;
+    }
+    /// The characters of `n` cells from (col, row) in layer `layer`'s map.
+    [[maybe_unused]] std::string chars_at(Rig &r, unsigned layer, unsigned col, unsigned row, unsigned n)
+    {
+        const unsigned m = map_base(r, layer);
+        std::string s;
+        for (unsigned i = 0; i < n; ++i)
+            s += static_cast<char>(vid(r).card_peek(m + row * 160u + (col + i) * 2u));
+        return s;
+    }
+    /// Block 9 or 10 opened and drawn, the pointer out of the way (bottom left, on the player's window).
+    void open_cov(CcpRig &r, uint8_t block = BLK_COV)
+    {
+        start_ui(r, "uitbar");
+        CHECK_EQ(ui(r, 'o', block).substr(6), std::string("00"));
+        poll(r);
+        point(r, 3, 27);
+        poll(r);
+        poll(r);
+    }
+    /// A 'p' watched (the covered repaint's guards): OOUI's cycles in its ui_polls (as polls_cost's), ONE and ONEC
+    /// entered (a record drawn whole or clipped to boxes; drawn in a piece), EMIT entered; and, at every
+    /// instruction of the ui_polls, `areas`' cells in layer `layer`'s map against what they were at the start:
+    /// `changed` the instructions at which any differed; and every frame the card finished meanwhile (the 'p'
+    /// and the 40 ms after it) against the frame before it was entered, in `areas`: `frames` and `differ`.
+    struct Watched
+    {
+        unsigned long cycles = 0, ones = 0, onecs = 0, emits = 0, changed = 0, frames = 0, differ = 0;
+        std::vector<Event> ev;
+    };
+    [[maybe_unused]] Watched watched_poll(CcpRig &r, unsigned layer, const std::vector<Area> &areas)
+    {
+        const uint16_t stub = lab("ui_poll"), back = lab("PRET"), one = lab("ONE"), emit = lab("EMIT");
+        const auto &bl = bank_labels();
+        const bool has_onec = bl.find("ONEC") != bl.end();
+        const uint16_t onec = has_onec ? lab("ONEC") : 0;
+        const unsigned blka = bank_block(r, "PAINT");
+        const std::vector<uint8_t> cells0 = area_cells(r, layer, areas);
+        const std::vector<uint32_t> px0 = area_pixels(r, areas);
+        uint64_t f0 = vid(r).frames();
+        Watched w;
+        uint64_t start = 0;
+        r.watch = [&](uint16_t pc) {
+            const unsigned w3 = r.nb(3) & 0x3F;
+            if (pc == stub && !start)
+                start = r.cpu->cycles();
+            else if (pc == back && start)
+            {
+                w.cycles += static_cast<unsigned long>(r.cpu->cycles() - start);
+                start = 0;
+            }
+            if (w3 == blka && pc == one)
+                ++w.ones;
+            if (has_onec && w3 == blka && pc == onec)
+                ++w.onecs;
+            if (pc == emit && w3 == blka)
+                ++w.emits;
+            if (start && area_cells(r, layer, areas) != cells0)
+                ++w.changed;
+            if (vid(r).frames() != f0)
+            {
+                f0 = vid(r).frames();
+                ++w.frames;
+                if (area_pixels(r, areas) != px0)
+                    ++w.differ;
+            }
+        };
+        w.ev = poll(r);
+        r.watch = nullptr;
+        return w;
+    }
+} // namespace
+
+TEST(cv_every_box_is_repaired_on_the_overlay_pass)
+{
+    // (The covered repaint, U1) On one layer the overlay's pass walks the base's boxes (pbx 0), so the boxes' end
+    // it looks at is the base's (udend + 0), which BOXADD raises, not the overlay's (udend + 1, left at its first
+    // two boxes): before, a dialog's shadow over a base record drawn in a third or fourth box was never drawn
+    // again (OO-Amp's SID voices under the Load Files picker). Block 9, the dialog shown: four far-apart labels
+    // dirty, one box each, the third (V_L4) under the shadow's right strip, the fourth (V_L5) under its lower
+    // strip; then the nine labels (more than the dirty list holds: the walk that places each record). OOUI's
+    // cells each time as ui_redraw draws them.
+    CcpRig r;
+    REQUIRE(r.ok);
+    open_cov(r);
+    CHECK_EQ(ui(r, 's', V_DLG).substr(6), std::string("00"));
+    poll(r);
+    const auto redrawn = [&] {
+        CHECK_EQ(ui(r, 'D').substr(6), std::string("00"));
+        poll(r);
+        return base_cells(r, 1);
+    };
+    const std::string want = redrawn();
+    for (uint8_t h : {V_L2, V_L3, V_L4, V_L5})
+        CHECK_EQ(ui(r, 'd', h).substr(6), std::string("00"));
+    poll(r);
+    CHECK(base_cells(r, 1) == want);
+    for (uint8_t h = V_L1; h <= V_L9; ++h)
+        CHECK_EQ(ui(r, 'd', h).substr(6), std::string("00"));
+    poll(r);
+    CHECK(base_cells(r, 1) == want);
+}
