@@ -25,7 +25,7 @@
 ; typed; 1 cancelled (gone); 2 the extra button (still up); 3 (U3b) Add all,
 ; with UP_ALL: every file listed given as the chosen are, the picker gone.
 ; With UP_ADD OK is Add; with UP_STAY (UI_IFACE 2) answers 0 and 3 leave
-; the picker up (the marks kept). OO-Amp: Load
+; the picker up (the marks kept), and Cancel reads Close. OO-Amp: Load
 ; Files (its gui/ooadlg.s), with its plugins' types and PROBE's titles as
 ; the column routine.
 
@@ -306,7 +306,15 @@ PATCH:  ldx     mk
         lda     #<T_ADD
         ldx     #>T_ADD
         bra     @text
-@ex:    cpx     #PEXT - PFLD
+@ex:    cpx     #PCAN - PFLD
+        bne     @ex2
+        lda     blk + UP_FLAGS          ; Cancel: Close with UP_STAY (UI_IFACE 2)
+        and     #UP_STAY
+        beq     @r
+        lda     #<T_CLOSE
+        ldx     #>T_CLOSE
+        bra     @text
+@ex2:   cpx     #PEXT - PFLD
         beq     @extra
         cpx     #PALL - PFLD
         bne     @r
@@ -1491,5 +1499,6 @@ BADS:   .byte   "*?.,:;=<>|[]"
 BADS_N = * - BADS
 T_OK:   .asciiz "&OK"
 T_CANCEL: .asciiz "Cancel"
+T_CLOSE: .asciiz "Close"                ; (UI_IFACE 2) Cancel's text with UP_STAY
 T_ADD:  .asciiz "&Add"                  ; (U3b) OK's text with UP_ADD
 T_ALL:  .asciiz "Add a&ll"              ; (U3b) UP_ALL's button

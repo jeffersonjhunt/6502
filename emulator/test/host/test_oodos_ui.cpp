@@ -4215,7 +4215,8 @@ TEST(u3b_the_picker_s_add_and_add_all_close_unless_up_stay)
     // OO-Amp's Load Files (U3b; UI_IFACE 2, OO-Amp's request of 2026-11-28): UP_ADD makes OK "&Add" and does
     // nothing else; UP_ALL shows "Add a&ll", answer 3, every file listed given (as many as the result holds).
     // Without UP_STAY each gives its files and closes the picker; with UP_STAY each leaves it up with its marks.
-    // Without UP_ALL the button is hidden. Blocks: A plain, F UP_ADD|UP_STAY|UP_ALL, G UP_ADD|UP_ALL, H UP_STAY.
+    // Without UP_ALL the button is hidden. With UP_STAY, Cancel reads "Close" (Escape still answers 1). Blocks: A
+    // plain, F UP_ADD|UP_STAY|UP_ALL, G UP_ADD|UP_ALL, H UP_STAY.
     CcpRig r;
     REQUIRE(r.ok);
     std::vector<MFile> m;
@@ -4254,6 +4255,7 @@ TEST(u3b_the_picker_s_add_and_add_all_close_unless_up_stay)
     pick(r, 0);
     CHECK(rect(r, P_ALL).hidden); // block A: no UP_ALL
     CHECK_EQ(dlg_text(r, 5), std::string("&OK"));
+    CHECK_EQ(dlg_text(r, 6), std::string("Cancel"));
     key(r, K_ESC);
     poll(r);
 
@@ -4263,6 +4265,7 @@ TEST(u3b_the_picker_s_add_and_add_all_close_unless_up_stay)
     CHECK_EQ(dlg_text(r, 5), std::string("&Add"));
     CHECK(!rect(r, P_ALL).hidden);
     CHECK_EQ(dlg_text(r, 9), std::string("Add a&ll"));
+    CHECK_EQ(dlg_text(r, 6), std::string("Cancel")); // no UP_STAY
     mark_two();
     const Place ok = rect(r, P_OK);
     click(r, ok.col + 3, ok.row);
@@ -4279,14 +4282,16 @@ TEST(u3b_the_picker_s_add_and_add_all_close_unless_up_stay)
     // Block H (UP_STAY, no UP_ADD): "&OK", and OK leaves the picker up with its marks.
     pick(r, 7);
     CHECK_EQ(dlg_text(r, 5), std::string("&OK"));
+    CHECK_EQ(dlg_text(r, 6), std::string("Close")); // UP_STAY
     CHECK(rect(r, P_ALL).hidden);
     mark_two();
     click(r, ok.col + 3, ok.row);
     expect(poll(r), {{UE_PICK, P_WIN, 0, 0}}, "H: OK, up still");
     CHECK_EQ(chosen(r, "pickH"), 2u);
     CHECK(!rect(r, P_WIN).hidden);
-    key(r, K_ESC);
-    expect(poll(r), {{UE_PICK, P_WIN, 0, 1}, {UE_MODAL, P_WIN, 0, 0}}, "H: Escape, gone");
+    const Place can = rect(r, P_CAN);
+    click(r, can.col + 2, can.row); // "Close": Cancel's answer, 1
+    expect(poll(r), {{UE_PICK, P_WIN, 0, 1}, {UE_MODAL, P_WIN, 0, 0}}, "H: Close, gone");
 
     // Block F (UP_ADD, UP_STAY, UP_ALL: OO-Amp's behaviour before UI_IFACE 2): Add and Add all leave it up.
     pick(r, 5);
@@ -4294,6 +4299,7 @@ TEST(u3b_the_picker_s_add_and_add_all_close_unless_up_stay)
     CHECK_EQ(dlg_text(r, 5), std::string("&Add"));
     CHECK(!rect(r, P_ALL).hidden);
     CHECK_EQ(dlg_text(r, 9), std::string("Add a&ll"));
+    CHECK_EQ(dlg_text(r, 6), std::string("Close")); // UP_STAY
     mark_two();
     click(r, ok.col + 3, ok.row);
     expect(poll(r), {{UE_PICK, P_WIN, 0, 0}}, "F: Add, up still");
@@ -4308,8 +4314,12 @@ TEST(u3b_the_picker_s_add_and_add_all_close_unless_up_stay)
     expect(poll(r), {{UE_PICK, P_WIN, 0, 3}}, "F: Add all, up still");
     all_given("pickF");
     CHECK(!rect(r, P_WIN).hidden);
-    key(r, K_ESC);
+    key(r, K_ESC); // Escape on "Close": still Cancel's answer, 1
     expect(poll(r), {{UE_PICK, P_WIN, 0, 1}, {UE_MODAL, P_WIN, 0, 0}}, "F: Escape, gone");
+    pick(r, 0); // Cancel's text again after F's "Close"
+    CHECK_EQ(dlg_text(r, 6), std::string("Cancel"));
+    key(r, K_ESC);
+    poll(r);
 }
 
 // ---------------------------------------------------------------------------
