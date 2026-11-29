@@ -477,8 +477,9 @@ IMAGE:  lda     lb                      ; HDR + 10 + 8 x lb: its image's record 
         rts
 
 ; Fixup lk at lpt (through W1); carry set for one that can't be: a kind
-; past those mkbank.py makes, a block's byte not 1-3, an import past the
-; header's count, a word's second byte past the image (review C2).
+; past those mkbank.py makes, a block's byte past the bank's blocks, an
+; import past the header's count, a word's second byte past the image
+; (review C2), or a variable's import ($C0 + i) past the program's (F3).
 PATCH:  lda     lpt
         sta     UIP
         lda     lpt + 1
@@ -521,7 +522,8 @@ PATCH:  lda     lpt
         sta     (UIP)
         clc
         rts
-@word:  and     #$7F                    ; an import the header has, in a slot mkbank.py makes (< 48)
+@word:  and     #$3F                    ; an import the header has, in a slot mkbank.py makes (< 48;
+                                        ;   bit 6: a variable's, $C0 + i, the review's F3)
         cmp     HDR + 8
         bcs     @no
         cmp     #48
@@ -536,7 +538,7 @@ PATCH:  lda     lpt
         sbc     llim + 1
         bcs     @no
         lda     lk
-        and     #$7F                    ; import i: the word - $4000 - i x $400 + its value
+        and     #$3F                    ; import i: the word - $4000 - i x $400 + its value
         cmp     #NIMPS                  ; (F7) one this program hasn't: UI_NOIMP, the word whole
         bcs     @miss
         asl     a
@@ -559,7 +561,9 @@ PATCH:  lda     lpt
         sta     (UIP),y
         clc
         rts
-@miss:  lda     #<UI_NOIMP
+@miss:  bit     lk                      ; (F3) a variable's the program hasn't: refused, never UI_NOIMP
+        bvs     @no                     ;   (the variables are frozen at 1.0: no bank mkbank.py makes)
+        lda     #<UI_NOIMP
         sta     (UIP)
         ldy     #1
         lda     #>UI_NOIMP

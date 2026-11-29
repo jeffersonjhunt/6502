@@ -3370,7 +3370,8 @@ namespace
     unsigned bnk_word(const std::vector<uint8_t> &f, size_t at) { return f[at] | f[at + 1] << 8u; }
     size_t bnk_image(const std::vector<uint8_t> &f, unsigned b) { return bnk_word(f, 10 + 8 * b) * 128u; }
     size_t bnk_fixups(const std::vector<uint8_t> &f, unsigned b) { return bnk_word(f, 14 + 8 * b) * 128u; }
-    /// Block b's first fixup of kind `kind` (0x80 any word): its entry's place in the file and the image's offset.
+    /// Block b's first fixup of kind `kind` (0x80 any word, 0xC0 any variable's word: the review's F3): its entry's
+    /// place in the file and the image's offset.
     std::pair<size_t, unsigned> bnk_fixup(const std::vector<uint8_t> &f, unsigned b, uint8_t kind)
     {
         size_t e = bnk_fixups(f, b);
@@ -3378,7 +3379,8 @@ namespace
         for (unsigned n = bnk_word(f, 16 + 8 * b); n; --n, e += 2)
         {
             off += f[e];
-            if (f[e + 1] == kind || (kind == 0x80 && f[e + 1] >= 0x80 && f[e + 1] != 0xFF))
+            if (f[e + 1] == kind || (kind == 0x80 && f[e + 1] >= 0x80 && f[e + 1] != 0xFF) ||
+                (kind == 0xC0 && f[e + 1] >= 0xC0 && f[e + 1] != 0xFF))
                 return {e, off};
         }
         return {0, 0};
@@ -3487,6 +3489,21 @@ TEST(f7_a_later_bank_loads_into_a_program_built_before_it)
     CHECK_EQ(ui(r, 'o', BLK_MAIN).substr(6), std::string("00"));
     poll(r);
     CHECK_EQ(frame_hash(r), read_golden().at("window"));
+}
+
+TEST(f3_a_variable_import_the_program_hasn_t_is_refused_never_ui_noimp)
+{
+    // (The review's F3) the variable imports (UIIMPV) are frozen at 1.0 and their words have a fixup kind of their
+    // own, $C0 + i (a call's $80 + i). A bank naming a variable's import past the program's can only be malformed:
+    // ui_load refuses it (UX_LOAD), the blocks freed, rather than give it UI_NOIMP, which a store would overwrite.
+    std::vector<uint8_t> f = bnk();
+    const uint8_t nimps = f[8];
+    const auto [e, off] = bnk_fixup(f, 1, 0xC0); // block B's first variable's word (GX_V's and the rest)
+    REQUIRE(e != 0);
+    (void)off;
+    f[8] = nimps + 1;
+    f[e + 1] = static_cast<uint8_t>(0xC0 + nimps);
+    refused_from_b(f, UX_LOAD_, "a variable's import past the program's");
 }
 
 TEST(c4_a_short_ooui_bnk_is_refused_with_its_blocks_freed)

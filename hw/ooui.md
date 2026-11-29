@@ -2577,6 +2577,11 @@ review's F6, F7). From 1.0 OOUI's interface only grows, so what a later bank or 
     past the 48 slots `mkbank.py` makes (`UX_LOAD`);
   - so a later bank adds calls at the entry table's end, imports at the import table's end, header fields past
     those above, and keeps the fixup kinds.
+- **The bank author's rules for imports** (the audit's review, F3). The variable imports (`UIIMPV`: `GX_V`, `GX_R`,
+  `GX_X`, `GX_Y`, `GX_A`, `GX_C`) are frozen at 1.0: `mkbank.py` refuses a `UIIMPV` line past them, and a later
+  bank shares new state through calls only. A variable's word has a fixup kind of its own (`$C0` + *i*; a call's
+  is `$80` + *i*), so only a call's import is ever given `UI_NOIMP`: a bank that names a variable's import the
+  program hasn't can only be malformed under the freeze, and `ui_load` refuses it (`UX_LOAD`).
 
 **Sizes** (mkbank.py, after B2; before the audit in brackets): `UICOM` 3,268 (3,268); A 12,042, 246 free (12,060,
 228); B 10,494, 1,794 free (10,488, 1,800); C 11,731, 557 free (11,731, 557); `UISTATE` 1,501 of 2,048 (1,500 of

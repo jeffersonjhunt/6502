@@ -7,7 +7,11 @@
 ; gives: ui_load gives each import past the program's UI_NOIMP (carry set,
 ; A = X = $FF) and writes its count at UISTATE + UI_IMPSAT, and the bank
 ; turns off what needs one it hasn't; it is never refused for being newer.
-; At most 48 imports (mkbank.py's slots, $4000 + i x $400).
+; At most 48 imports (mkbank.py's slots, $4000 + i x $400). The variables
+; (UIIMPV) are frozen at 1.0, these six (mkbank.py's FROZEN_VARIABLES, the
+; review's F3): a later bank adds only calls (UIIMP), and shares new state
+; through them. A variable's fixup is its own kind, which ui_load never gives
+; UI_NOIMP: one past the program's is a malformed bank, refused (UX_LOAD).
 ; tools/mkbank.py reads the UIENT, UIIMP and UIIMPV lines (UIIMPV: a
 ; variable, which no JSR or JMP may name: rules.py's rule 4, the U3a
 ; review's C6); the program part's uistub.s and uiload.s expand the macros.

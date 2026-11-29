@@ -39,8 +39,11 @@ from a record, then each block's fixups (UICOM's and its own) from a record.
   start, so a longer header can take records of its own.
 A fixup is two bytes: the offset from the last one's (from the image's start, $C800, for the first),
 then its kind: $00 a page (the byte + UISTATE's page - $10), $01 zero page (+ the zero page - $10),
-$02 a block's number (its byte 1 to the blocks names the block), $80 + i the word of import i (the word
-- $4000 - i x $400 + the import's value), $FF nothing (a step of 255 more).
+$02 a block's number (its byte 1 to the blocks names the block), $80 + i the word of a call's import i,
+$C0 + i the word of a variable's import i (UIIMPV; review r1's F3: ui_load gives a call's import the
+program lacks UI_NOIMP, and refuses a variable's), each the word - $4000 - i x $400 + the import's value;
+$FF nothing (a step of 255 more). The variables are frozen at OODOS 1.0 (FROZEN_VARIABLES): a later bank
+shares new state through calls only, so a UIIMPV line past them is refused.
 
 --show prints a file's header and fixups' counts. --lbl writes the labels of L0 as "area name address"
 (area U, A, B, C, V the variables, Z the zero page), for the tests.
@@ -75,6 +78,8 @@ AREA_OF = {
 CODESEGS = {"UCODE", "AENTRY", "CODE", "BENTRY", "BCODE", "CENTRY", "CCODE", "DENTRY", "DCODE"}
 ENTRIES_OK = {"AENT", "BENT", "CENT", "DENT"}  # the dispatchers: the only symbols another block may name
 KIND_PAGE, KIND_ZP, KIND_BLOCK, KIND_SKIP = 0x00, 0x01, 0x02, 0xFF
+KIND_CALL, KIND_VAR = 0x80, 0xC0  # + the import's index (< 48)
+FROZEN_VARIABLES = ("GX_V", "GX_R", "GX_X", "GX_Y", "GX_A", "GX_C")  # OODOS 1.0's UIIMPV set: never grows (F3)
 BLOCKCODE = {"A": ("UCODE", "AENTRY", "CODE"), "B": ("UCODE", "BENTRY", "BCODE"), "C": ("UCODE", "CENTRY", "CCODE"),
              "D": ("UCODE", "DENTRY", "DCODE")}
 
@@ -271,7 +276,7 @@ def apply(image, fix, uis, uiz, blocks, imp):
         elif kind == KIND_BLOCK:
             out[off] = blocks[out[off] - 1]
         else:
-            k = kind - 0x80
+            k = kind & 0x3F
             w = out[off] | out[off + 1] << 8
             w = (w - l0_import(k) + imp[k]) & 0xFFFF
             out[off], out[off + 1] = w & 0xFF, w >> 8
@@ -300,6 +305,10 @@ def build(a):
     entries, imports, variables = interface(a.iface)
     if not entries or not imports or imports[0] != "FARCALL":
         raise Fail("%s: no UIENT or UIIMP lines, or FARCALL isn't the first import" % a.iface)
+    late = [n for n in imports if n in variables and n not in FROZEN_VARIABLES]
+    if late:
+        raise Fail("%s: variable imports (UIIMPV) are frozen at OODOS 1.0 (%s): %s is new; share new state "
+                   "through a call" % (a.iface, ", ".join(FROZEN_VARIABLES), ", ".join(late)))
     if len(imports) > 48:
         raise Fail("%s: %d imports, past the 48 slots ($4000 + i x $400) ui_load takes" % (a.iface, len(imports)))
     bad = fallthroughs(a.src)
@@ -331,6 +340,8 @@ def build(a):
         l1 = imgs["L1"]["U"] + imgs["L1"][b]
         l2 = imgs["L2"]["U"] + imgs["L2"][b]
         fix = classify(l0, l1, imports, "block " + b)
+        fix = [(o, KIND_VAR | (k & 0x3F) if KIND_CALL <= k < KIND_VAR and imports[k & 0x3F] in variables else k)
+               for o, k in fix]  # a variable's word: its own kind (F3)
         proof = apply(l0, fix, L2["uis"], L2["uiz"], L2["blocks"], [l2_import(i) for i in range(len(imports))])
         if proof != l2:
             at = next(i for i in range(len(l2)) if proof[i] != l2[i])

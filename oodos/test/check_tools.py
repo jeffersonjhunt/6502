@@ -758,6 +758,23 @@ def mkbank_checks(tmp):
         ok(a.returncode == 0, "assembled: %s" % what)
         r = mkbank(tmp, objs + [obj], srcs + [extra], "bad")
         ok(r.returncode != 0 and expect in r.stderr, "mkbank.py refuses %s: %s" % (what, r.stderr.strip()[:160]))
+    # (The 1.0 audit's review, F3) the variable imports are frozen at 1.0: a UIIMPV line past them is refused, and
+    # the bank as built gives a variable's word its own fixup kind, $C0 + i.
+    iface = os.path.join(tmp, "uiimp-late.inc")
+    text = open(os.path.join(ROOT, "ui", "uiimp.inc")).read()
+    text = text.replace("        UIIMPV  GX_C\n", "        UIIMPV  GX_C\n        UIIMPV  GX_LATE\n")
+    open(iface, "w").write(text)
+    work = os.path.join(tmp, "bnk-late")
+    r = run(sys.executable, "-I", "tools/mkbank.py", "--cfg", "cfg/ooui-bnk.cfg", "--iface", iface, "--work", work,
+            "-o", os.path.join(work, "OOUI.BNK"), "--src", *srcs, "--", *objs)
+    ok("GX_LATE" in text and r.returncode != 0 and "frozen" in r.stderr,
+       "mkbank.py refuses a variable import past 1.0's: %s" % r.stderr.strip()[:160])
+    kinds = set()
+    for b in range(good[5]):
+        e, n = int.from_bytes(good[14 + 8 * b:16 + 8 * b], "little") * 128, int.from_bytes(good[16 + 8 * b:18 + 8 * b], "little")
+        kinds |= {good[e + 2 * i + 1] for i in range(n)}
+    ok(any(0xC0 <= k < 0xF0 for k in kinds) and any(0x80 <= k < 0xB0 for k in kinds),
+       "OOUI.BNK's variables' words have kind $C0 + i, its calls' $80 + i")
     # The proof: the table with one fixup left out, applied to L0, isn't L2.
     spec = importlib.util.spec_from_file_location("mkbank", os.path.join(ROOT, "tools", "mkbank.py"))
     mb = importlib.util.module_from_spec(spec)
