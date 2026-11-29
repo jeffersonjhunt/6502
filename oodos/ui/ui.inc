@@ -96,6 +96,7 @@ US_THUMB        = $80
 XA_HIDEH        = 0                    ; uia.s's ATAB
 XA_REFOCUS      = 2
 XA_ONE          = 4                    ; (S2) uidraw.s's ONE: a record uicache.s's PASS draws
+XA_BOXADD       = 6                    ; (the covered repaint, U5) uicore.s's BOXADD: uicache.s's TRIM's pieces
 XB_INIT         = 0                    ; uib.s's BTAB
 XB_WCALL        = 2
 XB_POST         = 4
@@ -111,6 +112,7 @@ XC_SHOWS        = 14
 XC_CSET         = 16
 XC_CCLR         = 18                   ; (S2, round 8) every entry hidden: ui_open's
 XC_GLYPHS       = 20                   ; (S3-0) uiglyph.s's GLYPHS: ui_open's
+XC_TRIM         = 22                   ; (the covered repaint, U5) uicache.s's TRIM: DAMAGE's place less what covers it
 PR_ROWS         = 16                   ; uirows.s's prbuf: the picker's rows shown
 PR_LEN          = 40                   ;   each one's text with its 0, as uipick.s's rowbuf
 .global prtop, prn, prsty, prbuf, PROFS, PROWS

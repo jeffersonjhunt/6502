@@ -26,7 +26,7 @@
         .include "ooui.inc"
         .include "ui.inc"
 
-        .export PASS, HIT, MARGIN, SHOWS, CSET, CCLR, CFILL, FRONT, cx0, cy0, cx1, cy1, cfl
+        .export PASS, HIT, MARGIN, SHOWS, CSET, CCLR, CFILL, FRONT, TRIM, cx0, cy0, cx1, cy1, cfl
         .import tc, tr                  ; uislider.s's: the thumb's first cell (SHOWS's)
 
 CMAX    = UI_MAXREC + DLG_RECS          ; the records: the table's and the dialogs'
@@ -72,6 +72,8 @@ cn:     .res    4
 cwi:    .res    1                      ;   the next window in wl, and how many met it
 cmet:   .res    1
 cpi:    .res    1                      ; COVER's piece drawn
+ctr:    .res    1                      ; (U5) not 0: CUT for TRIM (no window inside the record a cover)
+tbx:    .res    1                      ;   and TRIM's box
 stc1:   .res    1                      ; SHOWS's: the thumb's last cell, its record
 str1:   .res    1
 sidx:   .res    1
@@ -591,6 +593,54 @@ WLIST:  stz     wn
         sta     wn
 @r:     rts
 
+; (The covered repaint, U5) DAMAGE's (XC_TRIM): record A's place er
+; (EXTRECT's, RECT just placed it), X its layer's box (LBOX's), added to the
+; damage less the windows over it (CUT; none inside the record, which go
+; with it): each piece left by BOXADD (XA_BOXADD), none if it is wholly
+; covered; er whole when CUT says so, and for a menu's records (a
+; drop-down is drawn last, over every window). So hiding a record under a
+; window clears none of the window's cells.
+TRIM:   sta     cth
+        stx     tbx
+        lda     rtype
+        cmp     #UT_MENU
+        bcc     @t
+        cmp     #UT_SEP + 1
+        bcc     @whole
+@t:     lda     rover
+        asl     a
+        sta     ctl
+        ldx     #3
+@c:     lda     er,x
+        sta     cr,x
+        dex
+        bpl     @c
+        inc     ctr
+        jsr     CUT
+        stz     ctr
+        bcs     @whole
+        stz     cpi
+@p:     lda     cpi
+        cmp     cpn
+        bcs     @r
+        asl     a
+        asl     a
+        tax
+        ldy     #0
+@k:     lda     cpc,x
+        sta     er,y
+        inx
+        iny
+        cpy     #4
+        bne     @k
+        ldx     tbx
+        XGO     FARA, XA_BOXADD
+        inc     cpi
+        bra     @p
+@whole: ldx     tbx
+        XGO     FARA, XA_BOXADD
+@r:     rts
+
 ; (U3, U4) Dirty record ph (PREC's: RECT placed it, ce its entry, the cache
 ; read) drawn round the windows over it (CUT): each piece left by ONE,
 ; clipped to it and added to the damage (odn $80: block A's ONE draws
@@ -730,7 +780,15 @@ CUT:    lda     #UQ_CSTALE
         lda     cr + 1
         cmp     cy1,y
         bcs     @w
+        lda     ctr                     ; (U5) TRIM's: a window inside the record goes with it
+        beq     @rec
+        phy
         tya
+        ldx     cth
+        jsr     INSIDE
+        ply
+        bcc     @w
+@rec:   tya
         jsr     REC                     ; (keeps X and Y)
         phy
         ldy     #UW_FLAGS
@@ -744,12 +802,13 @@ CUT:    lda     #UQ_CSTALE
         sec
         sbc     cx0,y
         cmp     #2
-        bcc     @w
+        bcc     @nx
         lda     cy1,y
         sec
         sbc     cy0,y
         cmp     #2
-        bcc     @w
+        bcs     @cut
+@nx:    jmp     @w
 @cut:   inc     cmet
         jsr     SUB
         lda     cpm                     ; more than 4 pieces

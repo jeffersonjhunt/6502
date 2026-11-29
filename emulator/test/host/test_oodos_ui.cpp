@@ -6469,3 +6469,52 @@ TEST(cv_a_widget_partly_under_windows_draws_only_what_shows)
     std::printf("  the player's window under both: %lu cycles, %lu ONE\n", w.cycles, w.ones);
     same("the player's window");
 }
+
+TEST(cv_a_widget_hidden_under_a_window_clears_none_of_it)
+{
+    // (The covered repaint, U5) Hiding a record adds its place to the damage, which the paint clears to transparent
+    // and draws again; under a window that meant a hole in the window till it was drawn again. Now DAMAGE adds only
+    // what no later window covers (block C's TRIM, CUT's pieces; a window inside the record goes with it, so is no
+    // cover). Block 9, the dialog shown: V_L1, under it, hidden: no cell of the dialog or its shadow changes at any
+    // instruction, nor any frame there; V_L7, across its left edge, hidden: the dialog's cells untouched, V_L7's
+    // outside part cleared. Both shown again, and then the dialog hidden: V_L1 and V_L7 drawn again there. OOUI's
+    // cells each time as ui_redraw draws them.
+    CcpRig r;
+    REQUIRE(r.ok);
+    open_cov(r);
+    CHECK_EQ(ui(r, 's', V_DLG).substr(6), std::string("00"));
+    poll(r);
+    poll(r);
+    const auto same = [&](const char *what) {
+        const std::string drawn = base_cells(r, 1);
+        CHECK_EQ(ui(r, 'D').substr(6), std::string("00"));
+        poll(r);
+        const bool ok = base_cells(r, 1) == drawn;
+        if (!ok)
+            std::printf("  %s: the cells aren't ui_redraw's\n", what);
+        CHECK(ok);
+    };
+    CHECK_EQ(ui(r, 'h', V_L1).substr(6), std::string("00"));
+    Watched w = watched_poll(r, 1, DLG_ALL);
+    std::printf("  V_L1 hidden under the dialog: %lu cycles, %lu ONE, %lu instructions with a cell changed\n", w.cycles,
+                w.ones, w.changed);
+    CHECK_EQ(w.changed, 0ul);
+    CHECK_EQ(w.differ, 0ul);
+    same("V_L1 hidden");
+    CHECK_EQ(ui(r, 'h', V_L7).substr(6), std::string("00"));
+    w = watched_poll(r, 1, DLG_ALL);
+    std::printf("  V_L7 hidden across its edge: %lu cycles, %lu ONE, %lu instructions with a cell changed\n", w.cycles,
+                w.ones, w.changed);
+    CHECK_EQ(w.changed, 0ul);
+    CHECK(chars_at(r, 1, 14, 13, 6) != std::string("Left e"));
+    same("V_L7 hidden");
+    CHECK_EQ(ui(r, 's', V_L1).substr(6), std::string("00"));
+    CHECK_EQ(ui(r, 's', V_L7).substr(6), std::string("00"));
+    poll(r);
+    CHECK_EQ(chars_at(r, 1, 14, 13, 6), std::string("Left e"));
+    CHECK_EQ(ui(r, 'h', V_DLG).substr(6), std::string("00"));
+    poll(r);
+    CHECK_EQ(chars_at(r, 1, 25, 11, 16), std::string("Under the dialog"));
+    CHECK_EQ(chars_at(r, 1, 14, 13, 9), std::string("Left edge"));
+    same("the dialog hidden");
+}
