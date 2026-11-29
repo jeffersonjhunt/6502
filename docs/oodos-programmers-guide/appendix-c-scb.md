@@ -20,7 +20,7 @@ refuses to set it.
 | `$1A` | 1 | the console's width less one | 79 |
 | `$1B` | 1 | the console's column | 0 |
 | `$1C` | 1 | the page length, for the CCP's and the utilities' paging | 24 |
-| `$22` | 2 | CON: input's devices: bit 15 CRT, 14 TTY, 13 LPT | CRT, TTY |
+| `$22` | 2 | CON: input's devices: bit 15 CRT, 14 TTY, 13 LPT, 12 TTY2 | CRT, TTY |
 | `$24` | 2 | CON: output's devices | CRT, TTY |
 | `$26` | 2 | AUX: input's devices | TTY |
 | `$28` | 2 | AUX: output's devices | TTY |
