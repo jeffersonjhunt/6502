@@ -13,7 +13,12 @@ directory of an SD drive, M: or an Apple CP/M disk image a few entries a frame. 
 stubs, about 3 KB of the program's memory with its state
 ([hw/ooui.md, "U3a: OOUI as a banked library"](../../hw/ooui.md#u3a-ooui-as-a-banked-library)). U3b added what
 OO-Amp's port asked for (own thumbs, hit margins, the picker's Add all) and made the repaint and the hit tests
-cheaper ([hw/ooui.md, "U3b: the outcome"](../../hw/ooui.md#u3b-the-outcome)). The reference comes with phase U5.
+cheaper ([hw/ooui.md, "U3b: the outcome"](../../hw/ooui.md#u3b-the-outcome)). Since `UI_IFACE` 2 the picker's
+`UP_ADD` labels OK "Add" and `UP_STAY` keeps the picker up after Add and Add all, its Cancel then reading "Close";
+without `UP_STAY` each gives its files and closes it, and Add all while the picker still reads ("Reading...") gives
+the files listed so far
+([hw/ooui.md, "U3b: the gaps OO-Amp's port found"](../../hw/ooui.md#u3b-the-gaps-oo-amps-port-found)). The
+reference comes with phase U5.
 
 **A program to read:** `UIDEMO.COM`, on the demo card's A:, is an OOUI program a visitor runs in under a
 minute: one window with a menu bar, check boxes, radio buttons, a slider and a bar that follows it, a list, a text

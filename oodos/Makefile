@@ -163,8 +163,12 @@ UI_INCS = $(wildcard ui/*.inc) include/oodos.inc include/oolib.inc include/vmem.
 $(BANKMODS:%=$(BUILD)/bnk-%.o): $(BUILD)/bnk-%.o: ui/%.s $(UI_INCS) | $(BUILD)
 	ca65 $(AFLAGS) -I ui -D UIBANK=1 $< -o $@
 
-$(BUILD)/OOUI.BNK: $(BANKMODS:%=$(BUILD)/bnk-%.o) cfg/ooui-bnk.cfg ui/uiimp.inc tools/mkbank.py tools/rules.py Makefile
-	$(PYTHON) tools/mkbank.py --cfg cfg/ooui-bnk.cfg --iface ui/uiimp.inc --work $(BUILD)/bnk -o $@ \
+# The header's interface version is ooui.inc's UI_IFACE.
+UI_IFACE := $(shell sed -n 's/^UI_IFACE *= *\([0-9][0-9]*\).*/\1/p' include/ooui.inc)
+$(if $(UI_IFACE),,$(error no UI_IFACE in include/ooui.inc))
+
+$(BUILD)/OOUI.BNK: $(BANKMODS:%=$(BUILD)/bnk-%.o) cfg/ooui-bnk.cfg ui/uiimp.inc include/ooui.inc tools/mkbank.py tools/rules.py Makefile
+	$(PYTHON) tools/mkbank.py --cfg cfg/ooui-bnk.cfg --iface ui/uiimp.inc --work $(BUILD)/bnk -o $@ --version $(UI_IFACE) \
 		--lbl $(BUILD)/ooui-bnk.lbl --src $(BANKMODS:%=ui/%.s) -- $(BANKMODS:%=$(BUILD)/bnk-%.o)
 
 $(UIPROG:%=$(BUILD)/lib-%.o): $(BUILD)/lib-%.o: uiprog/%.s $(UI_INCS) | $(BUILD)

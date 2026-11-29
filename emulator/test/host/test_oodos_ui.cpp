@@ -4210,11 +4210,13 @@ TEST(u3b_uo_ownmouse_leaves_the_pointer_to_the_program)
     CHECK_EQ(r.phys(lab("uptr")), 0);
 }
 
-TEST(u3b_the_picker_s_add_and_add_all_keep_it_up)
+TEST(u3b_the_picker_s_add_and_add_all_close_unless_up_stay)
 {
-    // OO-Amp's Load Files (U3b): UP_KEEP makes OK "&Add", its answer 0 leaving the picker up with its marks;
-    // UP_ALL shows "Add a&ll", answer 3, every file listed given (as many as the result holds). Without
-    // UP_ALL the button is hidden.
+    // OO-Amp's Load Files (U3b; UI_IFACE 2, OO-Amp's request of 2026-11-28): UP_ADD makes OK "&Add" and does
+    // nothing else; UP_ALL shows "Add a&ll", answer 3, every file listed given (as many as the result holds).
+    // Without UP_STAY each gives its files and closes the picker; with UP_STAY each leaves it up with its marks.
+    // Without UP_ALL the button is hidden. With UP_STAY, Cancel reads "Close" (Escape still answers 1). Blocks: A
+    // plain, F UP_ADD|UP_STAY|UP_ALL, G UP_ADD|UP_ALL, H UP_STAY.
     CcpRig r;
     REQUIRE(r.ok);
     std::vector<MFile> m;
@@ -4228,45 +4230,96 @@ TEST(u3b_the_picker_s_add_and_add_all_keep_it_up)
     start_ui(r, "uitpick");
     CHECK_EQ(ui(r, 'o', BLK_DESK).substr(6), std::string("00"));
     poll(r);
+    const auto mark_two = [&r] {
+        key(r, K_DOWN);
+        key(r, K_SPACE);
+        key(r, K_DOWN);
+        key(r, K_DOWN);
+        key(r, K_SPACE);
+        poll(r);
+    };
+    const auto all_given = [&r](const char *blk) {
+        CHECK_EQ(chosen(r, blk), 16u); // the result's room
+        const std::vector<std::string> l = listed(r);
+        REQUIRE(l.size() >= 16u);
+        for (unsigned i = 0; i < 16; ++i)
+        {
+            std::string want = l[i];
+            const size_t dot = want.find('.');
+            want = "13 0 " + (want.substr(0, dot) + "        ").substr(0, 8) + want.substr(dot + 1);
+            CHECK_EQ(result(r, i), want);
+        }
+    };
+
+    // The label follows UP_ADD alone: block A (neither) "&OK", no Add all.
     pick(r, 0);
     CHECK(rect(r, P_ALL).hidden); // block A: no UP_ALL
     CHECK_EQ(dlg_text(r, 5), std::string("&OK"));
+    CHECK_EQ(dlg_text(r, 6), std::string("Cancel"));
     key(r, K_ESC);
     poll(r);
+
+    // Block G (UP_ADD, UP_ALL, no UP_STAY): "&Add"; Add gives the two marked and closes the picker.
+    pick(r, 6);
+    CHECK_EQ(listed(r).size(), 20u);
+    CHECK_EQ(dlg_text(r, 5), std::string("&Add"));
+    CHECK(!rect(r, P_ALL).hidden);
+    CHECK_EQ(dlg_text(r, 9), std::string("Add a&ll"));
+    CHECK_EQ(dlg_text(r, 6), std::string("Cancel")); // no UP_STAY
+    mark_two();
+    const Place ok = rect(r, P_OK);
+    click(r, ok.col + 3, ok.row);
+    expect(poll(r), {{UE_PICK, P_WIN, 0, 0}, {UE_MODAL, P_WIN, 0, 0}}, "G: Add, gone");
+    CHECK_EQ(chosen(r, "pickG"), 2u);
+    CHECK(rect(r, P_WIN).hidden);
+    // Add all without UP_STAY: every file listed given, and gone.
+    pick(r, 6);
+    key(r, 0x0F); // L: "Add a&ll"
+    expect(poll(r), {{UE_PICK, P_WIN, 0, 3}, {UE_MODAL, P_WIN, 0, 0}}, "G: Add all, gone");
+    all_given("pickG");
+    CHECK(rect(r, P_WIN).hidden);
+
+    // Block H (UP_STAY, no UP_ADD): "&OK", and OK leaves the picker up with its marks.
+    pick(r, 7);
+    CHECK_EQ(dlg_text(r, 5), std::string("&OK"));
+    CHECK_EQ(dlg_text(r, 6), std::string("Close")); // UP_STAY
+    CHECK(rect(r, P_ALL).hidden);
+    mark_two();
+    click(r, ok.col + 3, ok.row);
+    expect(poll(r), {{UE_PICK, P_WIN, 0, 0}}, "H: OK, up still");
+    CHECK_EQ(chosen(r, "pickH"), 2u);
+    CHECK(!rect(r, P_WIN).hidden);
+    const Place can = rect(r, P_CAN);
+    click(r, can.col + 2, can.row); // "Close": Cancel's answer, 1
+    expect(poll(r), {{UE_PICK, P_WIN, 0, 1}, {UE_MODAL, P_WIN, 0, 0}}, "H: Close, gone");
+
+    // Block F (UP_ADD, UP_STAY, UP_ALL: OO-Amp's behaviour before UI_IFACE 2): Add and Add all leave it up.
     pick(r, 5);
     CHECK_EQ(listed(r).size(), 20u);
     CHECK_EQ(dlg_text(r, 5), std::string("&Add"));
     CHECK(!rect(r, P_ALL).hidden);
     CHECK_EQ(dlg_text(r, 9), std::string("Add a&ll"));
-    key(r, K_DOWN);
-    key(r, K_SPACE);
-    key(r, K_DOWN);
-    key(r, K_DOWN);
-    key(r, K_SPACE);
-    poll(r);
-    const Place ok = rect(r, P_OK);
+    CHECK_EQ(dlg_text(r, 6), std::string("Close")); // UP_STAY
+    mark_two();
     click(r, ok.col + 3, ok.row);
-    expect(poll(r), {{UE_PICK, P_WIN, 0, 0}}, "Add: up still");
+    expect(poll(r), {{UE_PICK, P_WIN, 0, 0}}, "F: Add, up still");
     CHECK_EQ(chosen(r, "pickF"), 2u);
     CHECK(!rect(r, P_WIN).hidden);
     click(r, ok.col + 3, ok.row); // the marks kept: the same two again
-    expect(poll(r), {{UE_PICK, P_WIN, 0, 0}}, "Add again");
+    expect(poll(r), {{UE_PICK, P_WIN, 0, 0}}, "F: Add again");
     CHECK_EQ(chosen(r, "pickF"), 2u);
     key(r, 0x18); // (U3b landing) U: no widget's, nor the picker's: the program's UE_KEY (OK has the focus)
     expect(poll(r), {{UE_KEY, P_OK, 0x18, 0}}, "U: the program's");
     key(r, 0x0F); // L: "Add a&ll"
-    expect(poll(r), {{UE_PICK, P_WIN, 0, 3}}, "Add all: up still");
-    CHECK_EQ(chosen(r, "pickF"), 16u); // the result's room
-    const std::vector<std::string> l = listed(r);
-    for (unsigned i = 0; i < 16; ++i)
-    {
-        std::string want = l[i];
-        const size_t dot = want.find('.');
-        want = "13 0 " + (want.substr(0, dot) + "        ").substr(0, 8) + want.substr(dot + 1);
-        CHECK_EQ(result(r, i), want);
-    }
+    expect(poll(r), {{UE_PICK, P_WIN, 0, 3}}, "F: Add all, up still");
+    all_given("pickF");
+    CHECK(!rect(r, P_WIN).hidden);
+    key(r, K_ESC); // Escape on "Close": still Cancel's answer, 1
+    expect(poll(r), {{UE_PICK, P_WIN, 0, 1}, {UE_MODAL, P_WIN, 0, 0}}, "F: Escape, gone");
+    pick(r, 0); // Cancel's text again after F's "Close"
+    CHECK_EQ(dlg_text(r, 6), std::string("Cancel"));
     key(r, K_ESC);
-    expect(poll(r), {{UE_PICK, P_WIN, 0, 1}, {UE_MODAL, P_WIN, 0, 0}}, "Escape: gone");
+    poll(r);
 }
 
 // ---------------------------------------------------------------------------
