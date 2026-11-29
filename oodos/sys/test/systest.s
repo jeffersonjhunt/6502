@@ -145,13 +145,29 @@ cases:  stz     TDRV
         SAY     "SETPAST "
         SCBSETB $64, $77
         jsr     RES
-        SAY     "LAST "                 ; a word set at $63: only $63
+        SAY     "LAST "                 ; a word set at $63, reserved: refused
         SCBSETW $63, $1234
         jsr     RES
-        SHOWW   "LASTGET ", $63         ; 34 00
-        SHOWW   "LAST62 ", $62          ; 00 34
-        SCBSETB $63, 0
-        SAY     "RESOP "                ; a reserved operation: a get
+        SHOWW   "LASTGET ", $63         ; 00 00
+        SHOWW   "LAST62 ", $62          ; 00 00
+        SAY     "RES0A "                ; a reserved byte: refused
+        SCBSETB $0A, $55
+        jsr     RES
+        SAY     "WORD1C "               ; a word whose high byte ($1D) is reserved: neither set
+        SCBSETW $1C, $3030
+        jsr     RES
+        SHOWB   "PAGE2 ", $1C           ; 18
+        SAY     "RO51 "                 ; the BDOS's own bytes: refused
+        SCBSETB $51, 3
+        jsr     RES
+        SAY     "RO57 "
+        SCBSETB $57, 0
+        jsr     RES
+        SAY     "RO5D "
+        SCBSETW $5D, $1234
+        jsr     RES
+        SHOWW   "COMBASE2 ", $5D        ; 00 F8
+        SAY     "RESOP "                ; an operation that isn't one: refused
         lda     #$06
         sta     PB
         lda     #$05
@@ -231,9 +247,10 @@ cases:  stz     TDRV
         jsr     HEX2                    ; 03
         jsr     CRLF
         SHOWB   "LISTF ", $38           ; 00
-        SCBSETB $05, $22                ; the version byte: 12 the same
+        SAY     "VERSET "               ; the version byte: refused (12 the same anyway)
+        SCBSETB $05, $22
+        jsr     RES
         TRY     "VERSION ", S_BDOSVER, 0 ; 31 00
-        SCBSETB $05, $31
         SCBSETW $06, 0
         rts
 

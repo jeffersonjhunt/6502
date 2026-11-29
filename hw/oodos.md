@@ -6488,6 +6488,11 @@ Measured on the fast build, once (none of these re-set a ceiling):
 | A 64 KB `SN_SAMPLE` from a file, a 48 kHz stereo stream playing | | 31.7 ms, no underrun (31.8 after r1) | a record |
 | 64 KB from RAM to a file: `DM_MOVE` against function 34 (count 128, a DMA segment) | | 2,221,338 cycles (206 KB/s) against 2,907,741 (158 KB/s); after r1 2,228,568 (F1's reload, about 14 cycles a record) against 2,907,837 | a record |
 
+**Re-pinned at OODOS 0.25 (the owner, 2026-11-29):** the latest end of a frame's copies under 60 KB `DM_VWRITE`s
+is line 496 with the interface audit's function 49 (its checks add cycles that the test program pays, which shifts
+the frame's phase; the code before it kept its addresses and it still measured 496). The copies still end inside
+the blank, which runs to about line 524. test_oodos_video's ceiling is 500 (496 + 4).
+
 ### What the tests changed ###
 
 - The versions' pins (0.22, interface 21: `15 2F`), the SYSINFO goldens and the committed cards, rebuilt at each

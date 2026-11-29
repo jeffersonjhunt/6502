@@ -1034,7 +1034,7 @@ TEST(the_full_budget_the_pointer_and_a_stream_end_inside_the_blank)
     std::printf("  and under 60 KB DM_VWRITEs: %u frames, the latest ended at line %d (%d to spare); the longest piece "
                 "%u cycles\n", landed, latest, 524 - latest, runs.longest);
     CHECK(landed >= 2 && latest >= 480 && latest <= 524);
-    CHECK(latest <= 491 + 4);        // 491 measured (OODOS 0.21; 493 before WIDE, in bytes, 2 KB pieces)
+    CHECK(latest <= 496 + 4);        // 496 measured (OODOS 0.25, the owner's re-pin; 491 at 0.21, 493 before WIDE)
     CHECK(runs.longest > 1024);      // the premise: whole pieces seen
     CHECK(runs.longest <= 2048u);    // the masked piece's bound (2,048 measured: 4 KB in words)
     CHECK(usb_latest <= 524);

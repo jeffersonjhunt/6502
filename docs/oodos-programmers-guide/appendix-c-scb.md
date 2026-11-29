@@ -5,11 +5,13 @@ The System Control Block's fields by offset, as function 49 reads and sets them.
 The SCB is 100 bytes, `$00`-`$63`, at CP/M 3's offsets for every field CP/M 3 documents. It lives in the system's
 memory: a program reaches it only through [function 49](07-function-reference.md#bdos-49), and a set takes effect
 at once ([chapter 4](04-console-devices-scb.md#the-system-control-block)). A word is low byte first. "Cold boot" is
-the value OODOS starts with; the bytes not listed are reserved, 0.
+the value OODOS starts with; the bytes not listed are reserved, 0: a get reads 0, and a set is refused (A = X =
+`$FF`), so that a later OODOS can give them a meaning. "Read only" marks a field OODOS keeps: function 49 reads it and
+refuses to set it.
 
 | Offset | Size | What | Cold boot |
 |---|---|---|---|
-| `$05` | 1 | the version, as function 12 returns it (12 returns `$0031` whatever this holds) | `$31` |
+| `$05` | 1 | the version, as function 12 returns it. Read only | `$31` |
 | `$06` | 4 | the user flags: the program's, not looked at by OODOS | 0 |
 | `$10` | 2 | the program return code, function 108's | 0 |
 | `$17` | 1 | ours: function 47's request to the CCP. Bit 7 a command waits at `$0280`; bit 6 with the program's drive and user | 0 |
@@ -36,13 +38,13 @@ the value OODOS starts with; the bytes not listed are reserved, 0.
 | `$4B` | 1 | the error mode, function 45's | 0, the default |
 | `$4C` | 4 | the drive search chain: 0 the current drive, 1-16 A:-P:, `$FF` ends it | 0, `$FF` |
 | `$50` | 1 | the temporary file drive, 0 the current one | 0 |
-| `$51` | 1 | the drive of the last physical error | |
-| `$57` | 1 | the BDOS's flags: bit 7 the long error messages, which OODOS always gives | `$80` |
+| `$51` | 1 | the drive of the last physical error. Read only | |
+| `$57` | 1 | the BDOS's flags: bit 7 the long error messages, which OODOS always gives. Read only | `$80` |
 | `$58` | 2 | the date, as a DAT's day: 1 January 1978 is day 1 | the clock |
 | `$5A` | 1 | the hour, BCD | the clock |
 | `$5B` | 1 | the minute, BCD | the clock |
 | `$5C` | 1 | the second, BCD | the clock |
-| `$5D` | 2 | common memory's base | `$F800` |
+| `$5D` | 2 | common memory's base. Read only | `$F800` |
 
 **What the warm boot sets.** At each warm boot the CCP sets `$19`'s bit 7 and clears bit 6 (bit 7 clear again as a program starts), and the console mode to 0, the delimiter to `$` and the
 multi-sector count to 1, clears `$17` once it has read it, and makes its own drive and user current (`$3E`,

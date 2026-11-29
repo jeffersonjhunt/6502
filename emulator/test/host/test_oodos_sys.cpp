@@ -2593,6 +2593,9 @@ TEST(functions_44_and_49_share_the_multi_sector_count)
 
 // ---- phase 3b2: the system extras ------------------------------------------------------------
 
+// OODOS 0.25 (the interface audit, F4): an operation but 0, $FF and $FE is refused, not taken as a get; a set of a
+// reserved byte ($0A, $63), of a word reaching one ($1C's $1D), or of OODOS's own ($05, $51, $57, $5D) is refused,
+// nothing written. Must fail with the operation test, the byte test, and the word's second byte's test each out.
 TEST(function_49_gets_and_sets_the_scb_at_cp_m_3s_offsets)
 {
     Booted r;
@@ -2603,8 +2606,10 @@ TEST(function_49_gets_and_sets_the_scb_at_cp_m_3s_offsets)
         {"CMODE0", "00 00"},   {"VER", "31 00"},      {"DMA", "80 02"},     {"WIDTH", "4F"},       {"PAGE", "18"},
         {"RUB", "00 FF"},      {"DELIM", "24 00"},   {"MULTI", "01 00"},    {"CHAIN0", "00 FF"},
         {"FLAGS", "80"},       {"COMBASE", "00 F8"}, {"PAST", "00 00"},     {"PASTFF", "00 00"},
-        {"SETPAST", "00 00"},  {"LAST", "00 00"},    {"LASTGET", "34 00"},  {"LAST62", "00 34"},
-        {"RESOP", "00 00"},    {"USERF0", "00 00"},  {"USERF", "EF BE"},    {"ERR", "FF 04"},
+        {"SETPAST", "00 00"},  {"LAST", "FF FF"},    {"LASTGET", "00 00"},  {"LAST62", "00 00"},
+        {"RES0A", "FF FF"},    {"WORD1C", "FF FF"},  {"PAGE2", "18"},       {"RO51", "FF FF"},     {"RO57", "FF FF"},
+        {"RO5D", "FF FF"},     {"COMBASE2", "00 F8"}, {"VERSET", "FF FF"},
+        {"RESOP", "FF FF"},    {"USERF0", "00 00"},  {"USERF", "EF BE"},    {"ERR", "FF 04"},
         {"ERRDRV", "0D"},      {"EMODE", "FE"},      {"DMA26", "34 12"},    {"DMA49", "N"},
         {"DISK", "0C 00"},     {"USER", "07 00"},     {"USER49", "05"},    {"CMODE", "00 03"},    {"D49", "AB"},
         {"AUX0", "1A 00"},     {"AUXL", "1A 00"},    {"DATE", "Y"},         {"LISTF", "00"},

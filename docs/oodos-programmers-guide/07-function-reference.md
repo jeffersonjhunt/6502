@@ -2274,7 +2274,7 @@ and a swapped image's are dropped, not written to it (ours).
 - Y = 49 (`S_SCB`).
 - A/X = the address of a 4-byte parameter block:
   - +0 the field's offset in the SCB, `$00`-`$63` ([appendix C](appendix-c-scb.md));
-  - +1 the operation: 0 get, `$FF` set a byte, `$FE` set a word; any other is taken as a get;
+  - +1 the operation: 0 get, `$FF` set a byte, `$FE` set a word; any other is refused (below);
   - +2-3 the value to set, low byte first.
 
 #### Exit
@@ -2286,6 +2286,11 @@ and a swapped image's are dropped, not written to it (ours).
 #### Errors
 
 - An offset past `$63`: nothing is done, A = 0, X = 0.
+- An operation but 0, `$FF` and `$FE`: A = X = `$FF`, nothing done (since OODOS 0.25; before, a get).
+- A set of a byte a program can't set: A = X = `$FF`, nothing written (since OODOS 0.25). A program sets only the
+  fields [appendix C](appendix-c-scb.md) lists as settable; the reserved bytes stay 0, kept for later meanings, and
+  the version (`$05`), the last error's drive (`$51`), the BDOS's flags (`$57`) and common memory's base
+  (`$5D`-`$5E`) are OODOS's to say. A word set needs both its bytes settable, or neither is written.
 - An address in the I/O hole: A = X = `$FF`.
 
 #### Side effects
@@ -2295,7 +2300,7 @@ and a swapped image's are dropped, not written to it (ours).
   110's, the multi-sector count 44's, the vectors the BIOS's devices.
 - A drive set so isn't checked: one that isn't there fails Invalid Drive when a function uses it. The user is kept
   to 0-15, its low four bits, after every set.
-- A word set at `$63`, the SCB's last byte, sets only that byte.
+- A word set at `$63`, the SCB's last byte, would set only that byte; `$63` is reserved, so it is refused.
 - The date and time are the clock as last read: a set lasts until the BDOS next reads the clock, for a date stamp
   or function 105. Function 104 sets the clock.
 
@@ -2314,8 +2319,8 @@ OODOS 0.2
 #### CP/M 3
 
 CP/M 3's parameter block and offsets, but for the registers: a get returns the word in A and X, where CP/M 3 gives the
-byte in A and L and the next in H. Ours: the operations CP/M 3 reserves are a get, and a word set at `$63` sets one
-byte. A set of the DMA address, the drive or the user takes effect at once, as the SCB is the BDOS's only copy, but the
+byte in A and L and the next in H. Ours: the operations CP/M 3 reserves are refused, as are sets of the reserved bytes
+and of the four OODOS keeps. A set of the DMA address, the drive or the user takes effect at once, as the SCB is the BDOS's only copy, but the
 drive isn't checked or logged in as function 14 would, and the user is kept to 0-15. The SCB is in the system's memory,
 not the program's: a program reaches it only through this function.
 
