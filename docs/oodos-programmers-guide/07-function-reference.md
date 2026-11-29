@@ -1691,10 +1691,13 @@ is returned on O: and P: only, all as for [function 21](#bdos-21). Its update st
 #### Exit
 
 - A = 0, X = 0: R0–R2 = the file's size in records: the number of the record after its last.
-- A = `$FF`, X = 0: no such file in the current user. R0–R2 = 0.
+- A = `$FF`, X = 0: no such file in the user looked in. R0–R2 = 0.
 - Y is not kept. The flags come back as they were before the call, the decimal flag clear.
 
-The size is the end of the furthest extent, so a file written at random with gaps counts them.
+The user looked in is the one the other file functions use: user 0 if f8' is set, else the current user. f8' is
+as [function 15](#bdos-15) left it: set when it opened the file from user 0 (a SYS file), clear in an FCB a
+program fills in itself, so an FCB built from a name finds the current user's file. The size is the end of the
+furthest extent, so a file written at random with gaps counts them.
 
 #### Errors
 
@@ -1719,7 +1722,8 @@ OODOS 0.2
 
 #### CP/M 3
 
-The same, but for the registers. R0–R2 is 0 for a file that isn't there (ours, as CP/M 2.2 did).
+The same, but for the registers. R0–R2 is 0 for a file that isn't there (ours, as CP/M 2.2 did). An FCB opened
+from user 0 is sized there (OODOS 0.25; before it, the current user was looked in whatever f8' said).
 
 <a id="bdos-36"></a>
 ### 36 F_RANDREC: set the random record from the file's place

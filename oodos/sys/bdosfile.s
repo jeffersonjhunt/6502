@@ -68,7 +68,7 @@
 ;   34 F_WRITERAND   as 33, written: the extent made if need be. A = 0, 2
 ;                    the disk full, 3, 5 no directory space, 6
 ;   35 F_SIZE        R0-R2 = the file's size in records: past its last. A = 0,
-;                    $FF none (R0-R2 0)
+;                    $FF none (R0-R2 0); in user 0 if f8' says it was opened there
 ;   36 F_RANDREC     R0-R2 = the record CR of the extent is
 ;   37 DRV_RESET     as 13, for the drives in A/X's bits: written back,
 ;                    dropped, logged out and read-write
@@ -1749,10 +1749,12 @@ ESIZE:          JSR     DEXT
                 BPL     @take
 @done:          RTS
 
+; The user looked in is EXTUSER's, as the other file functions: user 0 for
+; an FCB F_OPEN opened from there (f8'), else the current one.
 F_SIZE:         LDA     #FCB_RAND
                 JSR     FCBSEL
                 JSR     NOWILD
-                LDA     SCB_USER
+                JSR     EXTUSER
                 LDX     #SM_ANYEX
                 JSR     SETPAT
                 STZ     SZ

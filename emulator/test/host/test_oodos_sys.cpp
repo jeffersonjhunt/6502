@@ -1314,6 +1314,7 @@ TEST(dirtest_searches_users_attributes_names_and_full_drives_on_m)
         {"F8", "80"},                  // f8' set
         {"SYSREAD", "00 00"},
         {"SYSWRITE", "FF 03"},         // File R/O
+        {"SYSSIZE", "00 00 000001"},   // 35 looks where f8' says: user 0
         {"SEARCH3", "FF 00"},          // search doesn't look in user 0
         {"DELRO", "FF 03"},
         {"RENRO", "FF 03"},
