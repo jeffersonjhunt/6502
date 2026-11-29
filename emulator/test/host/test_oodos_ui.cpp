@@ -6201,13 +6201,15 @@ namespace
     /// block); and, at every
     /// instruction of the ui_polls, `areas`' cells in layer `layer`'s map against what they were at the start:
     /// `changed` the instructions at which any differed; and every frame the card finished meanwhile (the 'p'
-    /// and the 40 ms after it) against the frame before it was entered, in `areas`: `frames` and `differ`.
+    /// and the 40 ms after it) against the frame before it was entered, in `areas`: `frames` and `differ`. (Review
+    /// r1, F4) And `cleared`: the instructions of the ui_polls at which any cell of `opaque` (in the same map) was
+    /// transparent, character 0 and attribute 0.
     struct Watched
     {
-        unsigned long cycles = 0, ones = 0, emits = 0, changed = 0, frames = 0, differ = 0;
+        unsigned long cycles = 0, ones = 0, emits = 0, changed = 0, frames = 0, differ = 0, cleared = 0;
         std::vector<Event> ev;
     };
-    Watched watched_poll(CcpRig &r, unsigned layer, const std::vector<Area> &areas)
+    Watched watched_poll(CcpRig &r, unsigned layer, const std::vector<Area> &areas, const std::vector<Area> &opaque = {})
     {
         const uint16_t stub = lab("ui_poll"), back = lab("PRET"), one = lab("ONE"), emit = lab("EMIT");
         const unsigned blka = bank_block(r, "PAINT"), blkb = bank_block(r, "POST"), blkc = bank_block(r, "PASS");
@@ -6231,6 +6233,16 @@ namespace
                 ++w.emits;
             if (start && area_cells(r, layer, areas) != cells0)
                 ++w.changed;
+            if (start && !opaque.empty())
+            {
+                const std::vector<uint8_t> o = area_cells(r, layer, opaque);
+                for (size_t i = 0; i + 1 < o.size(); i += 2)
+                    if (o[i] == 0 && o[i + 1] == 0)
+                    {
+                        ++w.cleared;
+                        break;
+                    }
+            }
             if (vid(r).frames() != f0)
             {
                 f0 = vid(r).frames();
@@ -6568,11 +6580,13 @@ TEST(cv_two_layers_a_widget_under_the_dialog_leaves_the_overlay_alone)
     CHECK_EQ(w.differ, 0ul);
     CHECK(w.cycles <= 17676u + 4); // (U7's ceiling: 17,676 measured, main 45,003)
     same("V_L1");
+    const std::vector<Area> strip = {{60, 9, 62, 18}}; // (review r1, F4) the shadow's right strip, never transparent
     cov_text(r, V_L4, "Q2 shade");
-    w = watched_poll(r, 1, DLG_ONLY);
-    std::printf("  two layers, V_L4 under the shadow: %lu cycles, %lu ONE, %lu instructions with a dialog's cell changed\n",
-                w.cycles, w.ones, w.changed);
+    w = watched_poll(r, 1, DLG_ONLY, strip);
+    std::printf("  two layers, V_L4 under the shadow: %lu cycles, %lu ONE, %lu instructions with a dialog's cell changed, %lu with a strip's cell transparent\n",
+                w.cycles, w.ones, w.changed, w.cleared);
     CHECK_EQ(w.changed, 0ul);
+    CHECK_EQ(w.cleared, 0ul);
     CHECK(w.cycles <= 28163u + 4); // (U7's ceiling: 28,163 measured, main 41,737)
     CHECK_EQ(chars_at(r, 1, 60, 12, 2), std::string("Q2"));
     same("V_L4");
@@ -6584,10 +6598,11 @@ TEST(cv_two_layers_a_widget_under_the_dialog_leaves_the_overlay_alone)
     poll(r);
     CHECK_EQ(r.phys(lab("umenu")), V_MENU);
     cov_text(r, V_L4, "Z3 shade");
-    w = watched_poll(r, 1, DLG_ONLY);
-    std::printf("  two layers, a menu down, V_L4 under the shadow: %lu cycles, %lu ONE, %lu instructions with a dialog's cell changed\n",
-                w.cycles, w.ones, w.changed);
+    w = watched_poll(r, 1, DLG_ONLY, strip);
+    std::printf("  two layers, a menu down, V_L4 under the shadow: %lu cycles, %lu ONE, %lu instructions with a dialog's cell changed, %lu with a strip's cell transparent\n",
+                w.cycles, w.ones, w.changed, w.cleared);
     CHECK_EQ(w.changed, 0ul);
+    CHECK_EQ(w.cleared, 0ul);
     CHECK(w.cycles <= 33534u + 4); // (U7's ceiling: 33,534 measured, main 48,526)
     CHECK_EQ(chars_at(r, 1, 60, 12, 2), std::string("Z3"));
     same("a menu down");
