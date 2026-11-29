@@ -6138,7 +6138,7 @@ namespace
     const std::vector<Area> DLG_ALL = {{20, 8, 60, 18}, {60, 9, 62, 18}, {22, 18, 60, 19}};
     const std::vector<Area> DLG_ONLY = {{20, 8, 60, 18}};
     const std::vector<Area> DLG2_ALL = {{50, 14, 70, 22}, {70, 15, 72, 22}, {52, 22, 70, 23}};
-    [[maybe_unused]] uint16_t recv(uint8_t h) { return static_cast<uint16_t>(lab("cov") + h * 16u); }
+    uint16_t recv(uint8_t h) { return static_cast<uint16_t>(lab("cov") + h * 16u); }
     unsigned map_base(Rig &r, unsigned layer)
     {
         return (vid(r).peek(0x11 + 0x10 * layer) | vid(r).peek(0x12 + 0x10 * layer) << 8) * 256u;
@@ -6169,7 +6169,7 @@ namespace
         return v;
     }
     /// The characters of `n` cells from (col, row) in layer `layer`'s map.
-    [[maybe_unused]] std::string chars_at(Rig &r, unsigned layer, unsigned col, unsigned row, unsigned n)
+    std::string chars_at(Rig &r, unsigned layer, unsigned col, unsigned row, unsigned n)
     {
         const unsigned m = map_base(r, layer);
         std::string s;
@@ -6289,6 +6289,107 @@ TEST(cv_a_clipped_repair_skips_its_clipped_rows)
     std::printf("  the second window hidden over the backdrop: %lu cycles, %lu ONE, %lu EMIT\n", w.cycles, w.ones, w.emits);
     // Each record drawn (ONE) its box's 9 rows at most, 80 cells each: 720 EMITs a record. (Every row: 7,912.)
     CHECK(w.emits <= w.ones * 9 * 80);
+    const std::string drawn = base_cells(r, 1);
+    CHECK_EQ(ui(r, 'D').substr(6), std::string("00"));
+    poll(r);
+    CHECK(base_cells(r, 1) == drawn);
+}
+
+namespace
+{
+    /// Sprite n's 8 bytes in OOLIB's GX_SPR (its place, image and depth).
+    std::vector<uint8_t> spr_bytes(Rig &r, unsigned n)
+    {
+        std::vector<uint8_t> v;
+        for (unsigned i = 0; i < 8; ++i)
+            v.push_back(r.phys(lab("GX_SPR") + n * 8u + i));
+        return v;
+    }
+    /// Label h given text `t` (TEXTBUF, ui_settext).
+    void cov_text(CcpRig &r, uint8_t h, const std::string &t)
+    {
+        put_text(r, t);
+        CHECK_EQ(ui(r, 'x', 0, 0, h).substr(6), std::string("00"));
+    }
+} // namespace
+
+TEST(cv_a_widget_under_a_window_draws_no_cell_of_it)
+{
+    // (The covered repaint, U3) A dirty record wholly under windows drawn after it draws no cell: PREC's COVER
+    // takes every later window that shows and draws every cell of its place (from the position cache) from the
+    // record's cells and shadow, and nothing is left; the record is drawn once with an empty clip, so its
+    // drawing's own work is done (a thumb's mark) but no cell and no damage. Before, it was drawn whole over the
+    // windows, and they were drawn again over it: OO-Amp's marquee and its stream's fields flickered on its
+    // dialogs. Block 9, OO-Amp's look: the backdrop and the dialog shown. V_L1, under both, given 16 texts, a
+    // poll each: at no instruction of the polls does a cell of the dialog or its shadow change, nor a pixel there
+    // in any frame; one ONE a poll (V_L1's, the empty clip). Both hidden: V_L1 shows its last text. With no window
+    // over it, V_L1 is drawn. A dirty window is no cover (its fields may have moved it, which S2's comparison finds
+    // only when the walk reaches it): the dialog moved off V_L1 by its fields and given its title again (dirty,
+    // the cache not stale), V_L1 changed in the same poll is drawn. A sprite slider under both given a new range:
+    // its thumb, once both are hidden, where ui_redraw puts it.
+    CcpRig r;
+    REQUIRE(r.ok);
+    open_cov(r);
+    CHECK_EQ(ui(r, 's', V_BACK).substr(6), std::string("00"));
+    CHECK_EQ(ui(r, 's', V_DLG).substr(6), std::string("00"));
+    poll(r);
+    poll(r);
+    unsigned long changed = 0, differ = 0, frames = 0, more = 0;
+    std::string last;
+    for (unsigned i = 0; i < 16; ++i)
+    {
+        char t[24];
+        std::snprintf(t, sizeof t, "Title %02u, scrolling", i);
+        last = t;
+        cov_text(r, V_L1, last);
+        const Watched w = watched_poll(r, 1, DLG_ALL);
+        changed += w.changed;
+        differ += w.differ;
+        frames += w.frames;
+        more += w.ones != 1;
+        if (i == 0)
+            std::printf("  V_L1 under the backdrop and the dialog: %lu cycles, %lu ONE, %lu EMIT\n", w.cycles, w.ones, w.emits);
+    }
+    std::printf("  16 polls: %lu instructions with a dialog's cell changed, %lu of %lu frames differing there, %lu polls not one ONE\n",
+                changed, differ, frames, more);
+    CHECK_EQ(changed, 0ul);
+    CHECK_EQ(differ, 0ul);
+    CHECK(frames >= 16);
+    CHECK_EQ(more, 0ul);
+    CHECK_EQ(ui(r, 'h', V_DLG).substr(6), std::string("00"));
+    CHECK_EQ(ui(r, 'h', V_BACK).substr(6), std::string("00"));
+    poll(r);
+    CHECK_EQ(chars_at(r, 1, 25, 11, static_cast<unsigned>(last.size())), last);
+    cov_text(r, V_L1, "Nothing over it");
+    poll(r);
+    CHECK_EQ(chars_at(r, 1, 25, 11, 15), std::string("Nothing over it"));
+    // A dirty cover: the dialog moved down (rows 19-28) by its fields, and its title given again (ui_settext: it is
+    // dirty, the cache not made stale), V_L1 changed in the same poll.
+    CHECK_EQ(ui(r, 's', V_DLG).substr(6), std::string("00"));
+    poll(r);
+    r.poke(static_cast<uint16_t>(recv(V_DLG) + 3), 19);
+    const unsigned title = word_at(r, recv(V_DLG) + UW_TEXT);
+    CHECK_EQ(ui(r, 'T', static_cast<uint8_t>(title), static_cast<uint8_t>(title >> 8), V_DLG).substr(6), std::string("00"));
+    cov_text(r, V_L1, "The dialog moved");
+    poll(r);
+    CHECK_EQ(chars_at(r, 1, 25, 11, 16), std::string("The dialog moved"));
+    r.poke(static_cast<uint16_t>(recv(V_DLG) + 3), 8);
+    CHECK_EQ(ui(r, 'D').substr(6), std::string("00"));
+    poll(r);
+    // The slider under both, its range changed: its thumb out of sight, then where ui_redraw puts it.
+    CHECK_EQ(ui(r, 's', V_BACK).substr(6), std::string("00"));
+    poll(r);
+    CHECK_EQ(ui(r, 'q', 200, 0, V_SLD).substr(6), std::string("00"));
+    poll(r);
+    CHECK_EQ(spr_depth(r, 1), 0u);
+    CHECK_EQ(ui(r, 'h', V_DLG).substr(6), std::string("00"));
+    CHECK_EQ(ui(r, 'h', V_BACK).substr(6), std::string("00"));
+    poll(r);
+    const std::vector<uint8_t> thumb = spr_bytes(r, 1);
+    CHECK(spr_depth(r, 1) != 0);
+    CHECK_EQ(ui(r, 'D').substr(6), std::string("00"));
+    poll(r);
+    CHECK(spr_bytes(r, 1) == thumb);
     const std::string drawn = base_cells(r, 1);
     CHECK_EQ(ui(r, 'D').substr(6), std::string("00"));
     poll(r);

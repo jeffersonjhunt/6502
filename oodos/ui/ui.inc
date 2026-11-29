@@ -37,7 +37,7 @@ UI_CHAR_SHADOW  = 0                    ; (not a character: the shadow takes what
 .global PAINT, SETUP, EXTRECT, er, SETPAL, PTRIMG, PTRATTR, LAYERS, PTRSET, FRAMES, upost, MAPW1
 .global clip
 .global GOTO, EMIT, REPT, PUTS, FILLR, BOXD, SHADOW, TATTR, NOACC, uattr, uacc, cmap, mapB, ucol, dh, TEXTLINE, tal, CLIPALL
-.global ph, pl, pbx, ONE
+.global ph, pl, pbx, ONE, odn
 
 ; uimenu.s's
 .global MRECT, DMBAR, DMENU, MOPEN, MCLOSE, MKEY, MCLICK, MBARAT, MALT, KEYTEXT, MCHOOSE, mcnt

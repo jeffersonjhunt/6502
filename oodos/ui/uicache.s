@@ -30,6 +30,7 @@
         .import tc, tr                  ; uislider.s's: the thumb's first cell (SHOWS's)
 
 CMAX    = UI_MAXREC + DLG_RECS          ; the records: the table's and the dialogs'
+UI_WINS = 16                            ; (the covered repaint, U3) the windows the list holds
 CF_HID  = $01                           ; an entry's flags: hidden, or not looked at
 CF_OVER = $02                           ;   on the overlay (RECT's rover, x 2)
 CF_SHAD = $04                           ;   casts a shadow (EXTRECT's)
@@ -55,6 +56,22 @@ hh:     .res    1                      ; FRONT's record and pass
 hp:     .res    1
 mb:     .res    1                      ; MARGIN's: what HIT found, and its record
 mh:     .res    1
+wl:     .res    UI_WINS                ; (the covered repaint, U3) the windows' records, the table's order
+wn:     .res    1                      ;   (WLIST's), wn of them: $FF more than UI_WINS, none a cover
+cr:     .res    4                      ; CUT's: the rectangle (c0, r0, c1, r1), its record, its layer (0 or CF_OVER)
+cth:    .res    1
+ctl:    .res    1
+cpc:    .res    4 * 4                  ;   what is left of it, cpn pieces
+cpn:    .res    1
+cpo:    .res    4 * 4                  ;   SUB's pieces, cpm of them (5: more than 4)
+cpm:    .res    1
+cq:     .res    4                      ;   SUB's piece, the middle rows, PUT's piece
+cm0:    .res    1
+cm1:    .res    1
+cn:     .res    4
+cwi:    .res    1                      ;   the next window in wl, and how many met it
+cmet:   .res    1
+cpi:    .res    1                      ; COVER's piece drawn
 stc1:   .res    1                      ; SHOWS's: the thumb's last cell, its record
 str1:   .res    1
 sidx:   .res    1
@@ -231,6 +248,7 @@ CFILL:  lda     #UQ_CSTALE
         inc     ch
         bra     @l
 @e:     stz     rcv
+        jmp     WLIST                   ; (the covered repaint, U3) the windows found again with it
 @r:     rts
 
 ; Carry clear if entry X shows on layer hp (FRONT's and SHOWS's): not
@@ -256,6 +274,8 @@ CCLR:   jsr     CHID
         inx
         cpx     #CMAX
         bne     @l
+        lda     #$FF                    ; (the covered repaint, U3) no window list till a fill
+        sta     wn
         lda     #8                      ; (B5) and each layer's boxes' end its first's (UDEND's,
         sta     udend                   ;   block A's)
         lda     #4 + 8
@@ -353,6 +373,7 @@ PASS:   stz     cmode                   ; the cache read; if it is stale, filled
         bne     @r
         lda     #UQ_CSTALE
         trb     uany
+        jmp     WLIST                   ; (the covered repaint, U3) the windows found again with it
 @r:     rts
 
 ; (S3) PASS's fast walk (PASS's comment): the cache holds and the dirty
@@ -533,9 +554,346 @@ PREC:   ldy     #UW_TYPE
         lda     rover
         cmp     pl
         bne     @back
+        lda     cmode                   ; (the covered repaint, U3) the cache read: drawn round the
+        bne     @one                    ;   windows over it (carry set: whole, as before)
+        jsr     COVER
+        bcc     @back
 @one:   lda     ph
         XGO     FARA, XA_ONE            ; (block A's: it draws)
 @back:  sec
+        rts
+
+; (The covered repaint, U3) The windows' records, in the table's order
+; (WLIST: after the cache is found again whole, PASS's filling or CFILL; a
+; record's type changes only with ui_open or ui_redraw, which make it
+; stale): wn of them, $FF more than UI_WINS (no window then covers).
+WLIST:  stz     wn
+        ldx     #0
+        txa
+        jsr     REC
+@l:     cpx     utot
+        bcs     @r
+        ldy     #UW_TYPE
+        lda     (UIR),y
+        cmp     #UT_WINDOW
+        bne     @n
+        ldy     wn
+        cpy     #UI_WINS
+        bcs     @many
+        txa
+        sta     wl,y
+        inc     wn
+@n:     inx
+        txa
+        jsr     RNEXT
+        bra     @l
+@many:  lda     #$FF
+        sta     wn
+@r:     rts
+
+; (U3, U4) Dirty record ph (PREC's: RECT placed it, ce its entry, the cache
+; read) drawn round the windows over it (CUT): each piece left by ONE,
+; clipped to it and added to the damage (odn $80: block A's ONE draws
+; inside clip, then adds it); wholly covered, ONE once with an empty clip,
+; so no cell is drawn and no damage added but the drawing's own work is
+; done (a thumb's mark, SPRDRAWN). Carry set: drawn by the caller as
+; before (CUT's reasons). Its cells with the shadow are what it can draw.
+COVER:  lda     ph
+        sta     cth
+        lda     ce + 4
+        and     #CF_OVER
+        sta     ctl
+        ldx     #3
+@c:     lda     ce,x
+        sta     cr,x
+        dex
+        bpl     @c
+        lda     #CF_SHAD
+        and     ce + 4
+        beq     @h
+        ldy     #TM_SHADOWX
+        ldx     #0
+@s:     lda     (UIT),y
+        clc
+        adc     cr + 2,x
+        bcc     @s1
+        lda     #$FF
+@s1:    sta     cr + 2,x
+        iny
+        inx
+        cpx     #2
+        bcc     @s
+@h:     lda     cr + 2                  ; held to the screen
+        cmp     #UI_COLS + 1
+        bcc     @h1
+        lda     #UI_COLS
+        sta     cr + 2
+@h1:    lda     cr + 3
+        cmp     #UI_ROWS + 1
+        bcc     @h2
+        lda     #UI_ROWS
+        sta     cr + 3
+@h2:    jsr     CUT
+        bcs     @r
+        stz     cpi
+        lda     cpn
+        beq     @e
+        sec                             ; (U3: only a record wholly covered)
+        rts
+@e:     ldx     #3                      ; wholly covered: an empty piece
+@z:     stz     cpc,x
+        dex
+        bpl     @z
+@p:     lda     cpi                     ; a second piece: placed again (the drawing leaves UI_RECT
+        beq     @f                      ;   and rclip as it will, as ONE's second box)
+        lda     ph
+        jsr     RECT
+@f:     lda     cpi
+        asl     a
+        asl     a
+        tax
+        ldy     #0
+@k:     lda     cpc,x
+        sta     clip,y
+        inx
+        iny
+        cpy     #4
+        bne     @k
+        lda     #$80
+        sta     odn
+        lda     ph
+        XGO     FARA, XA_ONE
+        inc     cpi
+        lda     cpi
+        cmp     cpn
+        bcc     @p
+        clc
+@r:     rts
+
+; (The covered repaint, U3 and U4) cr (c0, r0, c1, r1) less every window
+; that covers it, record cth's on its layer ctl (0, or CF_OVER on the
+; overlay): a window drawn after it (on its layer later in the table; on
+; one layer, any on the overlay over a base record), shown, every cell of
+; its place drawn (no frame, or a frame 2 x 2 or more, as BOXD draws it:
+; its cached cells hold inside its place, so 2 x 2 of them says so), its
+; cached cells meeting cr. cpc what is left, cpn pieces (0-4). Carry set
+; when it is not to be trusted, and the caller does as before: the cache
+; stale or the window list too long, no window met it, one that met it is
+; dirty (its fields may have moved it: S2's comparison finds that only when
+; the walk reaches it), or more than 4 pieces. Keeps nothing.
+CNO:    sec
+        rts
+CUT:    lda     #UQ_CSTALE
+        bit     uany
+        bne     CNO
+        lda     wn
+        cmp     #UI_WINS + 1            ; ($FF: too many)
+        bcs     CNO
+        ldx     #3
+@c:     lda     cr,x
+        sta     cpc,x
+        dex
+        bpl     @c
+        lda     #1
+        sta     cpn
+        stz     cmet
+        stz     cwi
+@w:     ldx     cwi
+        cpx     wn
+        bcc     @nw
+        jmp     @done
+@nw:    inc     cwi
+        ldy     wl,x                    ; Y the window
+        cpy     cth
+        beq     @w
+        lda     cfl,y
+        lsr     a                       ; CF_HID
+        bcs     @w
+        and     #CF_OVER >> 1           ; its layer: CF_OVER or 0
+        asl     a
+        cmp     ctl
+        beq     @same
+        bcc     @w                      ; on the base, the record on the overlay: drawn before it
+        lda     uover                   ; on the overlay, the record on the base: drawn after it only
+        cmp     #UI_NONE                ;   on one layer (two: another map)
+        bne     @w
+        bra     @meet
+@same:  cpy     cth                     ; the same layer: after it in the table
+        bcc     @w
+@meet:  lda     cx0,y                   ; its cells meet cr
+        cmp     cr + 2
+        bcs     @w
+        lda     cr
+        cmp     cx1,y
+        bcs     @w
+        lda     cy0,y
+        cmp     cr + 3
+        bcs     @w
+        lda     cr + 1
+        cmp     cy1,y
+        bcs     @w
+        tya
+        jsr     REC                     ; (keeps X and Y)
+        phy
+        ldy     #UW_FLAGS
+        lda     (UIR),y
+        ply
+        bit     #UF_DIRTY
+        bne     @no                     ; dirty: not trusted
+        and     #UF_NOFRAME
+        bne     @cut                    ; no frame: every cell filled
+        lda     cx1,y                   ; a frame: 2 x 2 or more
+        sec
+        sbc     cx0,y
+        cmp     #2
+        bcc     @w
+        lda     cy1,y
+        sec
+        sbc     cy0,y
+        cmp     #2
+        bcc     @w
+@cut:   inc     cmet
+        jsr     SUB
+        lda     cpm                     ; more than 4 pieces
+        cmp     #5
+        bcs     @no
+        sta     cpn
+        tax                             ; cpc = cpo
+        asl     a
+        asl     a
+        tax
+        bra     @cpe
+@cp:    lda     cpo,x
+        sta     cpc,x
+@cpe:   dex
+        bpl     @cp
+        lda     cpn                     ; nothing left: no more to take away
+        beq     @done
+        jmp     @w
+@done:  lda     cmet
+        beq     @no
+        clc
+        rts
+@no:    sec
+        rts
+
+; cpo, cpm pieces: cpc's cpn less window Y's cells (cx0,y-cy1,y), each in up
+; to 4 (above it, below it, left of it, right of it); cpm 5 for more than 4.
+; Keeps Y.
+SUB:    stz     cpm
+        ldx     #0
+@p:     txa
+        lsr     a
+        lsr     a
+        cmp     cpn
+        bcc     @pc
+        rts
+@pc:    lda     cpc,x                   ; cq the piece
+        sta     cq
+        lda     cpc + 1,x
+        sta     cq + 1
+        lda     cpc + 2,x
+        sta     cq + 2
+        lda     cpc + 3,x
+        sta     cq + 3
+        phx
+        lda     cx0,y                   ; apart from the window: kept
+        cmp     cq + 2
+        bcs     @keep
+        lda     cq
+        cmp     cx1,y
+        bcs     @keep
+        lda     cy0,y
+        cmp     cq + 3
+        bcs     @keep
+        lda     cq + 1
+        cmp     cy1,y
+        bcc     @cut
+@keep:  ldx     #3
+@k:     lda     cq,x
+        sta     cn,x
+        dex
+        bpl     @k
+        jsr     PUT
+        jmp     @nx
+@cut:   lda     cq + 1                  ; the middle rows: the window's inside the piece's
+        cmp     cy0,y
+        bcs     @m0
+        lda     cy0,y
+@m0:    sta     cm0
+        lda     cq + 3
+        cmp     cy1,y
+        bcc     @m1
+        lda     cy1,y
+@m1:    sta     cm1
+        lda     cq + 1                  ; above it: c0, r0, c1, the window's r0
+        cmp     cy0,y
+        bcs     @nt
+        sta     cn + 1
+        lda     cq
+        sta     cn
+        lda     cq + 2
+        sta     cn + 2
+        lda     cy0,y
+        sta     cn + 3
+        jsr     PUT
+@nt:    lda     cy1,y                   ; below it: c0, the window's r1, c1, r1
+        cmp     cq + 3
+        bcs     @nb
+        sta     cn + 1
+        lda     cq
+        sta     cn
+        lda     cq + 2
+        sta     cn + 2
+        lda     cq + 3
+        sta     cn + 3
+        jsr     PUT
+@nb:    lda     cm0                     ; left of it, right of it: the middle rows
+        sta     cn + 1
+        lda     cm1
+        sta     cn + 3
+        lda     cq                      ; left: c0 to the window's c0
+        cmp     cx0,y
+        bcs     @nl
+        sta     cn
+        lda     cx0,y
+        sta     cn + 2
+        jsr     PUT
+@nl:    lda     cx1,y                   ; right: the window's c1 to c1
+        cmp     cq + 2
+        bcs     @nx
+        sta     cn
+        lda     cq + 2
+        sta     cn + 2
+        jsr     PUT
+@nx:    plx
+        inx
+        inx
+        inx
+        inx
+        jmp     @p
+@r:     rts
+
+; cn put in cpo as its cpm-th piece; cpm 5 if there were 4. Keeps Y.
+PUT:    ldx     cpm
+        cpx     #4
+        bcs     @ovf
+        inc     cpm
+        txa
+        asl     a
+        asl     a
+        tax
+        lda     cn
+        sta     cpo,x
+        lda     cn + 1
+        sta     cpo + 1,x
+        lda     cn + 2
+        sta     cpo + 2,x
+        lda     cn + 3
+        sta     cpo + 3,x
+        rts
+@ovf:   lda     #5
+        sta     cpm
         rts
 
 ; A the record frontmost at cell mcol, mrowp: the overlay's first, then the

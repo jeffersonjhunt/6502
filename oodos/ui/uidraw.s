@@ -80,7 +80,7 @@ upost:  .res    2                      ; PAINT's last call, 0 none (U2): (S3) af
 pdmg:   .res    8                      ; the last paint's damage, each layer's (B5: its boxes' bounds; POST's, U3a: Z3)
 obx:    .res    1                      ; (B5) ONE's and PASSA's box, ONE's record,
 obh:    .res    1
-odn:    .res    1                      ;   and 1 once it has drawn it
+odn:    .res    1                      ;   and 1 once it has drawn it; (the covered repaint, U3) $80: COVER's piece
 blk:    .res    6                      ; IN_MOUSE's block
 
 
@@ -614,7 +614,9 @@ PASSA:  lda     pclr                    ; (B5) each of its boxes cleared
 
 ; Record A (RECT just placed it) drawn: whole if dirty, its rectangle added
 ; to box pbx; clipped to the box if it overlaps it; else not. (MPASS's, and
-; block C's PASS's through XA_ONE: S2.)
+; block C's PASS's through XA_ONE: S2.) (The covered repaint, U3) Dirty,
+; with odn $80: drawn inside clip only, a piece of it no later window
+; covers (block C's COVER), and that piece added to box pbx.
 ONE:    sta     dh
         sta     obh
         jsr     REC
@@ -654,10 +656,21 @@ ONE:    sta     dh
         cpx     #8 * UI_BOXES
         bcc     @b
         rts
-@dirty: jsr     CLIPALL
+@dirty: lda     odn                     ; (the covered repaint, U3) $80: block C's COVER's piece, in
+        stz     odn                     ;   clip: drawn inside it, and it the damage (empty: no
+        bmi     @piece                  ;   cell, no damage, but the drawing's own work done)
+        jsr     CLIPALL
         jsr     CLIPR
         jsr     DRAW
-        ldx     pbx
+        bra     @add
+@piece: jsr     CLIPR
+        jsr     DRAW
+        ldx     #3
+@pc:    lda     clip,x
+        sta     er,x
+        dex
+        bpl     @pc
+@add:   ldx     pbx
         jmp     BOXADD
 
 ; The menu that is down, last, on the overlay's pass.
