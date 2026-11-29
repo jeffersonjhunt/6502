@@ -1038,7 +1038,7 @@ ui_open:
         beq     @area
 @ver:   lda     #UX_VERSION
         bra     FAIL
-@area:  lda     uarea                   ; an area of layout 2
+@area:  lda     uarea                   ; an area of layout 2 or later (layout 2 is final: a later one only adds)
         sta     UIP
         lda     uarea + 1
         sta     UIP + 1
@@ -1047,7 +1047,7 @@ ui_open:
         ldy     #EV_LAYOUT
         lda     (UIP),y
         cmp     #EV_LAYOUT2
-        beq     @table
+        bcs     @table
 @noarea:
         lda     #UX_AREA
         bra     FAIL

@@ -477,6 +477,8 @@ L1 as built.
   into the area at its interrupt, button and wheel changes queued, movement not (the position in the area is
   always current; a queue of moves would fill it).
 - **The event area, layout 2.** Layout 1's 16 bytes unchanged; a program opens a larger area to get L2's part.
+  *(OODOS 1.0's interface audit, F6, the owner 2026-11-29:)* layout 2 is final: a new field only in its reserved
+  bytes, a later layout only adds, and a reader of layout 2 takes any layout from 2 up (OOUI's `ui_open` does).
   +16 the queue's control, 8 bytes: the head (OODOS's), the tail (the program's), the number of slots, 1 reserved,
   the events lost to a full queue (2 bytes), 2 reserved. +24 the modifiers held (USB_MODS), the devices plugged in
   (USB_DEVICES), 6 reserved. +32 the mouse, 8 bytes: X and Y (2 bytes each), the buttons, the wheel's count (signed,

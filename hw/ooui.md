@@ -2554,6 +2554,9 @@ review's F6, F7). From 1.0 OOUI's interface only grows, so what a later bank or 
   for each OOUI program. `UI_BANKIF`, a byte of the program part's, holds the loaded bank's interface version
   (its +4), so a program can see what it got (it reports it, never refuses on it). SYSINFO's line says the
   format too: `OOUI.BNK   A:, format 2, interface N, 3 blocks`.
+- **F6, the event area's layout 2 is final** (the review's F6): a new field only in its reserved bytes, a later
+  layout only adds. `ui_open` takes an area of layout 2 or later (`UX_AREA` below 2), so a 1.0 program opens on
+  a later OODOS's area.
 
 **Sizes** (mkbank.py, after B2; before the audit in brackets): `UICOM` 3,268 (3,268); A 12,042, 246 free (12,060,
 228); B 10,494, 1,794 free (10,488, 1,800); C 11,731, 557 free (11,731, 557); `UISTATE` 1,501 of 2,048 (1,500 of

@@ -804,6 +804,25 @@ TEST(the_table_is_checked_and_handles_too)
     CHECK_EQ(ui(r, 'g').substr(0, 2), std::string("14"));
 }
 
+TEST(ui_open_takes_an_event_area_of_layout_2_or_later)
+{
+    // (OODOS 1.0's interface audit, F6) the event area's layout 2 is final and a later layout only adds, so ui_open
+    // takes any EV_LAYOUT from 2 up: an area saying 3 opens; one saying 1 is UX_AREA. (uitest.s's area at $3000;
+    // OODOS reads its own copy of the layout, not the area's byte.)
+    CcpRig r;
+    REQUIRE(r.ok);
+    start_ui(r);
+    constexpr uint32_t AREA = 0x3000;
+    REQUIRE(r.phys(AREA) == 2);
+    const auto opened = [&r] { const std::string a = ui(r, 'o', BLK_MAIN); return a.substr(0, 2) + a.substr(6); };
+    r.poke(AREA, 1);
+    CHECK_EQ(opened(), std::string("0201")); // UX_AREA
+    r.poke(AREA, 3);
+    CHECK_EQ(opened().substr(2), std::string("00"));
+    CHECK_EQ(ui(r, 'c').substr(6), std::string("00"));
+    r.poke(AREA, 2);
+}
+
 
 // ---- the U1 review's findings (2026-11-11): each case fails without its fix --------------------------------
 

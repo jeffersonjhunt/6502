@@ -172,7 +172,10 @@ EV_RXCNT        = 13                   ; COM1's bytes received, modulo 256 (inte
 EV_RXCNT2       = 14                   ; COM2's, the same (interface 22)
 EV_LEN          = 16                   ; layout 1's size: +3 and +15 reserved, 0
 EV_LAYOUT1      = 1
-; Layout 2 (L2): input. Reserved bytes are 0.
+; Layout 2 (L2): input. Reserved bytes are 0. Layout 2 is final (OODOS 1.0's
+; audit, the owner 2026-11-29): its fields keep their places and meanings, a
+; new one goes only in its reserved bytes, and a layout past 2 only adds, so a
+; reader of layout 2 takes any EV_LAYOUT from 2 up (OOUI's ui_open does).
 EV_QHEAD        = 16                   ; the queue: the next slot OODOS writes (OODOS's)
 EV_QTAIL        = 17                   ;   the next slot the program reads (the program's)
 EV_QSLOTS       = 18                   ;   its slots, 8 bytes each from EV_QUEUE; one stays empty

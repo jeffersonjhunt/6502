@@ -233,7 +233,7 @@ UB_BITMAP       = 1
 
 ; The errors (A, carry set)
 UX_VERSION      = 1                    ; ui_open: no input or DMA; ui_load: a bank this program can't take
-UX_AREA         = 2                    ; no event area, or not layout 2
+UX_AREA         = 2                    ; no event area, or one below layout 2 (2 and later taken: 2 is final)
 UX_MEMORY       = 3                    ; no card memory
 UX_TABLE        = 4                    ; an unknown type, a parent after its child, a menu's or an item's parent
 UX_HANDLE       = 5                    ; a handle past the table, or a call the type doesn't take
