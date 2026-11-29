@@ -6207,6 +6207,7 @@ namespace
     struct Watched
     {
         unsigned long cycles = 0, ones = 0, emits = 0, changed = 0, frames = 0, differ = 0, cleared = 0;
+        std::array<unsigned long, 256> oneby{}; ///< (review r1, F5) ONE entered for each record (A, its handle)
         std::vector<Event> ev;
     };
     Watched watched_poll(CcpRig &r, unsigned layer, const std::vector<Area> &areas, const std::vector<Area> &opaque = {})
@@ -6228,7 +6229,10 @@ namespace
                 start = 0;
             }
             if (w3 == blka && pc == one)
+            {
                 ++w.ones;
+                ++w.oneby[r.cpu->regs().a];
+            }
             if (pc == emit && (w3 == blka || w3 == blkb || w3 == blkc)) // (UICOM's: every block's)
                 ++w.emits;
             if (start && area_cells(r, layer, areas) != cells0)
@@ -6490,7 +6494,8 @@ TEST(cv_a_widget_partly_under_windows_draws_only_what_shows)
     const unsigned title = word_at(r, recv(V_WIN) + UW_TEXT);
     CHECK_EQ(ui(r, 'T', static_cast<uint8_t>(title), static_cast<uint8_t>(title >> 8), V_WIN).substr(6), std::string("00"));
     w = watched_poll(r, 1, {});
-    std::printf("  the player's window under both: %lu cycles, %lu ONE\n", w.cycles, w.ones);
+    std::printf("  the player's window under both: %lu cycles, %lu ONE, %lu of them its own\n", w.cycles, w.ones, w.oneby[V_WIN]);
+    CHECK_EQ(w.oneby[V_WIN], 1ul); // (review r1, F5) drawn whole, once: not in 4 of its 7 pieces
     same("the player's window");
 }
 
