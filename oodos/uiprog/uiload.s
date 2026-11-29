@@ -28,26 +28,27 @@
         .include "../ui/uiimp.inc"
         .import UISTATE, UI_STUBS
         .importzp UIP
-        .export ui_load, UI_BLOCKS
+        .export ui_load, UI_BLOCKS, UI_BANKIF
 
-UB_FORMAT       = 1                    ; mkbank.py's
-UB_BLOCKS       = 3
+UB_FORMAT       = 2                    ; mkbank.py's header (UI_IFACE 3)
+UB_MAXBLK       = 4                    ; a bank's blocks: 1 to 4 (the header's four slots)
+UB_ENTRIES      = 10 + 8 * UB_MAXBLK   ; the header's entry table: +42
 HDR             = UISTATE              ; the header's record (zeroed at the end with the rest)
 BUF             = UISTATE + $80        ; a fixups' record
 LV              = UISTATE + $100       ; ui_load's own, zeroed at the end too
 lfcb    = LV                           ; 36: the default FCB, filled in
 lblk    = LV + 36                      ; 11: DM_LOAD's block
-lmcb    = LV + 47                      ; UB_BLOCKS x 5: the blocks' MCBs
-lblks   = LV + 62                      ; UB_BLOCKS: their numbers
-lnb     = LV + 65                      ; the blocks taken
-luser   = LV + 66                      ; the program's user
-lfcbp   = LV + 67                      ; 2: the FCB in use
-lerr    = LV + 69
-lb      = LV + 70                      ; the block being done
-lphys   = LV + 71                      ; 3: BUF's physical address (HDR's is $80 below)
-lver    = LV + 74                      ; 10: function 72's block (FARCALL at +8)
-limp    = LV + 84                      ; 2 x the imports: their values (FARCALL first)
-lleft   = LV + 84 + 2 * 32             ; 2: the fixups left
+lmcb    = LV + 47                      ; UB_MAXBLK x 5: the blocks' MCBs
+lblks   = lmcb + 5 * UB_MAXBLK         ; UB_MAXBLK: their numbers
+lnb     = lblks + UB_MAXBLK            ; the blocks taken
+luser   = lnb + 1                      ; the program's user
+lfcbp   = luser + 1                    ; 2: the FCB in use
+lerr    = lfcbp + 2
+lb      = lerr + 1                     ; the block being done
+lphys   = lb + 1                       ; 3: BUF's physical address (HDR's is $80 below)
+lver    = lphys + 3                    ; 10: function 72's block (FARCALL at +8)
+limp    = lver + 10                    ; 2 x the imports: their values (FARCALL first)
+lleft   = limp + 2 * 32                ; 2: the fixups left
 lrec    = lleft + 2                    ; 2: the next fixups' record
 lbi     = lrec + 2                     ; the index in BUF
 lpt     = lbi + 1                      ; 2: the patch's address, in W1
@@ -85,7 +86,8 @@ DEFFCB_LEN = * - DEFFCB
 
         .data
 lflag:  .byte   0                      ; 1: loaded (the program part's DATA, not UISTATE's)
-UI_BLOCKS: .res UB_BLOCKS              ; OOUI's blocks, A, B and C (for a debugger, and the tests)
+UI_BLOCKS: .res UB_MAXBLK              ; OOUI's blocks, A, B, C (and D), 0 past the bank's (for a debugger, and the tests)
+UI_BANKIF: .byte 0                     ; the loaded bank's interface version (its +4: ooui.inc)
 
         .code
 
@@ -199,7 +201,7 @@ ui_load:
         bcc     @check
 @short: lda     #UX_LOAD
         jmp     CLOSE
-@check: lda     HDR                     ; 'OUB' and format 1
+@check: lda     HDR                     ; 'OUB' and format 2
         cmp     #'O'
         bne     @short
         lda     HDR + 1
@@ -211,9 +213,10 @@ ui_load:
         lda     HDR + 3
         cmp     #UB_FORMAT
         bne     @short
-        lda     HDR + 5
-        cmp     #UB_BLOCKS
-        bne     @short
+        lda     HDR + 5                 ; 1 to UB_MAXBLK blocks
+        beq     @old
+        cmp     #UB_MAXBLK + 1
+        bcs     @old
         lda     #<UI_STATE_LEN          ; its UISTATE within this program's
         cmp     HDR + 6
         lda     #>UI_STATE_LEN
@@ -245,7 +248,7 @@ ui_load:
         cpx     #NIMPS * 2
         bne     @i
 @alloc: lda     lnb                     ; a block for each of the file's
-        cmp     #UB_BLOCKS
+        cmp     HDR + 5
         beq     @loaded
         jsr     MCB                     ; UIP its MCB: base 0, 1,024 paragraphs
         lda     #4
@@ -273,7 +276,7 @@ ui_load:
         bcs     @bad
         inc     lb
         lda     lb
-        cmp     #UB_BLOCKS
+        cmp     HDR + 5
         bne     @img
         jsr     GX_W1BACK
         lda     lfcbp                   ; closed, the user back
@@ -507,10 +510,12 @@ PATCH:  lda     lpt
         sta     (UIP)
         clc
         rts
-@blk:   lda     (UIP)                   ; 1-3: the block's number
+@blk:   lda     (UIP)                   ; 1 to the bank's blocks: the block's number
         beq     @no
-        cmp     #UB_BLOCKS + 1
+        dec     a
+        cmp     HDR + 5
         bcs     @no
+        inc     a
         tax
         lda     lblks - 1,x
         sta     (UIP)
@@ -552,8 +557,8 @@ PATCH:  lda     lpt
         rts
 
 ; The header's lengths and entries in range (review C2): each block's image
-; 1 to $3000 bytes (its code window), each call's block 0-2 and its address
-; in $C800-$F7FF. Carry set if not.
+; 1 to $3000 bytes (its code window), each call's block one of the bank's
+; (0 to its blocks less 1) and its address in $C800-$F7FF. Carry set if not.
 HEADOK: ldx     #0
 @b:     lda     HDR + 12,x
         ora     HDR + 13,x
@@ -567,13 +572,18 @@ HEADOK: ldx     #0
         clc
         adc     #8
         tax
-        cpx     #8 * UB_BLOCKS
+        lda     HDR + 5                 ; (the header's blocks: 1-4, checked before)
+        asl     a
+        asl     a
+        asl     a
+        sta     lk                      ; (lk: a scratch byte here)
+        cpx     lk
         bne     @b
         ldx     #0
-@e:     lda     HDR + 34,x
-        cmp     #UB_BLOCKS
+@e:     lda     HDR + UB_ENTRIES,x
+        cmp     HDR + 5
         bcs     @no
-        lda     HDR + 36,x              ; $C800 <= address
+        lda     HDR + UB_ENTRIES + 2,x  ; $C800 <= address
         cmp     #$C8
         bcc     @no
         cmp     #$F8                    ; < $F800
@@ -588,13 +598,16 @@ HEADOK: ldx     #0
 @no:    sec
         rts
 
-; The stubs from the header's entry table (+34: for each call its block,
-; 0-2, and its address): JSR FARCALL, the block's number, the address, RTS.
-STUBS:  ldx     #UB_BLOCKS - 1
+; The stubs from the header's entry table (+42: for each call its block,
+; 0 to the bank's less 1, and its address): JSR FARCALL, the block's number,
+; the address, RTS. UI_BLOCKS and UI_BANKIF set (the header's +4).
+STUBS:  ldx     #UB_MAXBLK - 1
 @b:     lda     lblks,x
         sta     UI_BLOCKS,x
         dex
         bpl     @b
+        lda     HDR + 4
+        sta     UI_BANKIF
         lda     #<UI_STUBS
         sta     UIP
         lda     #>UI_STUBS
@@ -612,16 +625,16 @@ STUBS:  ldx     #UB_BLOCKS - 1
         sta     (UIP),y
         iny
         phx
-        lda     HDR + 34,x              ; the block: its number
+        lda     HDR + UB_ENTRIES,x      ; the block: its number
         tax
         lda     lblks,x
         plx
         sta     (UIP),y
         iny
-        lda     HDR + 35,x
+        lda     HDR + UB_ENTRIES + 1,x
         sta     (UIP),y
         iny
-        lda     HDR + 36,x
+        lda     HDR + UB_ENTRIES + 2,x
         sta     (UIP),y
         iny
         lda     #$60                    ; RTS

@@ -1428,7 +1428,7 @@ CARDS
 
 - **SYSTEM:** the CPU and its clock, measured for a second against the clock chip and for 60 frames against the
   video card (a few seconds in all); the ROM BIOS's version, OODOS's and its BIOS's, OOLIB's interface; OOUI.BNK
-  on A:, if it is there; the memory fitted and what programs get; how the machine booted; and the random source,
+  on A:, if it is there (its format, interface and blocks); the memory fitted and what programs get; how the machine booted; and the random source,
   as function 78 reports it: `RANDOM     ATECC608B on the north bridge`, or `none`, `not locked` or `failed`.
 - **CARDS:** a line a card, found by its ID byte. A card that doesn't answer is `not found`; a card at a revision
   SYSINFO doesn't know says so.

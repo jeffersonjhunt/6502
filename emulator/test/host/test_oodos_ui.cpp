@@ -3014,8 +3014,21 @@ TEST(ui_load_s_refusals_leave_nothing_taken)
     refused(&f, "uitest", 'N', UX_LOAD_, "not an OOUI.BNK");
     f = bnk();
     f[6] = 0x01;
-    f[7] = 0x06; // 1,537 bytes of UISTATE: more than the program's 1,536
+    f[7] = 0x08; // 2,049 bytes of UISTATE: more than the program's 2,048 (UI_IFACE 3)
     refused(&f, "uitest", 'N', UX_VERSION_, "too little UISTATE");
+    // (UI_IFACE 3, header format 2) 1 to UB_MAXBLK (4) blocks: 5, or 0, is a bank this program can't take,
+    // refused before a block is taken; 2, with calls in block C, names a block the bank hasn't; format 1 is
+    // no bank this loader reads.
+    f = bnk();
+    f[5] = 5;
+    refused(&f, "uitest", 'N', UX_VERSION_, "five blocks");
+    f[5] = 0;
+    refused(&f, "uitest", 'N', UX_VERSION_, "no block");
+    f[5] = 2;
+    refused(&f, "uitest", 'N', UX_LOAD_, "two blocks, a call in the third");
+    f = bnk();
+    f[3] = 1;
+    refused(&f, "uitest", 'N', UX_LOAD_, "format 1");
     f = bnk();
     refused(&f, "uitest", 'G', UX_GX_, "no GX_INIT");
     refused(&f, "uitmis", 'N', UX_STATE_, "UISTATE off a page");
@@ -3046,9 +3059,12 @@ TEST(ui_load_zeroes_uistate_and_the_warm_boot_frees_the_blocks)
     r.put_m({{BNK_USER, "OOUI    BNK", bnk()}});
     start_ui(r, "uitest", 'N');
     const unsigned all = free_blocks(r);
-    r.poke(lab("UISTATE"), std::vector<uint8_t>(1536, 0xFF));
+    r.poke(lab("UISTATE"), std::vector<uint8_t>(2048, 0xFF));
     CHECK_EQ(ui(r, 'L', 1).substr(6), std::string("00"));
-    CHECK_EQ(r.phys(lab("UISTATE") + 1535u), 0);
+    CHECK_EQ(r.phys(lab("UISTATE") + 2047u), 0);
+    // (UI_IFACE 3) UI_BANKIF, the program part's, holds the bank's interface version, its header's +4.
+    CHECK_EQ(r.phys(lab("UI_BANKIF")), bnk()[4]);
+    CHECK(bnk()[4] >= 2);
     CHECK_EQ(ui(r, 'o', BLK_MAIN).substr(6), std::string("00"));
     poll(r);
     CHECK_EQ(frame_hash(r), read_golden().at("window"));
@@ -3058,6 +3074,23 @@ TEST(ui_load_zeroes_uistate_and_the_warm_boot_frees_the_blocks)
     r.run(ms(200));
     start_ui(r, "uitest", 'N');
     CHECK_EQ(free_blocks(r), all);
+}
+
+TEST(sysinfo_names_ooui_bnk_s_format_interface_and_blocks)
+{
+    // (UI_IFACE 3, header format 2) SYSINFO's OOUI.BNK line, from A:OOUI.BNK's header (+3, +4, +5), the bank
+    // the rig puts on A: as the real cards keep it.
+    CcpRig r;
+    REQUIRE(r.ok);
+    const std::vector<uint8_t> f = bnk();
+    r.put_util("sysinfo", UTILS);
+    const std::string o = r.to("m:sysinfo system", "\r\nA>", ms(60000));
+    char want[80];
+    std::snprintf(want, sizeof want, "  OOUI.BNK   A:, format %u, interface %u, %u blocks\r\n", f[3], f[4], f[5]);
+    if (o.find(want) == std::string::npos)
+        std::printf("  no '%s' in:\n%s\n", want, o.c_str());
+    CHECK(o.find(want) != std::string::npos);
+    CHECK_EQ(f[3], 2);
 }
 
 TEST(ui_load_keeps_the_program_s_user_and_dma)
@@ -3314,7 +3347,7 @@ TEST(c1_a_thumb_shows_again_when_what_covered_only_it_goes)
 
 namespace
 {
-    /// OOUI.BNK's header fields (mkbank.py's format 1): block b's image and fixups.
+    /// OOUI.BNK's header fields (mkbank.py's format 2): block b's image and fixups.
     unsigned bnk_word(const std::vector<uint8_t> &f, size_t at) { return f[at] | f[at + 1] << 8u; }
     size_t bnk_image(const std::vector<uint8_t> &f, unsigned b) { return bnk_word(f, 10 + 8 * b) * 128u; }
     size_t bnk_fixups(const std::vector<uint8_t> &f, unsigned b) { return bnk_word(f, 14 + 8 * b) * 128u; }
@@ -3385,11 +3418,11 @@ TEST(c2_a_hostile_ooui_bnk_writes_nothing_outside_its_blocks)
     }
     refused_from_b(f, UX_LOAD_, "an import index too high");
     f = good;
-    f[34] = 3; // ui_open's block: none
+    f[42] = 3; // ui_open's block: none (format 2: the entry table at +42)
     refused_from_b(f, UX_LOAD_, "a bad entry block");
     f = good;
-    f[35] = 0x00; // ui_open at $F800: common memory, not a code window
-    f[36] = 0xF8;
+    f[43] = 0x00; // ui_open at $F800: common memory, not a code window
+    f[44] = 0xF8;
     refused_from_b(f, UX_LOAD_, "a bad entry address");
 }
 

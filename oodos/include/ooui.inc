@@ -1,7 +1,7 @@
 ; OOUI, the OO-1's UI toolkit (hw/ooui.md, "The API"): windows, menus,
 ; buttons and the rest, drawn on the video card's text layers. From U3a
-; OOUI is a banked library, OOUI.BNK, in three blocks the
-; program allocates and reaches by FARCALL (hw/ooui.md, "U3a: OOUI as a
+; OOUI is a banked library, OOUI.BNK, in blocks the program allocates (1 to
+; 4: header format 2, UI_IFACE 3; three today) and reaches by FARCALL (hw/ooui.md, "U3a: OOUI as a
 ; banked library"): the program links build/ooui.lib, the program part (the
 ; calls' stubs, ui_load, UISTATE, OOUI's zero page, and the themes UI_HOUSE
 ; and UI_TURBO when it names them), then build/oolib.lib, and puts the
@@ -12,6 +12,7 @@
 ;              user 0: OOUI.BNK loaded and the stubs filled. After GX_INIT,
 ;              before ui_open. Refusals: UX_STATE, UX_BUSY, UX_LOAD,
 ;              UX_VERSION, UX_MEMORY, UX_GX (uiprog/uiload.s says when).
+;              UI_BANKIF then holds the bank's interface version (its +4).
 ;
 ; Phase U1 built the core and the text backend: the desktop, windows,
 ; panels, labels, buttons, check boxes, the menu bar and its menus, focus,
@@ -69,7 +70,7 @@ OOUI_INC = 1
 .global ui_dirty, ui_redraw, ui_focus, ui_getfocus, ui_rect, ui_info, ui_theme, ui_suspend, ui_resume
 .global ui_setrange, ui_msgbox, ui_pick, ui_relist
 .global UI_EV, UI_RECT, UI_RAW
-.global ui_load, UISTATE
+.global ui_load, UISTATE, UI_BANKIF
 .global UI_HOUSE, UI_TURBO              ; the themes: the default (OO-1's house look), Turbo Vision's blue
 
 ; ---------------------------------------------------------------------------
@@ -245,7 +246,8 @@ UX_GX           = 11                   ; ui_load: OOLIB refused a block in W1 (G
 UX_STATE        = 12                   ; ui_load: UISTATE not on a page
 
 UI_IFACE        = 2                    ; OOUI.BNK's interface version this program is built for (U3a; 2: UP_ADD, UP_STAY)
-UI_STATE_LEN    = 1536                 ; UISTATE's bytes: whole pages (hw/ooui.md, U3a: answer 5, question 8)
+UI_STATE_LEN    = 2048                 ; UISTATE's bytes: whole pages (hw/ooui.md, U3a: answer 5, question 8;
+                                       ;   2,048 from UI_IFACE 3, the 1.0 audit's Q10: room for later banks)
 UI_STUB_LEN     = 7                    ; a call's stub (uiprog/uistub.s)
 
 ; ---------------------------------------------------------------------------

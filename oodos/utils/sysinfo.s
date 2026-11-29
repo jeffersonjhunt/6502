@@ -513,8 +513,8 @@ version:
         pla
         jmp     dec8
 
-; "  OOUI.BNK   A:, interface N, B blocks" (the bank's +4, UI_IFACE, and
-; +5), or "none on A:".
+; "  OOUI.BNK   A:, format F, interface N, B blocks" (the bank's +3, its
+; header's format; +4, UI_IFACE; and +5), or "none on A:".
 ooui:   lda     #<sooui
         ldx     #>sooui
         jsr     puts
@@ -561,6 +561,11 @@ ooui:   lda     #<sooui
         bne     @bad
         lda     #<soouiat
         ldx     #>soouiat
+        jsr     puts
+        lda     rec + 3
+        jsr     dec8
+        lda     #<soouiif
+        ldx     #>soouiif
         jsr     puts
         lda     rec + 4
         jsr     dec8
@@ -1661,7 +1666,8 @@ sitsbios: .byte ", its BIOS $"
 solib:  .byte   "; OOLIB interface $"
 sooui:  .byte   "  OOUI.BNK   $"
 nooui:  .byte   "OOUI    BNK"
-soouiat: .byte  "A:, interface $"
+soouiat: .byte  "A:, format $"
+soouiif: .byte  ", interface $"
 sblocks1: .byte ", $"
 sblocks: .byte  " blocks$"
 sooubad: .byte  "A:, not an OOUI.BNK$"
