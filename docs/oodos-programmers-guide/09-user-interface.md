@@ -10,14 +10,18 @@ themes, the pointer); in U2 the group and radio buttons, a choice, scroll bars, 
 sliders and the canvas, with the message box (`ui_msgbox`) and the file picker (`ui_pick`), which reads the
 directory of an SD drive, M: or an Apple CP/M disk image a few entries a frame. Since U3a OOUI is a banked library,
 `OOUI.BNK` (on A:): a program calls `ui_load` to load it into three blocks of its own and reaches it through small
-stubs, about 3 KB of the program's memory with its state
+stubs, about 3.5 KB of the program's memory with its state (2,048 of it `UISTATE`)
 ([hw/ooui.md, "U3a: OOUI as a banked library"](../../hw/ooui.md#u3a-ooui-as-a-banked-library)). U3b added what
 OO-Amp's port asked for (own thumbs, hit margins, the picker's Add all) and made the repaint and the hit tests
 cheaper ([hw/ooui.md, "U3b: the outcome"](../../hw/ooui.md#u3b-the-outcome)). Since `UI_IFACE` 2 the picker's
 `UP_ADD` labels OK "Add" and `UP_STAY` keeps the picker up after Add and Add all, its Cancel then reading "Close";
 without `UP_STAY` each gives its files and closes it, and Add all while the picker still reads ("Reading...") gives
 the files listed so far
-([hw/ooui.md, "U3b: the gaps OO-Amp's port found"](../../hw/ooui.md#u3b-the-gaps-oo-amps-port-found)). The
+([hw/ooui.md, "U3b: the gaps OO-Amp's port found"](../../hw/ooui.md#u3b-the-gaps-oo-amps-port-found)). `UI_IFACE`
+3, before OODOS 1.0, makes room to grow: `UV_Y` is two bytes (`UI_EV` 16, `UI_RECT` and `UI_RAW` after it),
+`UV_X` and `UV_Y` mean something only in a canvas's event, `UISTATE` is 2,048 bytes, `OOUI.BNK`'s header is format
+2 (1 to 4 blocks), `UI_BANKIF` holds the loaded bank's version, and a program loads a later bank and opens a later
+event area ([hw/ooui.md, "The 1.0 interface audit"](../../hw/ooui.md#the-10-interface-audit-ui_iface-3)). The
 reference comes with phase U5.
 
 **A program to read:** `UIDEMO.COM`, on the demo card's A:, is an OOUI program a visitor runs in under a

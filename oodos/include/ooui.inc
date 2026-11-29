@@ -245,7 +245,9 @@ UX_LOAD         = 10                   ; ui_load (U3a): no file, a short read, n
 UX_GX           = 11                   ; ui_load: OOLIB refused a block in W1 (GX_INIT not called, or refused)
 UX_STATE        = 12                   ; ui_load: UISTATE not on a page
 
-UI_IFACE        = 2                    ; OOUI.BNK's interface version this program is built for (U3a; 2: UP_ADD, UP_STAY)
+UI_IFACE        = 3                    ; OOUI.BNK's interface version this program is built for (U3a; 2: UP_ADD, UP_STAY;
+                                       ;   3, OODOS 1.0's audit: UV_Y two bytes and UI_EV 16, header format 2 with
+                                       ;   1-4 blocks, UISTATE 2,048, UI_BANKIF, layout 2 or later, later banks)
 UI_STATE_LEN    = 2048                 ; UISTATE's bytes: whole pages (hw/ooui.md, U3a: answer 5, question 8;
                                        ;   2,048 from UI_IFACE 3, the 1.0 audit's Q10: room for later banks)
 UI_STUB_LEN     = 7                    ; a call's stub (uiprog/uistub.s)

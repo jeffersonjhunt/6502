@@ -2535,6 +2535,9 @@ labels show their current text and the list's empty rows `TC_LIST`.
 
 #### The 1.0 interface audit (UI_IFACE 3) ####
 
+**`UI_IFACE` is 3** (`ooui.inc`; the bank's +4 through the Makefile): B1, B2, F6 and F7 below, the last raise before
+OODOS 1.0, as the audit's Q15 has it.
+
 **Before OODOS 1.0** (the audit's branch 2, the owner's answers of 2026-11-29, "as recommended": Q10, Q11 and the
 review's F6, F7). From 1.0 OOUI's interface only grows, so what a later bank or backend needs room for is made now.
 
