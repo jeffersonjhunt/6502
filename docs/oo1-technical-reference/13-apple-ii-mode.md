@@ -146,8 +146,8 @@ isn't a hard reset: APPLE survives it. What it resets:
   hold-off ended, and CONTROL back to `$70`: master enable off. With the master enable off it neither polls nor
   takes the bus, so it stays idle, even with the sound card's standing request on /DREQ
   ([chapter 5](05-dma.md#apple-ii-mode)).
-- **Every card but the 6551 stand-in:** the SD, video, sound, USB and console cards and the VIA go back to their
-  /RESET state, their interrupt enables off. The 6551 keeps its CMD, so it can still interrupt
+- **Every card:** the SD, video, sound, USB, serial and console cards and the VIA go back to their /RESET state,
+  their interrupt enables off: the serial card's UARTs with IER, MCR and FCR 0
   ([chapter 4](04-interrupts.md#in-apple-ii-mode)). The USB card's KBCFG is cleared, so Pause/Break does nothing in
   the mode ([chapter 4](04-interrupts.md#pausebreak)).
 - **The Disk II card:** its latch, through the IIe's switches
@@ -503,8 +503,8 @@ Status: **emulated**
 - **The annunciators' outputs.** AN0–AN2 are kept, but the game port has no annunciator lines.
 - **The native cards' registers.** `$C000–$CFFF` is the IIe's, so no native register can be reached: not the north
   bridge's, the DMA controller's, the SD card's, the video card's, the SIDs', the mouse, the VIA and its joystick
-  ports, the 6551 or the console card's. But for the USB card's keyboard, game port and speaker, the cards sit idle
-  in their /RESET state, the 6551 with its CMD kept ([chapter 4](04-interrupts.md#in-apple-ii-mode)).
+  ports, the serial card's UARTs and LPT or the console card's. But for the USB card's keyboard, game port and
+  speaker, the cards sit idle in their /RESET state ([chapter 4](04-interrupts.md#in-apple-ii-mode)).
 - **DMA.** The controller is idle ([chapter 5](05-dma.md#apple-ii-mode)).
 - **Other speeds.** The clock is the Apple's; TURBO and the native speeds don't apply.
 - **The IIe's own 65C02.** The CPU is still the W65C02S, so its bit instructions (BBR, BBS, RMB, SMB), WAI and STP,

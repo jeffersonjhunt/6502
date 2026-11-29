@@ -14,7 +14,8 @@ that returns without doing that is entered again at once.
 
 | Card | Its enable | What interrupts |
 |---|---|---|
-| serial, the 6551 | its CMD, bit 1 = 0 | a byte received |
+| serial, COM1 and COM2 | each UART's IER (and MCR's OUT2) | a byte at the trigger or the timeout, the transmit FIFO empty, line or modem status |
+| serial, the LPT | its control register, bit 4 | the printer's ACK |
 | serial, the VIA | its IER | its timers, its shift register, CA1, CA2, CB1, CB2 |
 | storage (SD) | SD_IEN | a command done, a card changed |
 | DMA | a channel's MODE, bit 7 | that channel's terminal count |
@@ -31,14 +32,15 @@ edge.
 **The BIOS's handlers.** The ROM's vectors point NMI at Break and IRQ at a handler that tells BRK from an IRQ. BRK
 enters the monitor as Break does. A real IRQ returns at once, because the BIOS enables no interrupts. The BIOS
 starts with the CPU's I flag set. Break turns off the interrupt enables of the SD, video, sound, USB and console
-cards and clears the clock's TICK, and the monitor sets the 6551 up with its interrupts off. Since BIOS 0.11 Break also
+cards and clears the clock's TICK, and the monitor sets COM1 up with its interrupts off (BIOS 0.25: both UARTs'
+IER 0). Since BIOS 0.11 Break also
 writes `$7F` to VIA_IER, turning every VIA interrupt off, and `$01` to CONSOLE_ISR: the console card's interrupt
 follows its ISR whatever IEN says, so a panel key that set ISR while a program had IEN on would otherwise keep
 /IRQ low. So a program run from the monitor may clear I, as long as it leaves nothing on that the handler can't
 answer. Under BIOS 0.10 Break left both, and a program that clears I wrote them first
 ([chapter 12](12-front-panel.md)).
 
-<!-- listing: ../../backplane/bios/bios.s:527-536 -->
+<!-- listing: ../../backplane/bios/bios.s:524-533 -->
 ```
 ; BRK is the monitor; a real IRQ just returns.
 IRQ:            PHA
@@ -67,7 +69,7 @@ other bit 1. So **a bit that reads 0 is a card interrupting**.
 
 | Register | Bit | ID | Card |
 |---|---|---|---|
-| IRQL | 6 | 6 | serial: the 6551 and the VIA share it |
+| IRQL | 6 | 6 | serial: the UARTs, the LPT and the VIA share it (INTSTAT says which) |
 | IRQL | 7 | 7 | storage: the SD card |
 | IRQH | 0 | 8 | the DMA controller |
 | IRQH | 1 | 9 | video |
@@ -80,15 +82,16 @@ IRQL's bits 0–5 (free IDs, once RAM and ROM: [chapter 2](02-memory-and-banking
 (the Disk II, which has no interrupt) and bit 7 (no module) always read 1. One read of each, then each card with a
 0 asked for its own status: its ISR, or DMA_STATUS, or RTCCTL's TICK. Reading the poll brings every card up to date first, so it shows the interrupts pending at that cycle.
 
-The serial card's bit is shared, so a handler asks both: the 6551's STATUS (bit 7) and the VIA's IFR (bit 7).
+The serial card's bit is shared; its INTSTAT says which of its parts is interrupting (below).
 
 ### The serial card's INTSTAT
 
-Status: **proposed**
+Status: **emulated**
 
-The design gives the serial card an INTSTAT register at `$C322`, saying which of its parts is interrupting
-([hw/design.md, "Input and Ports"](../../hw/design.md#input-and-ports)). The emulator doesn't have it: `$C322` is
-still the 6551's mirror, so a handler tells the VIA by its IFR.
+The serial card's INTSTAT at `$C322` says which of its parts is interrupting: bit 0 COM1, bit 1 COM2, bit 2 the
+LPT, bit 3 the VIA ([hw/design.md, "Input and Ports"](../../hw/design.md#input-and-ports),
+[chapter 9](09-serial-and-via.md#reg-c322)). A UART shows there only with its MCR's OUT2 on. The handler then asks
+the part itself: a UART's IIR, the VIA's IFR, the LPT's status.
 
 ### In Apple II mode
 
@@ -99,10 +102,9 @@ can't be read. hw/design.md has the native cards keep quiet while AMODE is high.
 /RESET pulse that enters the mode: it resets every card, which turns off the interrupt enables of the SD, video,
 sound, USB and console cards and the VIA's IER. The bridge clears TICK, MSIE and HOLE, and the DMA controller's reset clears every
 channel's mode and terminal count, all eight, and puts each CARD and CONTROL back to their reset values
-([chapter 5](05-dma.md#apple-ii-mode)). **The 6551 stand-in is the exception**: a /RESET doesn't reset it, so its CMD is
-kept, and with its receive interrupt on, a byte arriving pulls /IRQ in Apple II mode. Enter the mode with the 6551's
-receive interrupt off (CMD bit 1 set). The monitor's is: it writes `$0B` to ACIA_CMD. OODOS, which keeps it on,
-turns it off when it leaves for the ROM or Apple II mode (function 75), as its other interrupts.
+([chapter 5](05-dma.md#apple-ii-mode)). The serial card's TL16C552A hears the pulse too: both UARTs' IER, MCR and FCR
+go to 0. OODOS, which keeps COM1's and COM2's data interrupts on, turns them off as well when it leaves for the ROM
+or Apple II mode (function 75), as its other interrupts.
 
 ## VEC and the vectors
 
@@ -142,25 +144,23 @@ the handler is there whatever block a program or a far call has in W3.
   0.20 (north bridge revision 4) its divider makes it interrupt only when there is work: at the tick hook's period,
   or every tick while a layout-2 event area is open, and never with neither; an open event area's millisecond
   counter is written by the bridge's mirror on DMA channel 7, not by a handler. The video
-  card's vertical blank (VIDEO_IEN bit 0), for its frame counter; and, since OODOS 0.15, the 6551 stand-in's receive
-  interrupt (ACIA_CMD `$09`), for the serial line's receive buffer
-  ([hw/oodos.md, "The serial receive buffer"](../../hw/oodos.md#the-serial-receive-buffer)). An interrupt that is the
-  tick alone (IRQL `$FF`, IRQH `$DF`) takes the fast path. ID 6 goes to the 6551's service: STATUS read (its IRQ
-  cleared), and with RDRF set the byte into a 255-byte ring in OODOS's memory, 247 cycles a byte from the interrupt
-  to its RTI; with the ring full the byte is left in the chip and the receive interrupt turned off, until the BIOS,
-  reading, takes it and turns it on again. The handlers acknowledge by writing TBCTL `$A0` (MSF; MSIE kept) and 1 to
-  VIDEO_ISR's bit 0. Cold boot finds the video card by its ID and the VIA by its IER, which
-  reads bit 7 set (on a machine without one, `$C34E` is the 6551 stand-in's command register, `$0B`); OODOS 0.16
-  turns every VIA interrupt off and leaves timer 1 to programs, polled
-  ([chapter 9](09-serial-and-via.md)). Without the VIA the dispatcher leaves `$C340–$C34F` alone: they are the 6551's
-  registers again.
+  card's vertical blank (VIDEO_IEN bit 0), for its frame counter; and COM1's and COM2's data interrupt (IER bit 0,
+  OUT2 on; since OODOS 0.23 on the TL16C552A, at the FIFO's trigger of 8 bytes, or the timeout), for the serial
+  line's receive buffers ([hw/oodos.md, "OODOS 0.23"](../../hw/oodos.md#oodos-023-the-tl16c552a)). An interrupt that
+  is the tick alone (IRQL `$FF`, IRQH `$DF`) takes the fast path. ID 6 reads INTSTAT: bit 3 to the VIA's service,
+  the UARTs' bits to the serial service, which takes each byte LSR says is waiting into a 255-byte ring a port in
+  OODOS's memory (about 107 cycles a byte in a stream; a lone key's pass 284 cycles from the interrupt to its RTI);
+  with the ring full the bytes are left in the FIFO and the data interrupt turned off, until the BIOS, reading,
+  takes them and turns it on again; RTS drops when the ring is nearly full. The handlers acknowledge by writing TBCTL `$A0` (MSF; MSIE kept) and 1 to
+  VIDEO_ISR's bit 0. Cold boot finds the video card by its ID and the serial card, which brings the VIA, by its ID
+  (`$61`, OODOS 0.23); OODOS 0.16 turns every VIA interrupt off and leaves timer 1 to programs, polled
+  ([chapter 9](09-serial-and-via.md)). With no serial card, an interrupt on ID 6 is a stray, turned off.
 - **What it doesn't answer** it turns off, so it can't hold /IRQ low: every VIA interrupt (its IER bit off, its
   IFR flag cleared), the video card's line and collision interrupts, and any other card's
   interrupt: the SD, sound, USB and console cards' IEN, the DMA controller's IEN (one write since OODOS 0.21: every
   channel's bit off but the stream's channel 2 while a buffer moves on it) and the terminal count of each channel
-  whose bit it turned off (another's is its driver's to read), the 6551's transmit interrupt
-  (ACIA_CMD bits 3-2 `%10`, its receive interrupt bit 1 put back to OODOS's, the rest kept; then its STATUS read,
-  and a byte waiting taken into the ring), the clock's TICK. The warm boot does
+  whose bit it turned off (another's is its driver's to read), each UART's IER but its data interrupt (its MCR and
+  FCR put back too, and bytes waiting taken into the ring), the clock's TICK. The warm boot does
   the same at each program's end, keeping only OODOS's own, turns the VIA's interrupts off and puts ACR to 0, and
   turns the tick on again.
 - **Masked:** only while the BDOS's entry moves the windows and S (in and out), during the warm boot, and while the
@@ -226,7 +226,7 @@ it at boot, if a USB card answers, so in native mode Break reaches the monitor. 
 - the VIA's interrupts off (`$7F` to VIA_IER), and a panel key's pending interrupt cleared (`$01` to
   CONSOLE_ISR), since BIOS 0.11;
 - the text screen set up again, found from the cards' ID bytes;
-- the 6551 set up afresh by the monitor, with its interrupts off.
+- COM1 set up afresh by the monitor (19,200 8-N-1, the FIFOs on), and both UARTs' interrupts off.
 
 It leaves W3, VEC, DMA CONTROL (QUIET writes each channel's block, and IEN, but not CONTROL), memory, the rest of the VIA (its timers run on, and IFR keeps its flags), and the
 rest of each card's state as they were ([above](#irq-and-nmi)). Break works while W3 and VEC are the BIOS's; a program that moves VEC

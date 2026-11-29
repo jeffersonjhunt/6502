@@ -370,7 +370,9 @@ its question.
   1's, is turned off (DEAFEN, in block 62's code window, W3 switched for it): a source OODOS didn't turn on can't
   hold /IRQ low. The serial card's INTSTAT isn't modelled, so the VIA is told by its IFR; cold boot finds the VIA by
   IER bit 7 (the 6551 stand-in's mirror there reads its command, `$0B`) and the video card by its ID. Without a VIA
-  (review, 2026-11-08) ID 6 is the 6551's, whose registers are mirrored at `$C340–$C34F`: the dispatcher takes
+  (review, 2026-11-08) ID 6 was the 6551's, whose registers were mirrored at `$C340–$C34F` *(since OODOS 0.23 the
+  serial card's TL16C552A: cold boot finds the card by its ID, `$61`, which brings the VIA, and the dispatcher reads
+  INTSTAT for ID 6; with no card ID 6 is DEAFEN's)*: the dispatcher takes
   neither VIA path (the fast path compares IRQL with `VIAL`, a zero-page byte cold boot sets to `<~NB_IRQ_VIA` only
   if it found the VIA, else 0, which no IRQL is), so it never writes the 6551's command and status as IER and IFR
   nor reads its data as T1CL; DEAFEN turns its receive and transmit interrupts off, and the dispatcher goes on to
@@ -421,7 +423,7 @@ its question.
   terminal count only if the channel's interrupt was on (a mask built as it turns MODE's bit 7 off), so channel 0's,
   which SDIO reads at its end, isn't lost when an interrupt comes in the middle; and it sets the 6551's receive
   and transmit interrupts off (ACIA_CMD bit 1 set and bits 3-2 `%10`, read-modify-write, before its STATUS is
-  read). `FT_DELAY` gives up, A = X = `$FF`, if the ms counter stands still for 4 frames (timer 1 stopped by a
+  read). *(Since OODOS 0.23: COM1's and COM2's IER, MCR and FCR put back as OODOS has them, `serial.s`'s RXDEAF.)* `FT_DELAY` gives up, A = X = `$FF`, if the ms counter stands still for 4 frames (timer 1 stopped by a
   program), rather than wait for ever; without a running frame counter it waits on. DMAGO keeps SRCP and DSTP
   (it puts them back after the blocks). A debug build without the VIA counts no hook (`FT_COSTS` A = 0).
   Function 75's Apple II mode turns OODOS's two off first; Break and 75's monitor go through the ROM's QUIET,

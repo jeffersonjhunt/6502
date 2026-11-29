@@ -1069,6 +1069,89 @@ TEST(the_card_s_urgent_need_and_its_ms_buffered_reach_the_area_and_sn_status)
     CHECK_EQ(kept(), 0u);
 }
 
+#ifdef EMU_FAULT_HOOKS
+TEST(a_need_read_after_the_warm_boot_records_nothing)
+{
+    // The warm boot's race (sound.s's NEED handler, OODOS 0.23): a NEED the card sent before SNDQUIET closed its
+    // stream, read after it, is dropped while no stream is open: no NURG, no NEEDS copy, no NEEDP, no feed. The card's
+    // test hook (SoundCard3::inject_need) delivers that NEED, urgent, after the warm boot. Must fail with the handler's
+    // SOPEN check removed (NURG 1 and the NEED's ms kept).
+    CcpRig r;
+    REQUIRE(r.ok);
+    streaming(r);
+    r.run(ms(40));
+    CHECK_EQ(sv(r, "NURG"), 1); // the open stream's own NEED, recorded
+    wboot(r);
+    const uint32_t nms = MEDIA_PHYS + sym("NMS") - 0x8000u;
+    auto kept = [&] {
+        unsigned v = sv(r, "NURG") | sv(r, "NEEDP");
+        for (unsigned i = 0; i < 8; ++i)
+            v |= r.phys(nms + i);
+        return v;
+    };
+    CHECK_EQ(kept(), 0u);
+    CHECK_EQ(sv(r, "SOPEN"), 0);
+    const uint32_t lost = fw(r).events_lost();
+    dev(r).inject_need(0);
+    CHECK_EQ(fw(r).events_lost(), lost); // delivered, not masked or lost
+    CHECK(fw(r).evt_len() > 0);
+    for (int i = 0; i < 20 && fw(r).evt_len(); ++i)
+        r.run(ms(1));
+    CHECK_EQ(fw(r).evt_len(), 0u); // read
+    r.run(ms(40));
+    std::printf("  after the late NEED: NURG %u, NEEDP %u\n", sv(r, "NURG"), sv(r, "NEEDP"));
+    CHECK_EQ(kept(), 0u);
+}
+#endif
+
+#ifdef EMU_FAULT_HOOKS
+TEST(a_need_read_during_a_close_is_forgotten_with_its_stream)
+{
+    // Review round 1's F5: a NEED the card sent just before SN_RELEASE's STREAM_CLOSE, read while the close's reply
+    // is awaited (the stream still open then: the card's test hook, SoundCard3::inject_need, delivers it as SCLOSE
+    // starts), is forgotten with the stream: nothing kept after the release (NURG, NEEDP, the NEED's ms). The next
+    // stream's first SN_BUFFER then sends no STREAM_DATA the card hasn't asked for. Must fail with SCLOSE not
+    // clearing the asks and the NEEDs.
+    CcpRig r;
+    REQUIRE(r.ok);
+    streaming(r);
+    r.run(ms(40));
+    const uint16_t sclose = sym("SCLOSE");
+    const uint32_t nms = MEDIA_PHYS + sym("NMS") - 0x8000u;
+    auto kept = [&] {
+        unsigned v = sv(r, "NURG") | sv(r, "NEEDP");
+        for (unsigned i = 0; i < 8; ++i)
+            v |= r.phys(nms + i);
+        return v;
+    };
+    bool injected = false;
+    r.watch = [&](uint16_t pc) {
+        if (!injected && pc == sclose && r.nb(2) == MEDIA_PHYS / BLOCK)
+        {
+            dev(r).inject_need(0);
+            injected = true;
+        }
+    };
+    CHECK_EQ(f82(r, {SN_RELEASE, SC_STREAM}), std::string("00 00"));
+    r.watch = nullptr;
+    REQUIRE(injected);
+    CHECK_EQ(fw(r).evt_len(), 0u); // read (during the close)
+    std::printf("  after the release: NURG %u, NEEDP %u\n", sv(r, "NURG"), sv(r, "NEEDP"));
+    CHECK_EQ(kept(), 0u);
+    // The next stream: a buffer given at once goes only on the card's ask.
+    r.poke(0x10000, noise(0x8000, 77));
+    CHECK_EQ(f82(r, {SN_CLAIM, SC_STREAM}), std::string("00 00"));
+    CHECK_EQ(f82(r, stream_block(0, 48000, FMT_16BIT | FMT_STEREO)), std::string("00 00"));
+    CHECK_EQ(f82(r, buffer_block(0x10000, 0x8000)).substr(3), std::string("00"));
+    for (int i = 0; i < 40; ++i)
+    {
+        CHECK(fw(r).stream_data_records(0) <= fw(r).last_need(0).count);
+        r.run(ms(1));
+    }
+    CHECK(fw(r).stream_data_records(0) >= 1u); // and it did go, once asked
+}
+#endif
+
 TEST(two_files_queued_by_sn_next_join_with_no_gap)
 {
     // The first stream's data, SN_END, then SN_NEXT: the second opened and queued behind it, fed by SN_BUFFER; the
@@ -2131,13 +2214,16 @@ TEST(a_bel_while_the_frame_sends_its_records_reaches_the_card_whole)
     CmdRecords recs;
     r.cpu->set_observer(&recs);
     unsigned hits = 0, tries = 0;
-    for (int d = -40; d <= 40; ++d, ++tries)
+    // The offsets swept: from 300 cycles early to 40 late, two at a time. Since OODOS 0.23 the BEL's path to SBELL
+    // waits on COM1's THRE, not a fixed 3,840-cycle loop, so where the frame's interrupt falls inside SBELL moved
+    // about 150 cycles earlier than -40..40 reaches (a test-method change: the window found, not assumed).
+    for (int d = -300; d <= 40; d += 2, ++tries)
     {
         frames.clear();
         watch_frames();
         while (frames.empty())
             r.run(100);
-        const uint64_t at = frames.back() + period - lead + static_cast<uint64_t>(40 + d) - 40;
+        const uint64_t at = frames.back() + period - lead + static_cast<uint64_t>(300 + d) - 300;
         r.watch = nullptr;
         while (r.cpu->cycles() + 2100 < at)
             r.run(2000);
@@ -2593,12 +2679,12 @@ TEST(sn_status_s_block_is_its_own_reply_s_with_the_frame_s_between)
 
 TEST(the_interface_is_18)
 {
-    // OOLIB's interface pin: function 80's FT_INFO (L3TEST's F) answers interface 21 and its areas, $2F: frame and
+    // OOLIB's interface pin: function 80's FT_INFO (L3TEST's F) answers interface 22 and its areas, $2F: frame and
     // timing, input, sound, DMA and the serial line.
     CcpRig r;
     REQUIRE(r.ok);
     open(r, "2");
-    CHECK_EQ(command(r, 'F', "F"), std::string("15 2F"));
+    CHECK_EQ(command(r, 'F', "F"), std::string("16 2F"));
 }
 
 // --- F3 (OODOS 0.22, interface 21): function 82's loads from a file, the transfer framework's sound row -------------
@@ -2713,7 +2799,13 @@ TEST(a_tune_from_a_file_is_refused_busy_while_a_stream_buffer_moves_with_nothing
     CHECK(fcb_now(r) == fcb);
     CHECK_EQ(f82op(r, SN_SEEK), std::string("00 00"));
     CHECK_EQ(f82(r, tune_file(0, 3001, 0)), std::string("00 00"));
-    CHECK_EQ(card_crc(r, SoundFw::TUNE_LOAD, 0), crc32(t));
+    // The card's checksum once it has one: asked at once, the card can still be taking the load's last bytes (a
+    // test-method change, OODOS 0.23: the console's output no longer holds the CPU a character time each, so the
+    // command after the load comes sooner than it did).
+    uint32_t crc = 0;
+    for (int i = 0; i < 200 && (crc = card_crc(r, SoundFw::TUNE_LOAD, 0)) == 0; ++i)
+        r.run(ms(1));
+    CHECK_EQ(crc, crc32(t));
 }
 
 TEST(a_load_from_a_file_refuses_a_bad_lent_buffer_with_nothing_read)

@@ -1,6 +1,6 @@
 [
  {
-  "equate": "ACIA",
+  "equate": "COM1",
   "address": "$C300",
   "module": "6",
   "documented": true,
@@ -9,38 +9,65 @@
   "status": "emulated"
  },
  {
-  "equate": "ACIA_DATA",
-  "address": "$C300",
+  "equate": "COM2",
+  "address": "$C308",
   "module": "6",
   "documented": true,
-  "anchor": "reg-c300",
+  "anchor": "reg-c308",
   "file": "oo1-technical-reference/09-serial-and-via.md",
   "status": "emulated"
  },
  {
-  "equate": "ACIA_STATUS",
-  "address": "$C301",
+  "equate": "LPT",
+  "address": "$C310",
   "module": "6",
   "documented": true,
-  "anchor": "reg-c301",
+  "anchor": "reg-c310",
   "file": "oo1-technical-reference/09-serial-and-via.md",
   "status": "emulated"
  },
  {
-  "equate": "ACIA_CMD",
-  "address": "$C302",
+  "equate": "SER_DMASEL1",
+  "address": "$C320",
   "module": "6",
   "documented": true,
-  "anchor": "reg-c302",
+  "anchor": "reg-c320",
   "file": "oo1-technical-reference/09-serial-and-via.md",
   "status": "emulated"
  },
  {
-  "equate": "ACIA_CTRL",
-  "address": "$C303",
+  "equate": "SER_DMASEL3",
+  "address": "$C321",
   "module": "6",
   "documented": true,
-  "anchor": "reg-c303",
+  "anchor": "reg-c321",
+  "file": "oo1-technical-reference/09-serial-and-via.md",
+  "status": "emulated"
+ },
+ {
+  "equate": "SER_INTSTAT",
+  "address": "$C322",
+  "module": "6",
+  "documented": true,
+  "anchor": "reg-c322",
+  "file": "oo1-technical-reference/09-serial-and-via.md",
+  "status": "emulated"
+ },
+ {
+  "equate": "SER_LPTCTL",
+  "address": "$C323",
+  "module": "6",
+  "documented": true,
+  "anchor": "reg-c323",
+  "file": "oo1-technical-reference/09-serial-and-via.md",
+  "status": "emulated"
+ },
+ {
+  "equate": "SER_DMASTREAM",
+  "address": "$C324",
+  "module": "6",
+  "documented": true,
+  "anchor": "reg-c324",
   "file": "oo1-technical-reference/09-serial-and-via.md",
   "status": "emulated"
  },
@@ -194,6 +221,15 @@
   "module": "6",
   "documented": true,
   "anchor": "reg-c34f",
+  "file": "oo1-technical-reference/09-serial-and-via.md",
+  "status": "emulated"
+ },
+ {
+  "equate": "SER_ID",
+  "address": "$C37F",
+  "module": "6",
+  "documented": true,
+  "anchor": "reg-c37f",
   "file": "oo1-technical-reference/09-serial-and-via.md",
   "status": "emulated"
  },

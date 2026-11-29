@@ -80,7 +80,7 @@ NB_TB_SYNC      = $10                  ; TBCTL: MSS is in step with the DS3231's
 NB_HOLE_EN      = $80                  ; HOLE: native CPU cycles to $F800-$FFFF go to the block's top 2 KB
 NB_HOLE_RO      = $40                  ; HOLE: CPU writes into the hole are dropped
 
-NB_IRQ_VIA      = $40                  ; IRQL bit 6, ID 6: the serial card (its VIA, or the stand-in 6551); 0 = interrupting
+NB_IRQ_VIA      = $40                  ; IRQL bit 6, ID 6: the serial card (its UARTs, LPT or VIA); 0 = interrupting
 NB_IRQ_VIDEO    = $02                  ; IRQH bit 1, ID 9: the video card
 NB_IRQ_USB      = $08                  ; IRQH bit 3, ID B: the USB card
 NB_IRQ_DMA      = $01                  ; IRQH bit 0, ID 8: the DMA controller's terminal counts
@@ -100,18 +100,92 @@ NB_RTC_LOST     = $04                  ; RTCCTL: the DS3231's oscillator stopped
 NB_RTC_SET      = $02                  ; RTCCTL: write 1 to send SEC-YEAR to the DS3231 (reads 0)
 NB_RTC_BUSY     = $01                  ; RTCCTL: the bridge is talking to the DS3231
 
-; STAND-IN terminal: a 6551 in the serial card's block (module 6) until the
-; TL16C552A card exists.
-ACIA            = $C300
-ACIA_DATA       = ACIA + 0
-ACIA_STATUS     = ACIA + 1
-ACIA_CMD        = ACIA + 2
-ACIA_CTRL       = ACIA + 3
-ACIA_CMD_RXOFF  = $02                  ; CMD: the receiver's interrupt off
-ACIA_CMD_TXMASK = $0C                  ; CMD bits 3-2: the transmitter's control
-ACIA_CMD_TXOFF  = $08                  ; CMD bits 3-2 %10: its interrupt off, RTS low
+; The serial card (module 6, hw/design.md, "the serial and parallel card"):
+; a TL16C552A, two 16550-class UARTs at COM1 and COM2, each its eight
+; registers in a PC's order (COM1 + UART_LSR, say), and the LPT at LPT; then
+; the card's CPLD's own registers. The console is COM1, at 19,200 8-N-1.
+COM1            = $C300                ; COM1's eight registers: + UART_*
+COM2            = $C308                ; COM2's
+LPT             = $C310                ; the LPT's three: + LPT_*
+SER_DMASEL1     = $C320                ; stream 0's source: 0 none, 1 COM1 in, 2 COM1 out, 3 COM2 in, 4 COM2 out, 5 LPT
+SER_DMASEL3     = $C321                ; stream 1's
+SER_INTSTAT     = $C322                ; read only: which part interrupts, SER_INT_*
+SER_LPTCTL      = $C323                ; bit 0 AUTOSTROBE
+SER_DMASTREAM   = $C324                ; bit 0: the stream /DREQ follows (0 DMASEL1's, 1 DMASEL3's)
+SER_ID          = $C37F                ; the card's ID: SER_ID_V1
+SER_ID_V1       = $61                  ; module 6, revision 1
+SER_INT_COM1    = $01                  ; INTSTAT: COM1 interrupting
+SER_INT_COM2    = $02
+SER_INT_LPT     = $04
+SER_INT_VIA     = $08
+UART_RBR        = 0                    ; read: the receive FIFO's next byte
+UART_THR        = 0                    ; write: into the transmit FIFO
+UART_DLL        = 0                    ; with LCR's DLAB: the divisor's low byte (1,843,200 / 16 / divisor baud)
+UART_IER        = 1                    ; interrupt enables: UART_IER_*
+UART_DLM        = 1                    ; with LCR's DLAB: the divisor's high byte
+UART_IIR        = 2                    ; read: which interrupt (bit 0: none pending)
+UART_FCR        = 2                    ; write only: the FIFOs, UART_FCR_*
+UART_LCR        = 3                    ; the format: UART_LCR_*
+UART_MCR        = 4                    ; the modem lines: UART_MCR_*
+UART_LSR        = 5                    ; the line's status: UART_LSR_*
+UART_MSR        = 6                    ; the modem lines' status
+UART_SCR        = 7                    ; scratch
+UART_IER_DATA   = $01                  ; IER: a byte at the trigger, or the timeout
+UART_IER_THRE   = $02                  ; IER: the transmit FIFO empty
+UART_FCR_ON     = $01                  ; FCR: the FIFOs on (16 bytes each way)
+UART_FCR_RXRST  = $02                  ; FCR: the receive FIFO emptied (reads 0)
+UART_FCR_TXRST  = $04                  ; FCR: the transmit FIFO emptied
+UART_LCR_8N1    = $03                  ; LCR: 8 data bits, no parity, 1 stop bit
+UART_LCR_DLAB   = $80                  ; LCR: offsets 0 and 1 are the divisor latches
+UART_MCR_DTR    = $01                  ; MCR: DTR asserted
+UART_MCR_RTS    = $02                  ; MCR: RTS asserted
+UART_MCR_OUT2   = $08                  ; MCR: OUT2, which lets the UART's interrupt out
+UART_MCR_LOOP   = $10                  ; MCR: the internal loopback
+UART_LSR_DR     = $01                  ; LSR: a byte waiting
+UART_LSR_OE     = $02                  ; LSR: a byte lost to an overrun (cleared by reading LSR)
+UART_LSR_PE     = $04                  ; LSR: the top byte's parity wrong
+UART_LSR_FE     = $08                  ; LSR: its framing (no stop bit)
+UART_LSR_BI     = $10                  ; LSR: a break
+UART_LSR_ERR    = $1E                  ; LSR: OE, PE, FE and BI
+UART_LCR_FMT    = $3F                  ; LCR: the format's bits (data, stop, parity)
+UART_LSR_THRE   = $20                  ; LSR: the transmit FIFO empty
+UART_MSR_CTS    = $10                  ; MSR: CTS asserted
+UART_MSR_DSR    = $20                  ; MSR: DSR asserted (a far end connected)
+UART_FCR_T8     = $80                  ; FCR bits 7-6: the receive trigger at 8 bytes
+UART_FIFO       = 16                   ; each FIFO's bytes
+UART_DIV19200   = 6                    ; the divisor for 19,200 baud
+LPT_DATA        = 0
+LPT_STATUS      = 1
+LPT_CTRL        = 2
+LPT_ST_NBUSY    = $80                  ; status: the printer not BUSY
+LPT_ST_SLCT     = $10                  ; status: a printer on line (SLCT)
+LPT_ST_PE       = $20                  ; status: paper out (PE)
+LPT_ST_NERROR   = $08                  ; status: no error (ERROR not asserted)
+LPT_CT_STROBE   = $01                  ; control: STROBE
+LPT_CT_INIT     = $04                  ; control: INIT high (0 resets the printer)
+LPT_CT_SLIN     = $08                  ; control: SELECT IN asserted (nSelectIn low: the printer selected)
 
-; The serial card's W65C22S VIA, over the 6551's mirror: the joysticks on
+; The serial line's set-up, as the BIOS leaves it (SERINIT, the Woz Monitor
+; and the diagnostics' own): COM1 at 19,200 8-N-1, its FIFOs on, DTR, RTS and
+; OUT2, its interrupts off. No RAM, no stack. A. The FIFOs aren't emptied:
+; /RESET leaves them empty, and a key typed while the monitor comes back in
+; (START, then the WebUI's C806R; Break) is kept, as the 6551's held byte was.
+.macro SERSET
+                lda     #UART_LCR_DLAB
+                sta     COM1 + UART_LCR
+                lda     #UART_DIV19200
+                sta     COM1 + UART_DLL
+                stz     COM1 + UART_DLM
+                lda     #UART_LCR_8N1
+                sta     COM1 + UART_LCR
+                lda     #UART_FCR_ON
+                sta     COM1 + UART_FCR
+                lda     #UART_MCR_DTR | UART_MCR_RTS | UART_MCR_OUT2
+                sta     COM1 + UART_MCR
+                stz     COM1 + UART_IER
+.endmacro
+
+; The serial card's W65C22S VIA, at $C340 in its block: the joysticks on
 ; port A (1) and port B (2), bits 0-4, 0 = pressed. OODOS owns ACR, IER and
 ; IFR (hw/oolib.md, "The VIA is shared").
 VIA             = $C340

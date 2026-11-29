@@ -159,7 +159,7 @@ matches its ID on PS0–PS3 and decodes only A0–A6.
 | Block | ID | What answers |
 |---|---|---|
 | `$C000–$C2FF` | 0–5 | nothing: free IDs, no card (once RAM and ROM, which answer by address since B1) |
-| `$C300–$C37F` | 6 | the serial card: the 6551 stand-in, and the VIA at `$C340` ([chapter 9](09-serial-and-via.md)) |
+| `$C300–$C37F` | 6 | the serial card: the TL16C552A's COM1, COM2 and LPT, the card's registers, and the VIA at `$C340` ([chapter 9](09-serial-and-via.md)) |
 | `$C380–$C3FF` | 7 | the mass storage card ([chapter 10](10-storage.md)) |
 | `$C400–$C47F` | 8 | the DMA controller ([chapter 5](05-dma.md)) |
 | `$C480–$C4FF` | 9 | the video card ([chapter 6](06-video.md)) |

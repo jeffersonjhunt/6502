@@ -3837,42 +3837,68 @@ OODOS's own: CP/M 3 has no function 83 (OODOS's range, 72 on). It is OOLIB's fou
 #### Entry
 
 - Y = 85 (`O_SERIAL`).
-- X = 0: A is the operation, and it takes no parameters (`SR_STATUS` and `SR_FLUSH` are then COM1's).
+- X = 0: A is the operation, COM1's, and it takes no parameters: `SR_INFO`, `SR_STATUS` or `SR_FLUSH` only.
 - X not 0: A/X is the address of a parameter block in the program's memory, its +0 the operation and +1 the port
-  (0, COM1), as [function 80's](#bdos-80). The operations are oodos.inc's `SR_` names:
+  (0 COM1, 1 COM2), as [function 80's](#bdos-80); `SR_INFO` takes no port. The operations are oodos.inc's `SR_`
+  names:
 
-  | A or +0 | Name | The block, after +0 | What it does |
+  | A or +0 | Name | The block, after +1 | What it does |
   |---|---|---|---|
-  | 0 | `SR_INFO` | 2 bytes to fill (optional) | says which ports there are and the ring's size |
-  | 1 | `SR_STATUS` | +1 the port; 5 bytes to fill | says what waits in the port's ring, and what was lost |
-  | 2 | `SR_FLUSH` | +1 the port | empties the port's ring |
+  | 0 | `SR_INFO` | +1-3 to fill (optional) | says which ports there are, the ring's size and a FIFO's |
+  | 1 | `SR_STATUS` | +2-8 to fill | says what waits in the port's ring, what was lost, the modem lines, the line errors |
+  | 2 | `SR_FLUSH` | none | empties the port's ring |
+  | 3 | `SR_SETLINE` | +2-3 the divisor, +4 the format, +5 the flow control | sets the port's line |
+  | 4 | `SR_GETLINE` | +2-5 to fill | says the port's line |
+  | 5 | `SR_MODEM` | +2 `SM_DTR`, `SM_RTS` | sets DTR (and RTS, with flow control off) |
+  | 6 | `SR_READ` | none | a byte from the port's ring, if one waits |
+  | 7 | `SR_WRITE` | +2 the byte | a byte to the port, if it has room |
+
+  The divisor is of 115,200 (1.8432 MHz over 16): 1 is 115,200 baud, 6 is 19,200, 12 is 9,600; 0 is refused. The
+  format is the line control's bits 0–5 (`SL_5BITS` to `SL_8BITS`, `SL_2STOP`, `SL_PARITY` with `SL_EVEN` or
+  `SL_STICK`). The flow control is `SL_NONE` (0) or `SL_RTSCTS` (1).
 
 #### Exit
 
-- `SR_INFO`: A = the ports, a bit each (`SR_COM1`, `$01`: COM1 alone), X = the bytes a ring holds (255). With a
-  block: +1 and +2 the same.
-- `SR_STATUS`: A = the bytes waiting in the ring, X = the flags (`SF_STOPPED`, `$01`: the ring is full and the line's
-  receiver is stopped until a byte is read). With a block: +2 the bytes waiting, +3 the room left (255 less them),
-  +4–5 the overruns seen since the last flush (low byte first), +6 the flags. All read at one moment.
-- `SR_FLUSH`: A = 0, X = 0.
+- `SR_INFO`: A = the ports, a bit each (`SR_COM1` `$01`, `SR_COM2` `$02`; 0 with no serial card), X = the bytes a
+  ring holds (255). With a block: +1 and +2 the same, +3 a FIFO's bytes (16).
+- `SR_STATUS`: the bytes the chip's FIFO holds are taken into the ring first, so the count is all that waits. A =
+  the bytes waiting, X = the flags. With a block: +2 the bytes waiting, +3 the room left (255 less them), +4–5 the
+  overruns seen since the last flush (low byte first), +6 the flags (`SF_STOPPED` `$01`: the ring is full and the
+  receiver stopped until a byte is read; `SF_RTSHELD` `$02`: RTS held low, the ring nearly full; `SF_CTS` `$10`,
+  `SF_DSR` `$20`, `SF_RI` `$40`, `SF_DCD` `$80`: those lines asserted), +7 the line errors seen since the last
+  `SR_STATUS` with a block (`SF_OVERRUN` `$02`, `SF_PARITY` `$04`, `SF_FRAMING` `$08`, `SF_BREAK` `$10`; cleared as
+  told), +8 the transmit FIFO's room. All read at one moment. The register form doesn't return the errors, so it
+  doesn't clear them: a program polling with it finds them at its next block form.
+- `SR_FLUSH`, `SR_SETLINE`, `SR_GETLINE`: A = 0, X = 0. `SR_GETLINE` fills +2–3 the divisor, +4 the format, +5 the
+  flow control.
+- `SR_MODEM`: A = the modem lines now (`SF_CTS`, `SF_DSR`, `SF_RI`, `SF_DCD`), X = 0.
+- `SR_READ`: A = the byte and X = 0; or X = `$FF` with none waiting.
+- `SR_WRITE`: A = 0 the byte sent; 1 not (the transmit FIFO full, or CTS low while DSR is asserted with flow
+  control on). X = 0.
 - Y is not kept. The flags come back as they were before the call, the decimal flag clear.
 
 #### Errors
 
-A = X = `$FF`, and nothing done, for an operation past 2 or a port that isn't there (any but 0).
-[Function 80's](#bdos-80) `FT_INFO` says whether there is a receive buffer (`OA_SERIAL`, `$20`).
+A = X = `$FF`, and nothing done, for an operation past 7, a port but 0 or 1, no serial card (any operation but
+`SR_INFO`), an operation past 2 with X = 0, a divisor of 0 or a flow control past 1. [Function 80's](#bdos-80)
+`FT_INFO` says whether there is a receive buffer (`OA_SERIAL`, `$20`).
 
 #### Side effects
 
-- The ring is filled by OODOS's interrupt as bytes come: up to 255, kept in order until functions 3 or 1 (and the
-  console's look) take them ([chapter 4](04-console-devices-scb.md#the-serial-lines-receive-buffer)). Function 7
-  says whether one waits, 3 takes the next.
-- **The lost count** is the overruns the chip flagged, each at least one byte lost: they happen only while the ring
-  is full and the receiver stopped, or while interrupts are off longer than a character takes (3,729 cycles at
-  19,200 baud). It is counted as the chip's next byte is taken, so it shows after a read.
-- `SR_FLUSH` empties the ring, sets the lost count to 0, drops a byte the chip held, and starts the receiver if it
-  was stopped. The warm boot does the same at each program's end, and so does the BIOS's DEVINI for TTY.
-- None of the operations reads a byte.
+- Each port's ring is filled by OODOS's interrupt as bytes come: up to 255, kept in order until functions 3 or 1
+  (the console's look, through TTY), `SR_READ`, or TTY2's reads take them
+  ([chapter 4](04-console-devices-scb.md#the-serial-lines-receive-buffer)).
+- **Flow control** (RTS/CTS, on for COM1 by default, off for COM2): RTS drops when the ring's room falls to 48 and
+  rises again at 128, and around each Disk II field; a byte goes out only while CTS is asserted, when DSR says a far end is connected
+  (with DSR low, no cable or a 3-wire one, CTS isn't waited for). With it off,
+  `SR_MODEM` drives RTS.
+- **The lost count** is the overruns the chip flagged, each at least one byte lost: they happen only when the
+  chip's 16-byte FIFO is full, while the ring is full and the receiver stopped, or while a sender that doesn't
+  honour RTS outruns OODOS.
+- `SR_FLUSH` empties the ring and the FIFO, sets the lost count and the errors to 0, starts the receiver if it was
+  stopped, and raises RTS. The warm boot does the same at each program's end, and puts each port's line and flow
+  control back as CHRTBL has TTY and TTY2 (DEVICE sets their rates); so does the BIOS's DEVINI.
+- Nothing waits: a caller times itself out (`FT_DELAY`, or the event area's `EV_MS`).
 
 #### Cycles
 
@@ -3880,7 +3906,8 @@ Not measured. The interrupt's own cost is in [chapter 4](04-console-devices-scb.
 
 #### Since
 
-OODOS 0.15
+OODOS 0.15; laid out afresh in OODOS 0.23 (interface 22): COM2, the line, the modem lines, the errors, `SR_READ`
+and `SR_WRITE`.
 
 #### Status
 

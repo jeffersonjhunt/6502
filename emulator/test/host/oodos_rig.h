@@ -338,7 +338,7 @@ namespace oodos_rig
             cpu = std::make_unique<Cpu6502>(machine->bus(), Cpu6502::Model::W65C02S);
             machine->bus().reset();
             cpu->reset();
-            if (!until("BACKPLANE BIOS 0.24\r\\\r", ms(2000)))
+            if (!until("BACKPLANE BIOS 0.25\r\\\r", ms(2000)))
             {
                 std::printf("  the ROM BIOS didn't reach its monitor\n");
                 return;
@@ -350,11 +350,10 @@ namespace oodos_rig
         }
 
         BackplaneBridge &bridge() { return *machine->backplane_bridge(); }
-        /// The serial line's 6551 (the stand-in), and bytes on its paced line: one a period (`cycles`, 0:
-        /// CONTROL's rate, 3,729 at 19,200), whatever the chip has unread, so a byte not taken in time is
-        /// lost to an overrun (Acia6551::send_paced), where type() waits for each.
-        Acia6551 &acia() { return *machine->find_as<Acia6551>("terminal"); }
-        void serial_paced(const std::string &bytes, uint32_t cycles = 0) { acia().send_paced(bytes, cycles); }
+        /// The serial card's COM1 (0, the terminal) or COM2 (1): its paced line (UartChannel::send_paced: one
+        /// byte a period, 3,729 cycles at 19,200, whatever the FIFO holds, so a byte not taken in time is lost to
+        /// an overrun), where type() is the waiting sender, each key offered until taken.
+        UartChannel &com(unsigned n = 0) { return machine->serial_card()->com(n); }
         SdCard &sd() { return *machine->sd_card(); }
         uint8_t nb(unsigned reg) { return machine->bus().peek(static_cast<uint16_t>(NB + reg)); }
         uint8_t phys(uint32_t a) const { return machine->bus().peek_physical(a); }
@@ -409,9 +408,12 @@ namespace oodos_rig
                      : static_cast<unsigned char>(c) < 32 ? "^" + std::string(1, static_cast<char>(c + 64)) : std::string(1, c);
             std::printf("  the serial line's end:\n       %s\n", t.c_str());
         }
+        /// Where the serial line's output stood when type() last began: what came after it answers those keys.
+        size_t typed_at{0};
         /// Keys on the serial line, each offered until taken and echoed.
         void type(const std::string &keys)
         {
+            typed_at = out.size();
             for (const char k : keys)
             {
                 for (int i = 0; i < 2000 && !console->key(static_cast<uint8_t>(k)); ++i)
@@ -920,11 +922,12 @@ namespace oodos_rig
                 watch = before;
                 return hit || inside();
             }
-            /// After a ^C at the prompt (a warm boot): wait for the next prompt.
+            /// After a ^C at the prompt (a warm boot): wait for the next prompt, after where the output stood when
+            /// the ^C was typed (it can be out before type() returns: since OODOS 0.23 the console's output doesn't
+            /// hold the CPU a character time each, so a test-method change from "after type() returned").
             bool reprompt(const std::string &prompt = "A>", uint64_t budget = ms(3000))
             {
-                const size_t from = out.size();
-                return until(prompt, budget, from);
+                return until(prompt, budget, typed_at);
             }
 
             /// Type `line` and wait for a CR LF and `prompt` after its echo. @return all from the echo on

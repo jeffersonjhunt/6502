@@ -2,10 +2,11 @@
 ;  Written by Steve Wozniak in 1976
 ;
 ;  Ben Eater's serial version (eater/src/wozmon.s), ported to ca65 for the
-;  backplane: the 6551 is the stand-in terminal at $C300 (backplane.inc), the
-;  vectors belong to the BIOS, ECHO's transmit delay is stretched for the
-;  7.16 MHz clock, ECHO writes to the BIOS's screen too (video.s), and keys
-;  come from the serial line or the USB keyboard (input.s).
+;  backplane: the terminal is the serial card's COM1 at $C300 (backplane.inc),
+;  the vectors belong to the BIOS, ECHO waits on COM1's transmit FIFO (the
+;  6551's stuck flag needed a fixed delay), ECHO writes to the BIOS's screen
+;  too (video.s), and keys come from the serial line or the USB keyboard
+;  (input.s).
 
 .setcpu "65C02"
 .include "backplane.inc"
@@ -25,10 +26,7 @@ MODE  = $2B                            ; $00=XAM, $7F=STOR, $AE=BLOCK XAM
 IN    = $0200                          ; Input buffer
 
 WOZMON:
-                LDA     #$1F           ; 8-N-1, 19200 baud.
-                STA     ACIA_CTRL
-                LDA     #$0B           ; No parity, no echo, no interrupts.
-                STA     ACIA_CMD
+                SERSET                 ; COM1: 8-N-1, 19200 baud, no interrupts.
                 LDA     #$1B           ; Begin with escape.
 
 NOTCR:
@@ -182,20 +180,15 @@ PRHEX:
                 BCC     ECHO           ; Yes, output it.
                 ADC     #$06           ; Add offset for letter.
 
-; The W65C51N's transmit-empty flag is stuck, so wait out one character
-; instead: 10 bits at 19200 baud is 521 us, 3,730 cycles at 7.16 MHz. Three
-; passes of 256 x 5 cycles is 3,840. X is kept for the callers.
+; COM1's transmit FIFO: wait for it to be empty (THRE), then the character
+; into it, so ECHO costs a few cycles while the line keeps up and a character
+; time when it doesn't. A, X and Y are kept for the callers.
 ECHO:
                 JSR     VPUTC          ; The VGA screen (keeps A, X and Y).
                 PHA                    ; Save A.
-                PHX                    ; Save X.
-                STA     ACIA_DATA      ; Output character.
-                LDX     #$03           ; Outer passes.
-TXDELAY:        LDA     #$00           ; 256 inner loops.
-TXINNER:        DEC                    ; Decrement A.
-                BNE     TXINNER        ; Until A gets to 0.
-                DEX
-                BNE     TXDELAY
-                PLX                    ; Restore X.
+TXWAIT:         LDA     COM1 + UART_LSR
+                AND     #UART_LSR_THRE ; Transmit FIFO empty?
+                BEQ     TXWAIT         ; No: wait.
                 PLA                    ; Restore A.
-                RTS                    ; Return.
+                STA     COM1 + UART_THR ; Output character.
+ECHOED:         RTS                    ; Return.

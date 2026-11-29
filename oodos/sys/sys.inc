@@ -62,7 +62,8 @@ LINEBUF         = $0B00                ; function 10's line, 255 bytes
 PREVBUF         = $0C00                ; the previous line
 SYS_CLEAR_END   = $0D00
 RXBUF           = $0D00                ; COM1's receive ring (serial.s): 256 bytes, 255 usable;
-RXSIZE          = 256                  ;   $0E00 kept for COM2's. Not cleared: its indices (SYSBSS) are
+RXBUF2          = $0E00                ; COM2's, the same
+RXSIZE          = 256                  ;   COM2's at RXBUF2. Not cleared: its indices (SYSBSS) are
 .assert RXBUF >= SYS_CLEAR_END && RXBUF + 2 * RXSIZE <= ALV_BASE, error, "the rings are outside what cold boot clears and the ALVs"
 
 ; The SCB's fields (CP/M 3's offsets: the Programmer's Guide, Appendix A)
@@ -113,10 +114,12 @@ SCB_LEN         = $64
 DEV_CRT         = 0
 DEV_TTY         = 1
 DEV_LPT         = 2
-DEV_COUNT       = 3
+DEV_TTY2        = 3                    ; COM2 (OODOS 0.23)
+DEV_COUNT       = 4
 VEC_CRT         = $80
 VEC_TTY         = $40
 VEC_LPT         = $20
+VEC_TTY2        = $10                  ; (OODOS 0.23)
 
 ; Drives
 DRV_M           = 12                   ; M:, the RAM disk
@@ -168,7 +171,7 @@ DMA_CHUNK_B     = 2048
 CLK_FRAME       = VIDEO_IRQ_VBLANK     ; CLOCKS: the frame counter runs (VIDEO_IEN's bit, for crt.s)
 CLK_MS          = $02                  ; CLOCKS: the millisecond counter runs
 CLK_T1          = $04                  ; CLOCKS: the VIA's timer 1 is the program's (a VIA is there)
-OOLIB_IFACE     = 21                   ; OOLIB's interface version: function 80's FT_INFO (L2: 2, L3: 3, L4: 4, L4b: 5, L5a: 6, EV_SFLAGS: 7, video card revision 2: 8, 72's ROM BIOS version: 9, 75's diagnostics: 10, 75's Apple II mode by image: 11, 83's DM_BANK8 and WIN1H in the W1 contract: 12, 83's DM_VFILLW and the 640x480 colour layers: 13, 83's full-resolution pointer and SPRCTL cleared at the warm boot: 14, 15 adds nothing a program uses, 85's serial receive buffer and EV_RXCNT: 16, 78's random source, FC_T1 and FT_CLOCK: 17, 82 renumbered for the sound card as a device, OODOS 0.17: 18, functions 51, 82 and 83 no longer reach blocks 58-63, the media and CCP blocks, OODOS 0.19: 19, the event area's EV_MS written by north bridge revision 4's mirror, no tick interrupt without a hook or a layout-2 area, FT_DELAY polled, OODOS 0.20: 20, 83's DM_MOVE and function 82's source endpoints, OODOS 0.22: 21)
+OOLIB_IFACE     = 22                   ; OOLIB's interface version: function 80's FT_INFO (L2: 2, L3: 3, L4: 4, L4b: 5, L5a: 6, EV_SFLAGS: 7, video card revision 2: 8, 72's ROM BIOS version: 9, 75's diagnostics: 10, 75's Apple II mode by image: 11, 83's DM_BANK8 and WIN1H in the W1 contract: 12, 83's DM_VFILLW and the 640x480 colour layers: 13, 83's full-resolution pointer and SPRCTL cleared at the warm boot: 14, 15 adds nothing a program uses, 85's serial receive buffer and EV_RXCNT: 16, 78's random source, FC_T1 and FT_CLOCK: 17, 82 renumbered for the sound card as a device, OODOS 0.17: 18, functions 51, 82 and 83 no longer reach blocks 58-63, the media and CCP blocks, OODOS 0.19: 19, the event area's EV_MS written by north bridge revision 4's mirror, no tick interrupt without a hook or a layout-2 area, FT_DELAY polled, OODOS 0.20: 20, 83's DM_MOVE and function 82's source endpoints, OODOS 0.22: 21, the serial card's TL16C552A: DEVICE's TTY baud rate, then COM2, function 85 laid out afresh and LST: on the LPT, OODOS 0.23: 22)
 OOLIB_AREAS     = $2F                  ; the service areas there are (FT_INFO's): frame and timing (80),
                                        ; input (81), sound (82), DMA and loading (83), the serial line (85)
 EVON_L2         = $80                  ; EVON: a layout-2 area open (1: layout 1)
@@ -183,6 +186,7 @@ C62_CLK         = 0                    ;     CLKINIT, the clocks
 C62_BINIT       = 2                    ;     BINIT (its screen cleared by DMAGO)
 C62_MFMT        = 4                    ;     MFORMAT (M:'s directory, by COPY and DMAGO)
 C62_PUT         = 6                    ;     COLDCH to the console (its scroll by DMAGO)
+R62_DEAF        = 8                    ;   DEAFEN: ID 6 with no serial card (irq.s)
 DRV_HEAD        = $8000                ; a driver block's head in W2: JMP (its table,X) (CALL61, CALLDSK)
 D2_INIT         = 0                    ; irq.s's CALLDSK: disk2.s's D2TAB, D2INIT (block 30)
 D2_START        = 2                    ;   D2START, drive D2DRV
@@ -201,10 +205,13 @@ R61_BELL        = 12                   ;   SBELL: the console's bell (crt.s's BE
 R61_HKON        = 14                   ;   a debug build's HKON and HOOKCOST: a hook's cycles
 R61_HKCOST      = 16                   ;   counted (irq.s)
 
-; The serial line (serial.s): the 6551's status bits, RXFLG's
-ACIA_OVRN       = $04                  ; STATUS: a byte lost (cleared by reading data)
-ACIA_RDRF       = $08                  ; STATUS: a byte received
-RX_STOPPED      = ACIA_CMD_RXOFF       ; RXFLG: the ring full, the receiver's interrupt off
+; The serial line (serial.s): RXFLG's, and the ring's flow control
+RX_STOPPED      = $80                  ; RXFLG: the ring full, COM1's data interrupt off (bit 7: BIT tests it)
+RX_RTSHELD      = $02                  ; RXFLG: RTS held low, the ring's room at RX_LOW or less
+RX_LOW          = 48                   ; room at which RTS drops: the sender's FIFO, ours, a margin
+RX_HIGH         = 128                  ; room at which it rises again
+SER_FCR         = UART_FCR_ON | UART_FCR_T8 ; COM1's FCR under OODOS: the FIFOs on, the trigger 8 bytes
+SER_MCR         = UART_MCR_DTR | UART_MCR_RTS | UART_MCR_OUT2 ; COM1's MCR, RTS not held
 
 ; Block 62's routine `target` from block 60 or 61 (the BDOS's or the BIOS's
 ; code: not W3), with W3 on block 62 for the call and back after. Uses A.

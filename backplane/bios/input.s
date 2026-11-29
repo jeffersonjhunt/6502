@@ -25,10 +25,10 @@ KINIT:
 @done:          RTS
 
 KEYHIT:
-                LDA     ACIA_STATUS
-                AND     #$08           ; a serial key?
+                LDA     COM1 + UART_LSR
+                AND     #UART_LSR_DR   ; a serial key?
                 BEQ     @usb
-                LDA     ACIA_DATA
+                LDA     COM1 + UART_RBR
                 SEC
                 RTS
 @usb:           LDA     USB_ID         ; a USB card (read each time: no zero page in the loop)
@@ -45,8 +45,8 @@ KEYHIT:
 ; The monitor's wait: the same, inline, so the loop is code and I/O reads only
 ; (the panel's lamps and the bus trace show it plainly).
 GETKEY:
-@poll:          LDA     ACIA_STATUS
-                AND     #$08
+@poll:          LDA     COM1 + UART_LSR
+                AND     #UART_LSR_DR
                 BNE     @serial
                 LDA     USB_ID
                 CMP     #USB_ID_V1
@@ -54,7 +54,7 @@ GETKEY:
                 LDA     USB_KEY
                 BPL     @poll
                 JMP     TAKE
-@serial:        LDA     ACIA_DATA
+@serial:        LDA     COM1 + UART_RBR
                 RTS
 
 ; A = KEY with the strobe set: clear it, drop bit 7, make letters capitals.

@@ -36,8 +36,8 @@ Each line of `backplane.machine` is a part of the OO-1:
 | `ram 00000-3FFFF name=ram_a` to `ram_d` | the RAM card, 1 MB at physical `$000000–$0FFFFF`, in four lines, RAM A–D, 256 KB each. Memory answers by address, so the lines carry no `module=` since B2 (*proposed*, [the 24-bit bus](#the-24-bit-bus)) |
 | `flash 00000-7FFFF space=flash name=rom_a bios.rom` | ROM A, the 512 KB flash, two chips that can be written ([below](#the-flash)), from the BIOS's image: memory `$F00000–$F7FFFF`. Its blocks 0–5, erased in `bios.rom`, take the IIe images and sets from `--apple-rom` and `--apple-chars` (since B5, *proposed*) |
 | `flash 80000-FFFFF space=flash name=rom_b -` | ROM B, the game cartridge, memory `$F80000–$FFFFFF`, two chips as ROM A: `-` is erased flash, all `$FF`. Before B5 both were `rom` lines, and `--apple-rom` filled ROM B |
-| `acia6551 300-37F space=io … irq` | the 6551 stand-in, mirrored through the serial card's block ([chapter 9](09-serial-and-via.md#the-stand-in-6551)) |
-| `via6522 340-34F space=io … irq` | the serial card's VIA, over the 6551's mirror: where two lines overlap, the later one answers |
+| `serial 300-37F space=io … irq drq wait=1` | the serial card: its TL16C552A (COM1, COM2, LPT), its CPLD's registers and ID, one wait state an access; `com1=nocable` or `com2=nocable` a port with no cable (its modem lines deasserted), `lpt=nocable` or `lpt=paperout` the LPT's status with a bare cable or a printer out of paper, `lpt=selectin` a printer that honours SELECT IN ([chapter 9](09-serial-and-via.md#com1-com2-and-lpt)) |
+| `via6522 340-34F space=io … irq` | the serial card's VIA, in its block with no wait: where two lines overlap, the later one answers |
 | `joyports … via=via` | the two joysticks, on the VIA's PA0–PA4 and PB0–PB4 ([chapter 9](09-serial-and-via.md#the-joysticks)) |
 | `sd 380-3FF … irq drq` | the mass storage card, its DMA request on /DREQ, served by channel 0 (CARD `$07`) ([chapter 10](10-storage.md)) |
 | `dma 400-47F … irq` | the DMA controller ([chapter 5](05-dma.md)) |
@@ -98,8 +98,8 @@ the code is right.
 Status: **emulated**
 
 The terminal app, `emulator` ([`apps/emu/main.cpp`](../../emulator/apps/emu/main.cpp)), runs a machine in a
-terminal. Whatever the machine names `terminal` is the host's terminal: on the OO-1 that is the 6551 stand-in, so
-the terminal is the serial line. The app has no USB keyboard, no joystick and no front panel, and it shows the video
+terminal. Whatever the machine names `terminal` is the host's terminal; on the OO-1, which names none, it is the
+serial card's COM1, the serial line. `--lpt FILE` puts a printer on the card's LPT, its bytes appended to the file. The app has no USB keyboard, no joystick and no front panel, and it shows the video
 card's picture only at the end, with `--screen`.
 
 | Option | What it does |
@@ -156,7 +156,7 @@ same core in the page, compiled to WebAssembly: a `Session`
   but the DS3231 keeps its time on its battery, and the disks, the SD card, the joysticks and the panel's switches
   stay as they were.
 - **The screen** is Terminal, the serial line, or Display, the video card's picture (the IIe's in Apple II mode).
-  On Terminal the keyboard types on the 6551, in the visitor's own layout. On Display it is the USB card's
+  On Terminal the keyboard types on COM1, in the visitor's own layout. On Display it is the USB card's
   keyboard, a US layout, Pause/Break and Ctrl-Delete included, and the mouse is the USB card's over the picture
   ([chapter 8](08-usb.md)).
 - **Gamepads** drive the VIA's joysticks, each taking the lowest free stick. Keys can drive them too, once Settings
@@ -268,8 +268,6 @@ Status: **proposed**
 
 The design has these, and the emulator doesn't:
 
-- **The TL16C552A:** COM1, COM2 and LPT, and the serial card's DMASEL, INTSTAT, LPTCTL and ID
-  ([chapter 9](09-serial-and-via.md#com1-com2-and-lpt)). A 6551 stands in.
 - **The VIA's user port,** and its shift register ([chapter 9](09-serial-and-via.md#the-user-port)).
 - **The bus spy** ([chapter 3](03-boot.md#the-bus-spy)). `bootsel` and `--load` stand in for it.
 - **Turbo,** the CPU at ÷1 ([chapter 11](11-north-bridge-and-rtc.md#turbo)).
@@ -307,15 +305,13 @@ emulator; each link goes to the note.
   - /BOOTSEL is the machine file's `northbridge backplane bootsel`, and an image loaded into RAM stands in for the
     bus spy's ([Booting from RAM](03-boot.md#booting-from-ram-bootsel)).
 - **Interrupts** ([chapter 4](04-interrupts.md))
-  - There is no INTSTAT: `$C322` is the 6551's mirror, so a handler tells the VIA by its IFR
-    ([The serial card's INTSTAT](04-interrupts.md#the-serial-cards-intstat)).
   - Pause/Break comes only from the WebUI. The terminal app has no USB keyboard, so there Break comes only from the
     console card ([Pause/Break](04-interrupts.md#pausebreak)).
 - **DMA** ([chapter 5](05-dma.md))
   - The SD, video and sound cards' requests reach /DREQ (`drq` on their lines), and channels 0, 1 and 2 serve
     them by their reset CARD; the sound card asks while a transfer into its DATA is open and has room
-    ([`$C507`](07-sound.md#reg-c507)). The USB card's request isn't wired, and the serial card, a 6551 standing in,
-    has no DMA ([Transfers for a card](05-dma.md#transfers-for-a-card), [`$C40C`](05-dma.md#reg-c40c)).
+    ([`$C507`](07-sound.md#reg-c507)). The USB card's request isn't wired. The serial card's request is (`drq`), its stream chosen by DMASTREAM;
+    nothing in OODOS uses it yet ([Transfers for a card](05-dma.md#transfers-for-a-card), [`$C40C`](05-dma.md#reg-c40c)).
 - **Video** ([chapter 6](06-video.md))
   - A whole sprite table copied by DMA takes about 143 µs, at two cycles a byte, where hw/design.md says about
     72 µs ([Sprites](06-video.md#sprites)). With WIDE (*proposed*, B4), two cycles a word, it takes about 72 µs, but
@@ -340,13 +336,14 @@ emulator; each link goes to the note.
   - The 558 is timed in software. A keyboard and a mouse are always there, so DEVICES reads `$03` and ISR's device
     bit is never set. The FIFO's DRQ reaches no channel ([Proposed](08-usb.md#proposed)).
 - **Serial and the VIA** ([chapter 9](09-serial-and-via.md))
-  - A 6551 stands in for the TL16C552A, mirrored through the block, so `$C37F` reads its CTRL, not an ID
-    ([COM1, COM2 and LPT](09-serial-and-via.md#com1-com2-and-lpt), [`$C303`](09-serial-and-via.md#reg-c303)).
-  - The 6551 sends a byte at once. Its character time from the terminal, parity, framing errors, echo mode and
-    modem lines aren't modelled; the overrun and the character time are, on the tests' paced line only ([The stand-in 6551](09-serial-and-via.md#the-stand-in-6551),
-    [`$C302`](09-serial-and-via.md#reg-c302)).
-  - The 6551 doesn't hear /RESET: only a power-on sets its CMD and CTRL
-    ([The stand-in 6551](09-serial-and-via.md#the-stand-in-6551)).
+  - A byte COM1 sends reaches the host as it is written; THRE, TEMT and the FIFO's room still follow the line's
+    rate. The terminal's keys arrive at once, waiting while the FIFO is full or RTS is low; the tests' paced line
+    sends a byte a character time whatever the chip holds ([COM1](09-serial-and-via.md#reg-c300)).
+  - COM2 has no host connection yet; loopback works. The second wait state for back-to-back accesses isn't
+    modelled, and the CPLD's own registers take the chip's wait ([COM1, COM2 and
+    LPT](09-serial-and-via.md#com1-com2-and-lpt)).
+  - Break generation beyond LCR's bit, PE and ERROR changing, and the LPT's input modes past the direction bit
+    aren't modelled ([LPT](09-serial-and-via.md#reg-c310)).
   - The VIA's shift register is a plain byte, and its flag is never set ([`$C34A`](09-serial-and-via.md#reg-c34a)).
   - CA1, CA2, CB1 and CB2 aren't connected, and latching the ports' inputs is stored and does nothing
     ([The shift register and the control lines](09-serial-and-via.md#the-shift-register-and-the-control-lines)).
@@ -402,8 +399,8 @@ emulator; each link goes to the note.
     has them kept quiet while AMODE is high. The DMA controller is reset with them, and nothing can start it again
     ([In Apple II mode](04-interrupts.md#in-apple-ii-mode), [DMA in Apple II mode](05-dma.md#apple-ii-mode),
     [The /RESET pulse](13-apple-ii-mode.md#the-reset-pulse)).
-  - The 6551 keeps its CMD through that pulse, so with its receive interrupt on, a byte arriving pulls /IRQ in the
-    mode. The monitor's `$0B` has it off ([In Apple II mode](04-interrupts.md#in-apple-ii-mode),
+  - The serial card's TL16C552A is reset by that pulse too (the owner's answer, 2026-11-28), so neither UART can
+    interrupt in the mode ([In Apple II mode](04-interrupts.md#in-apple-ii-mode),
     [The /RESET pulse](13-apple-ii-mode.md#the-reset-pulse)).
   - A write to an odd language-card address only starts the count of reads again. hw/design.md has it clear the
     write enable too ([The language card](13-apple-ii-mode.md#the-language-card)).
@@ -453,8 +450,8 @@ Not bugs, but what BIOS 0.13 does, and 0.14 as well, which a program run from th
 - **The SD card's ERR is set under the monitor** after a power-on with a card that has no `/BOOT.BIN`, from the
   BIOS's MOUNT, and ISR's bit 0 is set after any of the BIOS's commands
   ([What the BIOS leaves](10-storage.md#what-the-bios-leaves)).
-- **The 6551's receive interrupt is off** under the monitor (CMD `$0B`), and stays off into Apple II mode
-  ([The stand-in 6551](09-serial-and-via.md#the-stand-in-6551)).
+- **COM1's interrupts are off** under the monitor (IER 0), and /RESET clears both UARTs' on the way into Apple II
+  mode ([COM1](09-serial-and-via.md#reg-c300)).
 - **A breakpoint on `$BD1A5` is turned off by every reset,** since BIOS 0.14: it is the ROM
   diagnostics' own P3 address, and the BIOS clears BPCTRL only for it ([Reset](12-front-panel.md#reset)).
 

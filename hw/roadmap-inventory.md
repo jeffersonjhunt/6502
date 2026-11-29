@@ -55,12 +55,15 @@ nothing is wrong.
 decision. Size: S. Where: hw/oolib.md:1501 (1); memory video-rev2.md. 1.0: rec (it is the meaning of an interface).
 
 **O8. OODOS's memory is nearly full.** Free: block 60 285 bytes, block 62 (RES) 192, common memory 61, SYSBSS 26;
+*(OODOS 0.23, 2026-11-28: function 85 moved to BDOS2, block 60 145 bytes freer; block 62's code 1,231 bytes fuller
+for the serial card's driver)*
 zero page full. The next BDOS feature has to go to BDOS2 (block 62) or move code out of block 60. Status: a risk.
 Deps: <- O3, O9, G1, anything new in the BDOS. Size: M when it bites. Where: hw/oodos.md:7290-7295. 1.0: no, but
 every pre-1.0 item pays for it.
 
-**O9. AUX: / function 85 on the TL16C552A.** Soft baud, RTS/CTS, COM2, LPT. Today's receive buffer is built on the
-6551 stand-in, with only four chip routines. Status: planned ("comes with its card"). Deps: -> H1; <- G1's flow
+**O9. AUX: / function 85 on the TL16C552A.** Soft baud, RTS/CTS, COM2, LPT. Status: **done 2026-11-28** (OODOS
+0.23, interface 22, roadmap phase 2 step 5): the receive buffer on the TL16C552A, function 85 laid out afresh, TTY2,
+LST: on the LPT. Deps: -> H1; <- G1's flow
 control, B5. Size: M. Where: hw/oodos.md:6505, :6591-6606, :6623; Tech Ref chapter 9. 1.0: rec (function 85 should
 freeze on the real chip).
 
@@ -88,7 +91,8 @@ Status: design draft. Deps: -> the 65C816 decision (H26), a GUI. Size: L. Where:
 **G1. ON COM(n) on OODOS's receive buffer.** TRPOLL tests EV_RXCNT. Also LOC and LOF on the buffer, "Com buffer
 overflow" from SR_STATUS, and OPEN "COM1:" taking TTY out of CONIN:. Today ON COM(n) and COM(n) ON/OFF/STOP set the
 flag, but nothing raises the trap. Status: planned, unblocked since OODOS 0.15 (function 85). Deps: -> function 85
-(built), P4 room (G9), optionally H1/O9; <- O1. Size: M. Where: hw/oodos.md:6081-6085, :6629-6634, :6475;
+(built), P4 room (G9), H1/O9 (done 2026-11-28: SR_SETLINE for OPEN "COMn:", SR_STATUS's errors for its
+overflow and device errors, SR_READ and SR_WRITE for COM2); <- O1. Size: M. Where: hw/oodos.md:6081-6085, :6629-6634, :6475;
 oodos/gwbasic/p7/event.s:19, p4/giocom.s:38, p3/gwsts.s:450; ledger.txt:949. 1.0: yes (the owner, 2026-11-21).
 
 **G2. SCREEN 13 on bitmap 640.** Status: planned for 7g. It needs more than a table entry, because modes are picked
@@ -167,8 +171,8 @@ chapter 8 ("a gamepad: proposed"). 1.0: no.
 
 Emulator:
 
-**H1. A TL16C552A serial card model to replace the 6551 stand-in**, with INTSTAT (`$C322` is still the 6551's
-mirror) and COM2/LPT. No real OO-1 has a 6551. Status: not started. Deps: <- O9, B5, G1's flow control. Size: M-L.
+**H1. A TL16C552A serial card model to replace the 6551 stand-in**, with INTSTAT and COM2/LPT. No real OO-1 has
+a 6551. Status: **done 2026-11-28** (`tl16c552a.h`, `serial_card.h`; the backplane's 6551 removed, Eater's kept). Deps: <- O9, B5, G1's flow control. Size: M-L.
 Where: hw/design.md:4724-4731; hw/oodos.md:6505; memory no-superseded-hardware.md. 1.0: rec.
 
 **H2. Turbo (÷1, MODE_TURBO): kept, not modelled.** Superseded by the 8.18 MHz clock (decided): at the switch
@@ -286,7 +290,8 @@ docs/oo1-technical-reference/README.md:34-38; memory video-rev2.md (H DONE line)
 function, command or register is unwritten. Size: S. Where: docs/oodos-programmers-guide/README.md:33-35;
 docs/README.md:27-30. 1.0: no.
 
-**B4. Technical Reference chapter 9 (serial)**, rewritten for the TL16C552A when H1 lands. The 8.18 MHz clock
+**B4. Technical Reference chapter 9 (serial)**, rewritten for the TL16C552A when H1 lands. *Unblocked and the
+serial part done with H1 (2026-11-28); the clock's part waits for step 6.* The 8.18 MHz clock
 (decided) touches chapters 1, 5, 6, 9, 10, 11, 14 and 15, which name 7.16 MHz (hw/clock-8mhz.md, "What changes
 where"), with the emulator's switch. Deps: -> H1, the clock's switch (roadmap phase 2, step 6). Size: M. Where: docs/oo1-technical-reference/README.md row 9.
 1.0: rec (with H1).

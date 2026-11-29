@@ -105,11 +105,11 @@ TEST(function_80_says_oolib_s_version_and_72_keeps_its_10_bytes)
     CcpRig r;
     REQUIRE(r.ok);
     const std::string o = r.go("l1test.com", " I");
-    CHECK_EQ(field(o, "INFO"), std::string("15 2F"));        // interface 21 (83's DM_MOVE), frame and timing, input, sound, DMA, serial
-    CHECK_EQ(field(o, "INFOB"), std::string("152F0702"));    // both clocks and FC_T1 (a VIA), layouts to 2
+    CHECK_EQ(field(o, "INFO"), std::string("16 2F"));        // interface 22 (the serial card), frame and timing, input, sound, DMA, serial
+    CHECK_EQ(field(o, "INFOB"), std::string("162F0702"));    // both clocks and FC_T1 (a VIA), layouts to 2
     const std::string v = field(o, "VER");
     CHECK_EQ(v.size(), size_t{24});
-    CHECK_EQ(v.substr(0, 4), std::string("0016"));            // OODOS 0.22 (question 15)
+    CHECK_EQ(v.substr(0, 4), std::string("0017"));            // OODOS 0.23 (question 15)
     CHECK_EQ(v.substr(20), std::string("EEEE"));              // 10 bytes, as on main: 11 and 12 untouched
 }
 
@@ -398,7 +398,7 @@ TEST(an_interrupt_oodos_doesnt_answer_is_turned_off)
     REQUIRE(r.ok);
     Span s(r);
     const std::string o = r.go("l1test.com", " E");
-    CHECK_EQ(field(o, "ALIVE"), std::string("15 2F")); // FT_INFO answers: OOLIB 21, frame and timing, input, sound, DMA and serial
+    CHECK_EQ(field(o, "ALIVE"), std::string("16 2F")); // FT_INFO answers: OOLIB 22, frame and timing, input, sound, DMA and serial
     CHECK_EQ(field(o, "VIEN VIER"), std::string("01 80")); // vertical blank alone; none of the VIA's (N9: the tick is the bridge's)
     CHECK_EQ(r.machine->bus().peek(VIA_IER), 0x80);
     s.check("through it", 1);
@@ -422,45 +422,6 @@ TEST(a_scrolling_screen_loses_no_tick)
     CHECK_EQ(r.row(28), std::string(""));
     CHECK_EQ(r.row(27), std::string("SCROLL"));
     s.check("120 lines scrolled", 1);
-}
-
-/// backplane.machine without the VIA (and the joysticks on it): the 6551 answers all of $C300-$C37F.
-static std::string no_via_machine()
-{
-    std::string text = read_text(EMU_MACHINE_DIR "/backplane.machine");
-    for (const char *line : {"\nvia6522 ", "\njoyports "})
-    {
-        const size_t at = text.find(line);
-        if (at == std::string::npos)
-            return {};
-        text.erase(at + 1, text.find('\n', at + 1) - at);
-    }
-    return text;
-}
-
-TEST(without_the_via_the_6551_s_interrupt_is_served_and_its_key_kept)
-{
-    // No VIA: ID 6's interrupt is the 6551's, its registers mirrored where the VIA's would be. (Since N9 the
-    // millisecond clock is the bridge's, so it runs: FC_MS with the frame clock.) A program turns its receive interrupt on (OODOS's own since the serial receive
-    // buffer, so on already) and reads a key: the dispatcher mustn't take the VIA's paths (they would write
-    // the 6551's command and status at $C34E and $C34D, and read its data at $C344 as timer 1's), but take
-    // the key into the serial line's ring for function 1, the receiver's interrupt left on.
-    const std::string text = no_via_machine();
-    REQUIRE(!text.empty());
-    CcpRig r({}, text);
-    REQUIRE(r.ok);
-    REQUIRE(r.phys(SYS_BLOCK_PHYS + sym("CLOCKS")) == 0x03); // the frame clock, and the bridge's ms (N9)
-    const size_t from = start(r, "l1test.com", " R");
-    CHECK(r.calls(1)); // function 1, C_READ
-    r.type("Q");
-    CHECK(r.until("\r\nA>", ms(2000), from));
-    const std::string o = r.out.substr(from);
-    CHECK_EQ(field(o, "KEY"), std::string("51 00"));
-    CHECK(!field(o, "CMD").empty() && (hx(field(o, "CMD").substr(0, 2)) & 0x02) == 0); // OODOS's: on
-    CHECK(ms_count(r) > 0u); // the bridge's tick, no VIA needed
-    const std::string d = r.cmd("dir m:"); // the serial line still both ways: echoed, answered, prompted
-    CHECK(d.find("dir m:\r\n") == 0);
-    CHECK(d.size() > 12 && d.substr(d.size() - 4) == "\r\nA>");
 }
 
 TEST(the_tick_is_the_bridge_s)

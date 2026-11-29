@@ -27,7 +27,7 @@ A program that uses these services asks first, once: function 80's `FT_INFO`, wi
         jsr     BDOS            ; A = OOLIB's interface version, X = the service areas
 ```
 
-A is OOLIB's interface version: 1 from L1, 2 from L2, 3 from L3, 4 from L4, 5 from L4b (function 82's hold, go and volume), 6 from L5a (the mailbox's stamp), 7 from OODOS 0.8 (`EV_SFLAGS`; the hold, the stamp and `EV_SFLAGS` went at 18), 8 from OODOS 0.9 (the video card: function 83's card operations and the W1 contract on the aperture, [below](#video-memory)), 9 from OODOS 0.10 ([function 77](07-function-reference.md#bdos-77), the ROM BIOS's version: from 9 the number marks OODOS's own additions a program needs to detect too), 10 from OODOS 0.10 ([function 75](07-function-reference.md#bdos-75)'s A = 2, the ROM's diagnostics), 11 from OODOS 0.11 (function 75's A = 3, Apple II mode with ROM A's image X), 12 from OODOS 0.11 (function 83's `DM_BANK8` and WIN1H in the W1 contract, [below](#video-memory)), 13 from OODOS 0.12 (function 83's `DM_VFILLW` and the 640x480 colour layers), 14 from OODOS 0.13 (the full-resolution pointer), 15 from OODOS 0.14 (nothing a program uses), 16 from OODOS 0.15 ([function 85](07-function-reference.md#bdos-85), the serial line's receive buffer, and the event area's `EV_RXCNT`, [below](#the-serial-line)), 17 from OODOS 0.16 ([function 78](07-function-reference.md#bdos-78), the random source, `FC_T1` and `FT_CLOCK`), 18 from OODOS 0.17 (sound card revision 3: function 82 numbered afresh, [below](#sound)); each step that adds to the services
+A is OOLIB's interface version: 1 from L1, 2 from L2, 3 from L3, 4 from L4, 5 from L4b (function 82's hold, go and volume), 6 from L5a (the mailbox's stamp), 7 from OODOS 0.8 (`EV_SFLAGS`; the hold, the stamp and `EV_SFLAGS` went at 18), 8 from OODOS 0.9 (the video card: function 83's card operations and the W1 contract on the aperture, [below](#video-memory)), 9 from OODOS 0.10 ([function 77](07-function-reference.md#bdos-77), the ROM BIOS's version: from 9 the number marks OODOS's own additions a program needs to detect too), 10 from OODOS 0.10 ([function 75](07-function-reference.md#bdos-75)'s A = 2, the ROM's diagnostics), 11 from OODOS 0.11 (function 75's A = 3, Apple II mode with ROM A's image X), 12 from OODOS 0.11 (function 83's `DM_BANK8` and WIN1H in the W1 contract, [below](#video-memory)), 13 from OODOS 0.12 (function 83's `DM_VFILLW` and the 640x480 colour layers), 14 from OODOS 0.13 (the full-resolution pointer), 15 from OODOS 0.14 (nothing a program uses), 16 from OODOS 0.15 ([function 85](07-function-reference.md#bdos-85), the serial line's receive buffer, and the event area's `EV_RXCNT`, [below](#the-serial-line)), 17 from OODOS 0.16 ([function 78](07-function-reference.md#bdos-78), the random source, `FC_T1` and `FT_CLOCK`), 18 from OODOS 0.17 (sound card revision 3: function 82 numbered afresh, [below](#sound)), 19 from 0.19, 20 from 0.20, 21 from 0.22 (function 83's `DM_MOVE`), 22 from OODOS 0.23 (the serial card's TL16C552A: [function 85](07-function-reference.md#bdos-85) laid out afresh, COM2 and `EV_RXCNT2`, [below](#the-serial-line)); each step that adds to the services
 raises it. X has a bit for each service area OODOS has, one BDOS function each from 80: `OA_FRAME` (`$01`, 80, frame
 and timing), `OA_INPUT` (`$02`, 81, input), `OA_SOUND` (`$04`, 82, sound), `OA_DMA` (`$08`, 83, DMA and loading)
 and `OA_SERIAL` (`$20`, 85, the serial line, since interface 16) now; `OA_VIDEO` (84) isn't needed (the program has its video memory whole) and stays unassigned. An OODOS without the services answers 80 as a
@@ -123,7 +123,7 @@ area:   .res    EV_LEN
 | +8–11 | `EV_FRAMES` | the frame counter |
 | +12 | `EV_VBGO` | the vertical-blank copies' go bits (L4, [below](#the-vertical-blank-slots)), 0 at the open |
 | +13 | `EV_RXCNT` | the serial line's bytes received (COM1's) while the area is open, modulo 256, 0 at the open (interface 16, [below](#the-serial-line)) |
-| +14 | `EV_RXCNT2` | kept for a second port, 0 |
+| +14 | `EV_RXCNT2` | the same for COM2 (interface 22) |
 | +15 | | reserved, 0 |
 
 - **The area must** be at least 16 bytes (`EV_LEN`; up to 256, given as 0), in one of W0–W2's 16 KB windows
@@ -340,7 +340,7 @@ registers. It asks OODOS, through function 82, and OODOS sends the card command 
 events. The card does the playing: once a tune, a block of notes or an effect is loaded and started, it costs the
 65C02 nothing.
 
-This is OOLIB's interface 21 (OODOS 0.22). Interface 18 (OODOS 0.17) numbered function 82 afresh; 19 keeps its
+This is OOLIB's interface 22 (OODOS 0.23; nothing here changed from 21). Interface 18 (OODOS 0.17) numbered function 82 afresh; 19 keeps its
 operations, and its loads, like function 51's segments, no longer reach blocks 58–63; 20 changes nothing here (the
 event area's counter is the north bridge's mirror); 21 adds function 83's `DM_MOVE`, the transfer framework. Before OODOS 1.0 a program ships with
 the OODOS it was built for and checks no version: `FT_INFO` reports the interface, it isn't a gate.
@@ -1031,10 +1031,12 @@ received bytes in a ring, and functions 3 and 7 read it ([chapter 4](04-console-
 - **The event area's +13, `EV_RXCNT`:** the bytes the ring has taken while the area is open, modulo 256, 0 at
   `FT_OPEN`, in every layout. It counts arrivals, not bytes waiting, so it stays right whoever reads them. A game or
   a terminal tests it with one load and a compare against its last copy; a change means something came, with no
-  BDOS call. +14 (`EV_RXCNT2`) is kept for a second port, 0.
-- **[Function 85](07-function-reference.md#bdos-85), `O_SERIAL`:** `SR_INFO` (the ports, the ring's size),
-  `SR_STATUS` (the bytes waiting, the room left, the overruns counted, whether the receiver is stopped) and
-  `SR_FLUSH` (the ring emptied).
+  BDOS call. +14 (`EV_RXCNT2`) counts COM2's the same (interface 22).
+- **[Function 85](07-function-reference.md#bdos-85), `O_SERIAL`** (laid out afresh in interface 22, the serial
+  card's TL16C552A): `SR_INFO` (the ports, the ring's size), `SR_STATUS` (the bytes waiting, the room left, the
+  overruns, the modem lines, the line errors since last asked), `SR_FLUSH`, `SR_SETLINE` and `SR_GETLINE` (the
+  rate, to 115,200, the format and RTS/CTS), `SR_MODEM` (DTR and RTS), and `SR_READ` and `SR_WRITE`, a byte with
+  no wait, on COM1 or COM2. The warm boot puts each port's line back.
 
 ```
         lda     area + EV_RXCNT

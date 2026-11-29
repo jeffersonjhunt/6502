@@ -424,16 +424,52 @@ DM_PAGEEND      = $1C00                ;   and +15-16, the page past its last (A
 DM_SLOTS        = 4                    ; DM_INFO's X
 DM_BUDGET       = 1024                 ; the slots' bytes, all four
 
-; Function 85's operations (X = 0: A is the operation; else A/X a block, +0
-; the operation, +1 the port). A = X = $FF for one that isn't, or a port
-; that isn't there; with no block, SR_STATUS and SR_FLUSH are COM1's.
-SR_INFO         = 0                    ; A = the ports (SR_COM1), X = the ring's size less 1 (255); a block +1, +2
-SR_STATUS       = 1                    ; A = bytes waiting, X = SF_*; a block +2 waiting, +3 room, +4-5 lost, +6 SF_*
-SR_FLUSH        = 2                    ; the ring emptied, the lost count 0, the receiver on; A = X = 0
-SR_OPS          = 3
-SR_COM1         = $01                  ; SR_INFO's ports: bit n port n (0, COM1)
-SR_PORTS        = 1                    ; the ports there are: 0 only
-SF_STOPPED      = $01                  ; SR_STATUS's flags: the ring full, the receiver stopped until a byte is read
+; Function 85's operations (OODOS 0.23, OOLIB interface 22: the serial card's TL16C552A; laid out afresh):
+; X = 0, A is the operation, COM1's (for SR_INFO, SR_STATUS and SR_FLUSH, as before); else A/X a block, +0
+; the operation, +1 the port (0 COM1, 1 COM2), its parameters after. A = X = $FF for an operation that isn't
+; one, a port that isn't fitted, or a value refused. Nothing waits: a caller times out itself (FT_DELAY, or
+; the event area's EV_MS). The warm boot puts each port's line back as CHRTBL has TTY and TTY2.
+SR_INFO         = 0                    ; A = the ports (SR_COM1 | SR_COM2; 0 no card), X = the ring's size less
+                                       ;   1 (255); a block +1 those, +2 that, +3 a FIFO's bytes (16)
+SR_STATUS       = 1                    ; the FIFO's bytes taken first; A = bytes waiting, X = SF_*; a block +2
+                                       ;   waiting, +3 room, +4-5 lost, +6 SF_*, +7 SF_OVERRUN.. (cleared when a block
+                                       ;   is told them; the register form keeps them),
+                                       ;   +8 the transmit FIFO's room
+SR_FLUSH        = 2                    ; the ring emptied, the lost count and errors 0, RTS up; A = X = 0
+SR_SETLINE      = 3                    ; +2-3 the divisor of 115,200 (1: 115,200, 12: 9,600; 0 refused), +4 LCR's
+                                       ;   bits 0-5 (SL_*), +5 flow (SL_NONE, SL_RTSCTS); A = X = 0
+SR_GETLINE      = 4                    ; the same, read back into +2-5; A = X = 0
+SR_MODEM        = 5                    ; +2 SM_DTR, SM_RTS (RTS by this only with flow off); A = the lines now
+                                       ;   (SF_CTS, SF_DSR, SF_RI, SF_DCD), X = 0
+SR_READ         = 6                    ; a byte, no wait: A = it and X = 0, or X = $FF with none waiting
+SR_WRITE        = 7                    ; +2 the byte, no wait: A = 0 sent, 1 not (no room, or CTS low while DSR
+                                       ;   is asserted, flow on); X = 0
+SR_OPS          = 8
+SR_COM1         = $01                  ; SR_INFO's ports: bit n port n
+SR_COM2         = $02
+SR_PORTS        = 2                    ; the ports there can be: 0 COM1, 1 COM2
+SF_STOPPED      = $01                  ; SR_STATUS's +6 (and X): the ring full, the receiver stopped till read
+SF_RTSHELD      = $02                  ;   RTS held low: the ring's room down to 48 (flow control on)
+SF_CTS          = $10                  ;   the modem lines, asserted (MSR's bits 4-7): CTS
+SF_DSR          = $20                  ;   DSR
+SF_RI           = $40                  ;   RI
+SF_DCD          = $80                  ;   DCD
+SF_OVERRUN      = $02                  ; SR_STATUS's +7, the errors seen since the last block SR_STATUS (or flush):
+SF_PARITY       = $04                  ;   a byte lost to the FIFO's overrun, a parity error, a framing
+SF_FRAMING      = $08                  ;   error, a break (LSR's bits 1-4)
+SF_BREAK        = $10
+SL_5BITS        = $00                  ; SR_SETLINE's +4, LCR's bits: the data bits (5-8)
+SL_6BITS        = $01
+SL_7BITS        = $02
+SL_8BITS        = $03
+SL_2STOP        = $04                  ;   two stop bits (1.5 with 5 data bits)
+SL_PARITY       = $08                  ;   parity on: odd,
+SL_EVEN         = $10                  ;   or even,
+SL_STICK        = $20                  ;   or stuck (mark with odd, space with even)
+SL_NONE         = 0                    ; its +5: no flow control
+SL_RTSCTS       = 1                    ;   RTS/CTS (COM1's at the warm boot)
+SM_DTR          = $01                  ; SR_MODEM's +2
+SM_RTS          = $02
 
 ; Function 78's operations (OODOS 0.16, interface 17; the random source on
 ; north bridge revision 3): X = 0, A is the operation; else A/X a block, +0

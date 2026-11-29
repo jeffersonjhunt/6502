@@ -21,7 +21,7 @@ difference; [chapter 14](14-emulator-notes.md#what-differs) has them all in one 
 | 6 [Video](06-video.md) | the VGA card, `$C480`: layers, sprites, the palette, video memory, interrupts, the splash | revision 2: the card's own 2 MB, the aperture, the data port |
 | 7 [Sound](07-sound.md) | the sound card as a device, `$C500`: command records, events, DATA by DMA, `.sid` tunes | |
 | 8 [USB](08-usb.md) | the keyboard, mouse, game port and speaker, `$C580` | other layouts, a gamepad, device events, the event FIFO on DMA, a real 558 |
-| 9 [Serial and the VIA](09-serial-and-via.md) | the 6551 stand-in at `$C300`, the VIA at `$C340` and the joysticks | COM1, COM2 and LPT; the user port |
+| 9 [Serial and the VIA](09-serial-and-via.md) | the TL16C552A's COM1, COM2 and LPT at `$C300`, the card's registers, the VIA at `$C340` and the joysticks | the user port |
 | 10 [Storage](10-storage.md) | the SD card, `$C380`: commands, FAT mounts, DMA; the Disk II in both modes, and how OODOS drives it | |
 | 11 [The north bridge and the clock](11-north-bridge-and-rtc.md) | the windows, VEC, MODE, STATUS, the wait states, the interrupt poll, the DS3231, `$C680` | turbo |
 | 12 [The front panel](12-front-panel.md) | the console card, `$C700`: switches, keys, lights, the breakpoint | the design's bus-cycle step, breakpoint cycle, EXAM and DEP on the bus, AMODE handling and ISR; the BE lamp; the ESP32's SPI header |

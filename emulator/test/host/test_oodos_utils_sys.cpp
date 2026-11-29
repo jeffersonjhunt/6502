@@ -293,7 +293,7 @@ namespace
     std::vector<std::string> names_lines()
     {
         return {"Physical Devices:", "I=Input,O=Output,S=Serial,X=Xon-Xoff",
-                pad("CRT     NONE IO", 21) + pad("TTY    19200 IOS", 21) + "LPT     NONE O"};
+                pad("CRT     NONE IO", 21) + pad("TTY    19200 IOS", 21) + "LPT     NONE O", "TTY2   19200 IOS"};
     }
     /// The SCB's vector (0 CONIN: to 4 LST:), as a word.
     unsigned vector(SysRig &r, unsigned v) { return r.scbv(0x22 + 2 * v) | r.scbv(0x23 + 2 * v) << 8; }
@@ -682,7 +682,7 @@ TEST(device_shows_the_devices_and_assignments_and_takes_a_line)
     for (const std::string &l : values_lines(r))
         all.push_back(l);
     all.push_back("");
-    CHECK(all[5] == "CONIN:  = CRT TTY" && all[7] == "AUXIN:  = TTY" && all[9] == "LST:    = LPT"); // cold boot's
+    CHECK(all[6] == "CONIN:  = CRT TTY" && all[8] == "AUXIN:  = TTY" && all[10] == "LST:    = LPT"); // cold boot's
     size_t from = r.out.size();
     r.type("device\r");
     REQUIRE(r.until("Enter new assignment or hit RETURN: ", ms(5000), from));
@@ -765,7 +765,8 @@ TEST(device_assigns_a_logical_device_to_physical_ones_or_null)
     same(run(r, "device lst:=null x"), "End of line expected");
     CHECK_EQ(vector(r, 4), 0u);
     CHECK(!succeeded(r));
-    same(run(r, "device names x"), lines({names_lines()[0], names_lines()[1], names_lines()[2], "End of line expected"}));
+    same(run(r, "device names x"), lines({names_lines()[0], names_lines()[1], names_lines()[2], names_lines()[3],
+                                          "End of line expected"}));
     same(run(r, "device tty extra"), "TTY    19200 IOS\r\nEnd of line expected");
 }
 
@@ -773,9 +774,9 @@ TEST(device_refuses_baud_rates_and_xon_and_says_each_error)
 {
     SysRig r({"device"});
     REQUIRE(r.ok);
-    same(run(r, "device tty [9600]"), "Baud rate cannot be set for this device");
+    same(run(r, "device lpt [9600]"), "Baud rate cannot be set for this device"); // LPT's rate isn't soft
     CHECK(!succeeded(r));
-    same(run(r, "device tty [134]"), "Baud rate cannot be set for this device");
+    same(run(r, "device crt [134]"), "Baud rate cannot be set for this device");
     same(run(r, "device aux:=tty [xon]"), "Xon-Xoff cannot be set for this device");
     same(run(r, "device lpt [xon,9600]"), "Xon-Xoff cannot be set for this device");
     same(run(r, "device aux:=crt [19200]"), "Baud rate cannot be set for this device");
@@ -803,6 +804,29 @@ TEST(device_refuses_baud_rates_and_xon_and_says_each_error)
     same(run(r, "device lst: [page]"), "Invalid option.");
     CHECK(!succeeded(r));
     CHECK(vector(r, 0) == 0xC000u && vector(r, 1) == 0xC000u && vector(r, 4) == 0x2000u);
+}
+
+TEST(device_sets_tty_s_baud_rate_and_its_line_runs_at_it)
+{
+    // U5 (OOLIB interface 22): TTY's mode has the soft rate bit, so DEVICE TTY [9600] sets CHRTBL's code (14) and
+    // DEVINI programs COM1: the divisor 12, 8-N-1, a character 7,457 cycles; the console answers at it, and the
+    // warm boot keeps it (CHRTBL's). An assignment's list sets one too (AUX:=TTY [300]: 384), and CRT and LPT
+    // refuse one (above). Must fail with the divisor table a code off.
+    SysRig r({"device"});
+    REQUIRE(r.ok);
+    UartChannel &com = r.com();
+    CHECK_EQ(com.divisor(), 6);
+    same(run(r, "device tty [9600]"), "");
+    CHECK(succeeded(r));
+    CHECK_EQ(com.divisor(), 12);
+    CHECK_EQ(com.lcr(), 0x03);
+    CHECK_EQ(com.period(), 7457u);
+    same(run(r, "device tty"), "TTY     9600 IOS");
+    CHECK_EQ(com.divisor(), 12); // after the warm boots of those two commands too
+    same(run(r, "device aux:=tty [300]"), "");
+    CHECK_EQ(com.divisor(), 384);
+    same(run(r, "device tty [19200]"), "");
+    CHECK_EQ(com.divisor(), 6);
 }
 
 TEST(device_console_shows_and_sets_the_width_and_page)

@@ -120,7 +120,9 @@
 .exportzp TYEAR, TMONTH, TDATE, SRCP, DSTP, DCOUNT
 .exportzp DMABANK, CURBANK, XPEND      ; WARM resets them
 .export TESC                           ; and TTYOUT's escape state
-.import RXHEAD, RXTAIL, SRPULL, RXFLUSH  ; serial.s's
+.import RXHEAD, RXTAIL, RXLOST, RXFLG, SERMCR, SERFLOW, TXFREE, SERBAUD, SERLINE, SRPULL, RXFLUSH, RXERR  ; serial.s's
+.import RXHEAD2, RXTAIL2, RXLOST2, RXFLG2, SERMCR2, SERFLOW2, TXFREE2, SERBAUD2, SERLINE2, SRPULL2, RXFLUSH2, RXERR2
+.importzp VIAL                         ; irq.s's: the serial card is fitted
 
 DPB_LEN         = 17
 DPH_LEN         = 25
@@ -174,6 +176,8 @@ TBMASK:         .res    2 * NTB        ; each buffer's file sectors that are goo
 VOUCH:          .res    1              ; O: or P: + 1 whose disk the BDOS checked in this call: its buffers stay
 RNGW:           .res    2              ; RNGBYTE's wait: MS0-MS1 at its start
 RNGD:           .res    1              ; 1 once this call has written DRAW (RNGBYTE's one retry)
+LPTW:           .res    1              ; LPTOUT's wait: MS1 at its start
+LPTOFF:         .res    1              ; not 0: LPTOUT's last wait ran out, and the printer has stayed BUSY since
 RAWF:           .res    1              ; not 0: function 76's READ or WRITE, a DOS 3.3 sector (6d)
 MNTGEN:         .res    SD_DRIVES      ; each unit's mount changes, counted (UNITS), never cleared
 D2STAMP:        .res    16             ; O:'s and P:'s last access (8 each): the RTC's second, minute, hour, date, month
@@ -191,6 +195,8 @@ TESC:           .res    1              ; TTYOUT: 0, 1 after ESC, 2 after ESC Y, 
 TROW:           .res    1              ; ESC Y's row, from 0
 SDN:            .res    1              ; SDIO's sectors: 1, or RDRUN's count (L4)
 
+.segment "SYSBSS"
+CHRTBL:         .res    33             ; the character device table (CHRTPL's copy): DEVTBL's
 .segment "BIOS"
 
 ; ---------------------------------------------------------------------------
@@ -216,7 +222,7 @@ AUXIST:         LDA     SCB_AIVEC + 1
 
 CONIN:          LDA     SCB_CIVEC + 1
 ANYIN:          STA     TMP            ; the first device in the vector with input
-                AND     #VEC_CRT | VEC_TTY
+                AND     #VEC_CRT | VEC_TTY | VEC_TTY2 ; the devices with input
                 BNE     @poll
                 LDA     #$1A           ; none has input (LPT alone, or none): ^Z
                 RTS
@@ -316,17 +322,17 @@ DOST:           PHX
                 RTS
 @go:            JMP     (OSTTAB,X)
 
-ISTTAB:         .word   CRTIST, TTYIST, NOIN
-INTAB:          .word   CRTIN, TTYIN, LPTIN
-OUTTAB:         .word   CRTOUT, TTYOUT, LPTOUT
-OSTTAB:         .word   READY, READY, READY
+ISTTAB:         .word   CRTIST, TTYIST, NOIN, TTY2IST
+INTAB:          .word   CRTIN, TTYIN, LPTIN, TTY2IN
+OUTTAB:         .word   CRTOUT, TTYOUT, LPTOUT, TTY2OUT
+OSTTAB:         .word   READY, READY, LPTST, READY
 
 READY:          LDA     #$FF
                 RTS
 NOIN:           LDA     #0
                 RTS
 LPTIN:          LDA     #$1A           ; no input: end of file
-LPTOUT:         RTS
+                RTS
 
 ; The USB keyboard: KEY, cooked, the strobe in bit 7. Lowercase stays.
 CRTIST:         LDA     USB_ID
@@ -343,9 +349,9 @@ CRTIN:          JSR     CRTIST
                 RTS
 
 ; The serial line: its receive ring (serial.s), which the dispatcher fills
-; from the 6551 stand-in. With the receiver's interrupt off (the ring was
-; full, or the monitor's $0B, or a program's), a byte in the chip would
-; never come: SRPULL takes it and turns the interrupt on again, TTYIST
+; from the serial card's COM1. With its data interrupt off (the ring was
+; full, or the monitor's IER 0, or a program's), bytes in the FIFO would
+; never come: SRPULL takes them and turns the interrupt on again, TTYIST
 ; when the ring is empty and TTYIN after each byte it takes.
 TTYIST:         LDA     RXHEAD
                 CMP     RXTAIL
@@ -364,17 +370,100 @@ TTYIN:          JSR     TTYIST
                 JSR     TTYPULL
                 PLA
                 RTS
-; SRPULL if the receiver's interrupt is off, with interrupts off. Keeps Y.
-TTYPULL:        LDA     ACIA_CMD
-                AND     #ACIA_CMD_RXOFF
-                BEQ     @on
-                PHY
+; RTS raised if it is held and the ring's room is back to RX_HIGH; then
+; SRPULL, with interrupts off, if COM1's data interrupt is off (the ring was
+; full, or a program's IER) or the ring is empty (bytes below the trigger
+; wait in the FIFO for the timeout, 4 character times: taken now instead).
+; Keeps Y.
+TTYPULL:        LDA     #RX_RTSHELD
+                BIT     RXFLG
+                BEQ     @pull
+                LDA     RXTAIL         ; the room: tail - head - 1
+                CLC
+                SBC     RXHEAD
+                CMP     #RX_HIGH
+                BCC     @pull
+                PHP
+                SEI
+                LDA     #RX_RTSHELD
+                TRB     RXFLG
+                LDA     SERMCR
+                ORA     #UART_MCR_RTS
+                STA     SERMCR
+                STA     COM1 + UART_MCR
+                PLP
+@pull:          BIT     VIAL
+                BPL     @on            ; no serial card
+                LDA     COM1 + UART_IER
+                AND     #UART_IER_DATA
+                BEQ     @go
+                LDA     RXHEAD
+                CMP     RXTAIL
+                BNE     @on
+@go:            PHY
                 PHP
                 SEI
                 CALLRES SRPULL
                 PLP
                 PLY
 @on:            RTS
+; TTY2, COM2's ring (serial.s), as TTY's above.
+TTY2IST:        LDA     RXHEAD2
+                CMP     RXTAIL2
+                BNE     @ready
+                JSR     TTY2PULL
+                LDA     RXHEAD2
+                CMP     RXTAIL2
+                BNE     @ready
+                JMP     NOIN
+@ready:         JMP     READY
+TTY2IN:         JSR     TTY2IST
+                BEQ     TTY2IN
+                LDX     RXTAIL2
+                LDA     RXBUF2,X
+                INC     RXTAIL2        ; the consumer's index: no interrupt moves it
+                PHA
+                JSR     TTY2PULL
+                PLA
+                RTS
+; RTS raised if it is held and the ring's room is back to RX_HIGH; then
+; SRPULL2, with interrupts off, if COM2's data interrupt is off (the ring was
+; full, or a program's IER) or the ring is empty (bytes below the trigger
+; wait in the FIFO for the timeout, 4 character times: taken now instead).
+; Keeps Y.
+TTY2PULL:       LDA     #RX_RTSHELD
+                BIT     RXFLG2
+                BEQ     @pull
+                LDA     RXTAIL2        ; the room: tail - head - 1
+                CLC
+                SBC     RXHEAD2
+                CMP     #RX_HIGH
+                BCC     @pull
+                PHP
+                SEI
+                LDA     #RX_RTSHELD
+                TRB     RXFLG2
+                LDA     SERMCR2
+                ORA     #UART_MCR_RTS
+                STA     SERMCR2
+                STA     COM2 + UART_MCR
+                PLP
+@pull:          BIT     VIAL
+                BPL     @on            ; no serial card
+                LDA     COM2 + UART_IER
+                AND     #UART_IER_DATA
+                BEQ     @go
+                LDA     RXHEAD2
+                CMP     RXTAIL2
+                BNE     @on
+@go:            PHY
+                PHP
+                SEI
+                CALLRES SRPULL2
+                PLP
+                PLY
+@on:            RTS
+
 ; The screen's VT52 subset (crt.s) goes out on the serial line as ANSI, as a
 ; PC's terminal program and the WebUI's Terminal read it: ESC A-D, H, J and K
 ; as ESC [ and the same letter; ESC E (clear) as ESC [H ESC [2J; ESC Y row
@@ -471,40 +560,205 @@ TTYDEC:         LDX     #'0' - 1       ; the tens
 @units:         PLA
                 ; fall through
 
-; The W65C51N's transmit-empty flag is stuck, so wait out the character, as
-; the ROM's ECHO does: 3 x 256 x 5 cycles, 3,840, over 10 bits at 19,200.
-; Uses A and Y.
-TTYPUT:         STA     ACIA_DATA
-                LDY     #3
-@outer:         LDA     #0
-@inner:         DEC     A
-                BNE     @inner
-                DEY
-                BNE     @outer
+; The character into COM1's transmit FIFO: while flow control is on and a
+; far end is connected (DSR asserted), once CTS is asserted (with DSR low,
+; no cable or a 3-wire one, CTS isn't waited for: an open RS-232 input reads
+; deasserted, and a console with nothing on COM1 mustn't hang); then at once while TXFREE counts a free slot, else once LSR's
+; THRE says the FIFO is empty (16 free again). So a line of text goes out at
+; the line's rate with the CPU free for 16 characters at a time. Reading LSR
+; clears its OE, so an overrun seen here is counted in RXLOST, as RXPUT
+; counts one (with interrupts off: the dispatcher's RXPUT counts there too).
+; (It runs before CLKINIT has looked for the card: the cold boot's greeting.)
+; Uses A; keeps X and Y.
+TTYPUT:         PHA
+                LDA     SERFLOW
+                LSR     A
+                BCC     @free
+@cts:           LDA     COM1 + UART_MSR
+                AND     #UART_MSR_CTS | UART_MSR_DSR
+                CMP     #UART_MSR_DSR
+                BEQ     @cts           ; a far end there (DSR) and not ready (CTS low): wait
+@free:          LDA     TXFREE
+                BNE     @room
+@thre:          LDA     COM1 + UART_LSR
+                BIT     #UART_LSR_ERR
+                BNE     @lost
+@ok:            AND     #UART_LSR_THRE
+                BEQ     @thre
+                LDA     #UART_FIFO
+                STA     TXFREE
+@room:          DEC     TXFREE
+                PLA
+                STA     COM1 + UART_THR
+                RTS
+@lost:          PHP
+                SEI
+                PHA
+                AND     #UART_LSR_ERR
+                TSB     RXERR         ; for function 85
+                PLA
+                BIT     #UART_LSR_OE
+                BEQ     @one
+                INC     RXLOST
+                BNE     @one
+                INC     RXLOST + 1
+@one:           PLP
+                BRA     @ok
+
+; TTY2, COM2: the same (CTS waited for only while DSR is asserted), raw (no VT52 to ANSI: a serial device, not the console's
+; screen). Uses A; keeps X and Y.
+TTY2OUT:
+TTYPUT2:        PHA
+                LDA     SERFLOW2
+                LSR     A
+                BCC     @free
+@cts:           LDA     COM2 + UART_MSR
+                AND     #UART_MSR_CTS | UART_MSR_DSR
+                CMP     #UART_MSR_DSR
+                BEQ     @cts           ; a far end there (DSR) and not ready (CTS low): wait
+@free:          LDA     TXFREE2
+                BNE     @room
+@thre:          LDA     COM2 + UART_LSR
+                BIT     #UART_LSR_ERR
+                BNE     @lost
+@ok:            AND     #UART_LSR_THRE
+                BEQ     @thre
+                LDA     #UART_FIFO
+                STA     TXFREE2
+@room:          DEC     TXFREE2
+                PLA
+                STA     COM2 + UART_THR
+                RTS
+@lost:          PHP
+                SEI
+                PHA
+                AND     #UART_LSR_ERR
+                TSB     RXERR2         ; for function 85
+                PLA
+                BIT     #UART_LSR_OE
+                BEQ     @one
+                INC     RXLOST2
+                BNE     @one
+                INC     RXLOST2 + 1
+@one:           PLP
+                BRA     @ok
+
+; LST:, the serial card's LPT (OODOS 0.23): while BUSY, wait, at most
+; LPT_MS1 steps of the bridge's MS1 (256 ms each: 768-1,024 ms); then the
+; byte latched and STROBE pulsed (high a little over 1 us). The byte is
+; dropped, so no printer hangs a program: with no card; with no printer that
+; can take it (SLCT low, PE set or ERROR asserted: off line, out of paper,
+; or a cable with nothing at its end, whose inputs read pulled up); and
+; when the wait runs out, the bytes after it then dropped at once while the
+; printer stays BUSY (LPTOFF), until a byte finds it ready. Keeps X and Y.
+LPT_MS1         = 4
+LPTOUT:         BIT     VIAL
+                BPL     @none          ; no serial card
+                PHA
+                JSR     LPTOK
+                BNE     @drop          ; no printer that can take it
+                BIT     LPT + LPT_STATUS
+                BMI     @go            ; not BUSY
+                LDA     LPTOFF
+                BNE     @drop          ; the last wait ran out, and it is still BUSY
+                JSR     LPTMS
+                STA     LPTW
+@wait:          JSR     LPTOK
+                BNE     @drop
+                BIT     LPT + LPT_STATUS
+                BMI     @go
+                JSR     LPTMS          ; MS1 now - at the start, against LPT_MS1
+                SEC
+                SBC     LPTW
+                CMP     #LPT_MS1
+                BCC     @wait
+                LDA     #1
+                STA     LPTOFF         ; given up: the byte dropped
+@drop:          PLA
+@none:          RTS
+@go:            STZ     LPTOFF
+                PLA
+                STA     LPT + LPT_DATA
+                LDA     #LPT_CT_INIT | LPT_CT_SLIN | LPT_CT_STROBE
+                STA     LPT + LPT_CTRL
+                NOP
+                NOP
+                LDA     #LPT_CT_INIT | LPT_CT_SLIN
+                STA     LPT + LPT_CTRL
                 RTS
 
-DEVINI:         CMP     #DEV_CRT
+; Z set: a printer that can take a byte (SLCT, no PE, ERROR not asserted).
+; Uses A.
+LPTOK:          LDA     LPT + LPT_STATUS
+                AND     #LPT_ST_SLCT | LPT_ST_PE | LPT_ST_NERROR
+                CMP     #LPT_ST_SLCT | LPT_ST_NERROR
+                RTS
+; The bridge's MS1 now in A (MS0 read first, latching it; interrupts off
+; between, as RNGBYTE's @now).
+LPTMS:          PHP
+                SEI
+                LDA     NB_MS0
+                LDA     NB_MS1
+                PLP
+                RTS
+
+; LST:'s output status: ready unless a printer that can take a byte is BUSY
+; and LPTOUT hasn't given up on it (no printer, one that can't take it, or no
+; card: ready, as LPTOUT drops the byte).
+LPTST:          BIT     VIAL
+                BPL     @ready
+                JSR     LPTOK
+                BNE     @ready
+                BIT     LPT + LPT_STATUS
+                BMI     @ready         ; not BUSY
+                LDA     LPTOFF
+                BEQ     @busy
+@ready:         LDA     #$FF
+                RTS
+@busy:          LDA     #0
+                RTS
+
+DEVINI:         CMP     #DEV_TTY2
+                BNE     @crt
+                LDA     CHRTBL + DEV_TTY2 * 8 + 7 ; COM2 at TTY2's rate, 8-N-1, no flow control (SERLINE2)
+                STA     SERBAUD2
+                CALLRES SERLINE2
+                STZ     TXFREE2
+                CALLRES RXFLUSH2
+                RTS
+@crt:           CMP     #DEV_LPT
+                BNE     @crt2
+                LDA     #LPT_CT_INIT | LPT_CT_SLIN ; the LPT: INIT high, the printer selected (SELECT IN,
+                STA     LPT + LPT_CTRL ;   as a PC's driver writes $0C), STROBE low, no interrupt
+                RTS
+@crt2:          CMP     #DEV_CRT
                 BNE     @tty
                 JMP     CRTINIT
 @tty:           CMP     #DEV_TTY
                 BNE     @done
-                LDA     #$1F           ; 8-N-1, 19,200
-                STA     ACIA_CTRL
-                LDA     #$0B           ; no parity, no echo, the transmitter on (RTS low), its
-                STA     ACIA_CMD       ; interrupt off; the receiver's turned on by RXFLUSH
-                CALLRES RXFLUSH        ; the ring empty, the receiver's interrupt on: CMD $09
-@done:          RTS
+                LDA     CHRTBL + DEV_TTY * 8 + 7 ; COM1 at TTY's baud rate (DEVICE TTY [rate] sets it), 8-N-1
+                STA     SERBAUD
+                CALLRES SERLINE
+                STZ     TXFREE         ; THRE is looked at before the first byte
+                CALLRES RXFLUSH        ; the FIFOs on and the receive one emptied, the ring empty,
+@done:          RTS                    ;   MCR DTR, RTS and OUT2, the data interrupt on
 
 DEVTBL:         LDA     #<CHRTBL
                 LDX     #>CHRTBL
                 RTS
 
 ; CP/M 3's character device table: a name of 6, the mode (bit 0 input, 1
-; output, 3 serial), the baud rate's code (15: 19,200), then a 0.
-CHRTBL:         .byte   "CRT   ", $03, 0
-                .byte   "TTY   ", $0B, 15
+; output, 2 the baud rate soft, 3 serial), the baud rate's code (15: 19,200;
+; DEVICE sets TTY's, DEVINI programs it), then a 0. Copied at the cold boot
+; into CHRTBL, in the system block, where DEVICE can write a rate (this
+; block's window is read-only to MOVE).
+CHRTPL:         .byte   "CRT   ", $03, 0
+                .byte   "TTY   ", $0F, 15
                 .byte   "LPT   ", $02, 0
+                .byte   "TTY2  ", $0F, 15 ; COM2 (OODOS 0.23)
                 .byte   0
+CHRSIZE         = * - CHRTPL
+.assert CHRSIZE = 33, error, "CHRTBL's room in SYSBSS"
 
 ; ---------------------------------------------------------------------------
 ; Drives
@@ -2225,12 +2479,19 @@ BINIT:          LDX     #2 * NTB - 1   ; every track buffer empty (6d's fourth r
                 LDA     DMA_CONTROL
                 ORA     #DMA_MASTER
                 STA     DMA_CONTROL
-@devices:       LDA     #DEV_CRT
+@devices:       LDX     #CHRSIZE - 1   ; the device table, into RAM
+@chr:           LDA     CHRTPL,X
+                STA     CHRTBL,X
+                DEX
+                BPL     @chr
+                LDA     #DEV_CRT
 
                 JSR     DEVINI
                 LDA     #DEV_TTY
                 JSR     DEVINI
                 LDA     #DEV_LPT
+                JSR     DEVINI
+                LDA     #DEV_TTY2
                 JSR     DEVINI
                 JSR     UNITS
                 LDA     #<DPHM

@@ -14,7 +14,7 @@
 ; The stages here (diag.inc has the rest of the run's frame):
 ;
 ;   0  SEI; W3 and VEC on the flash (VEC on this block, for Break); every
-;      card quiet, as the BIOS's QUIET does it; the lights, the 6551, the
+;      card quiet, as the BIOS's QUIET does it; the lights, COM1, the
 ;      screen (the video card: the font, the palette, the text)
 ;   1  the flash's sums, blocks 21-31, against romsum.py's table at this
 ;      block's end. A wrong sum in block 23 itself is fatal ($81 blinking)
@@ -46,20 +46,17 @@ DG_PROMPTWRAPS  = 38                   ; the prompt's CPU count: 38 x 256 polls 
 
 ; --- No RAM: the macros stages 0-2 and the prompt are made of ---------------
 
-; The string at str, ended by 0, on the serial line, each character waited
-; for as the BIOS's ECHO does. A, X, Y.
+; The string at str, ended by 0, on the serial line, each character after
+; COM1's transmit FIFO is empty, as the BIOS's ECHO waits. A, X.
 .macro SERS str
-        .local loop, d1, d2, done
+        .local loop, done
                 ldx     #0
-loop:           lda     str,x
+loop:           lda     COM1 + UART_LSR
+                and     #UART_LSR_THRE
+                beq     loop
+                lda     str,x
                 beq     done
-                sta     ACIA_DATA
-                ldy     #3
-d1:             lda     #0
-d2:             dec     a
-                bne     d2
-                dey
-                bne     d1
+                sta     COM1 + UART_THR
                 inx
                 bne     loop
 done:
@@ -115,12 +112,10 @@ d2:             dec     a
                 bne     d0
 .endmacro
 
-; The serial line: 8-N-1 at 19,200 baud, no interrupts, as the BIOS sets it.
-.macro ACIAINIT
-                lda     #$1F
-                sta     ACIA_CTRL
-                lda     #$0B
-                sta     ACIA_CMD
+; The serial line: COM1 at 19,200 8-N-1, no interrupts, as the BIOS sets it
+; (backplane.inc's SERSET).
+.macro SERINITM
+                SERSET
 .endmacro
 
 ; The text screen on the video card, by the port alone (no DMA,
@@ -313,7 +308,7 @@ ok2:            inx
 
 ; The serial line gets X (a block number) in hex. A, Y.
 .macro SERHEXX
-        .local d1, d2, n1, d3, d4, n2
+        .local d1, n1, d3, n2
                 txa
                 lsr     a
                 lsr     a
@@ -323,26 +318,22 @@ ok2:            inx
                 bcc     n1
                 adc     #'A' - '0' - 10 - 1
 n1:             adc     #'0'
-                sta     ACIA_DATA
-                ldy     #3
-d1:             lda     #0
-d2:             dec     a
-                bne     d2
-                dey
-                bne     d1
+                tay
+d1:             lda     COM1 + UART_LSR
+                and     #UART_LSR_THRE
+                beq     d1
+                sty     COM1 + UART_THR
                 txa
                 and     #$0F
                 cmp     #10
                 bcc     n2
                 adc     #'A' - '0' - 10 - 1
 n2:             adc     #'0'
-                sta     ACIA_DATA
-                ldy     #3
-d3:             lda     #0
-d4:             dec     a
-                bne     d4
-                dey
-                bne     d3
+                tay
+d3:             lda     COM1 + UART_LSR
+                and     #UART_LSR_THRE
+                beq     d3
+                sty     COM1 + UART_THR
 .endmacro
 
 ; --- The prompt ----------------------------------------------------------------
@@ -360,7 +351,7 @@ PROMPT:
                 lda     #$A5
                 sta     CONSOLE_DISPLAY
                 lda     CONSOLE_KEYS   ; a key pressed in the BIOS's first instructions doesn't count
-                ACIAINIT
+                SERINITM
                 SCREENINIT
                 SCRS    0, 0, STITLE
                 SCRS    2, 0, SPROMPT
@@ -380,10 +371,10 @@ P_POLL:         bit     NB_RTCCTL
                 iny
                 cpy     #6             ; six seconds: between 5 and 6 s
                 beq     P_NO
-P_KEYS:         lda     ACIA_STATUS
-                and     #$08
+P_KEYS:         lda     COM1 + UART_LSR
+                and     #UART_LSR_DR
                 beq     P_USB
-                lda     ACIA_DATA
+                lda     COM1 + UART_RBR
                 and     #$5F           ; a capital, bit 7 off
                 cmp     #'Y'
                 beq     P_YES
@@ -451,7 +442,7 @@ GO:
                 lda     #8
                 sta     CONSOLE_CTRL
                 stz     CONSOLE_DISPLAY
-                ACIAINIT
+                SERINITM
                 SCREENINIT
                 SCRS    0, 0, STITLE
                 SERS    SCRLF

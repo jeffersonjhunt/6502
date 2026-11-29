@@ -39,8 +39,6 @@
 ;       and the enables as they are (VIEN vv, VIER ii); then timer 2's enable
 ;       on again, and the warm boot
 ;   S   SCROLLS lines, each scrolling the screen (a DMA copy of 4,640 bytes)
-;   R   the 6551's receive interrupt on (against the rules); a key by
-;       function 1: KEY kk; CMD and the 6551's command register; the warm boot
 ;   K   a full-budget frame hook (B's), then KPASSES times: a delay of
 ;       1,100 + 1 ms a pass (the drive stops, and the frame hook's phase
 ;       against the disk moves), O:K.BIN deleted, made, KRECS records
@@ -133,9 +131,6 @@ start:  lda     BP_DMA + 1              ; the tail's first letter, after its spa
 :       cmp     #'S'
         bne     :+
         jmp     case_s
-:       cmp     #'R'
-        bne     :+
-        jmp     case_r
 :       cmp     #'K'
         bne     :+
         jmp     case_k
@@ -650,7 +645,7 @@ case_e: lda     #200                    ; the video card's line interrupt at lin
         sta     VIA_IER
         jmp     WBOOT
 
-; ---- S, T, R, K -------------------------------------------------------------
+; ---- S, T, K ----------------------------------------------------------------
 
 case_s: lda     #SCROLLS
         sta     spin
@@ -660,21 +655,6 @@ case_s: lda     #SCROLLS
         jsr     CRLF
         dec     spin
         bne     @line
-        jmp     WBOOT
-
-case_r: lda     ACIA_CMD
-        and     #<~ACIA_CMD_RXOFF
-        sta     ACIA_CMD
-        ldy     #C_READ
-        jsr     BDOS
-        pha
-        jsr     CRLF
-        pla
-        ldx     #0
-        SAY     "KEY"
-        lda     ACIA_CMD
-        ldx     #0
-        SAY     "CMD"
         jmp     WBOOT
 
 case_k: lda     mode2

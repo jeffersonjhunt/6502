@@ -37,15 +37,17 @@ DIRHR:          RTS
 ;
 ;   INICOM  the DCB's options checked: the speed one of the PC's (75 to
 ;           9,600) or the OO-1 line's own, 19,200; else A $FF, Bad file
-;           name. OO-1 (the owner, 2026-11-14): nothing is set. OODOS's
-;           DEVINI ignores the device table's speed and TTY has no soft
-;           speed, so the line stays 19,200, 8-N-1, whatever was asked:
-;           the speed, parity, data and stop bits are kept in the DCB only
+;           name. OO-1 (the owner, 2026-11-14): nothing is set, so the
+;           line stays as DEVICE has TTY (19,200, 8-N-1 at the start),
+;           whatever was asked: the speed, parity, data and stop bits are
+;           kept in the DCB only (function 85's SR_SETLINE, OODOS 0.23,
+;           is G1's)
 ;   SNDCOM  A out, by function 4 (which waits for the line)
 ;   RECCOM  C set and A the byte if one waits (function 7, then 3); else
 ;           C clear
-;   STACOM  DX the bytes waiting, 0 or 1 (function 7: no receive buffer,
-;           the line holds one), CX the room left in that one place
+;   STACOM  DX the bytes waiting, 0 or 1 (function 7: as built it looks
+;           at one; the ring's count is function 85's, G1's), CX the room
+;           left in that one place
 ;   TRMCOM  the channel's end: nothing to do
 
 .export INICOM, SNDCOM, RECCOM, STACOM, TRMCOM

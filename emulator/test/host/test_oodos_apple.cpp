@@ -461,6 +461,10 @@ TEST(a_failed_write_leaves_nothing_in_the_track_buffer_the_card_hasnt)
     has(o, "YW 01 00");
     has(o, "YR2 00 00");
     has(o, "YSAME Y");
+    // Once the warm boot is done and the prompt is back (a test-method change: read at MEMTEST DONE, the image
+    // could be caught while the warm boot's reads were under way, since OODOS 0.23's console output no longer
+    // holds the CPU a character time each).
+    REQUIRE(r.until("\r\nA>", ms(5000), from));
     CHECK(r.disk().img == before.img); // nothing written
 }
 

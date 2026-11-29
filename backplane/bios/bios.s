@@ -194,10 +194,7 @@ COPY:           LDA     (SRC),Y
                 LDA     #BLOCK2
                 STA     NB_WIN2
 
-                LDA     #$1F           ; 8-N-1, 19200 baud
-                STA     ACIA_CTRL
-                LDA     #$0B           ; no parity, no echo, no interrupts
-                STA     ACIA_CMD
+                SERSET                 ; COM1: 19,200 8-N-1, the FIFOs on, no interrupts
                 LDA     BOOTMODE
                 BNE     MONB
                 JSR     SPLASH         ; the logo and its sound, 5 s on their own
@@ -542,10 +539,9 @@ IRQ:            PHA
 ; IRQ can't answer, so a program run with R can CLI: the clock's tick too
 ; (its time runs on; the mirror off, the tick hook's divider at 1 and the
 ; window shadow off, as reset leaves them), a front-panel key already pending, and the VIA's. What
-; it doesn't know (a program's own state) is left alone; the serial card the
-; monitor's entry (WOZMON) programs afresh. The serial card always has the VIA
-; at $C340; only an emulator machine without its via6522 line has the stand-in
-; 6551's mirror there, which takes VIA_IER's write until WOZMON undoes it.
+; it doesn't know (a program's own state) is left alone; the serial card's
+; line the monitor's entry (WOZMON) programs afresh, but both UARTs'
+; interrupts go off here. With no serial card the writes reach nothing.
 QUIET:
                 LDA     #NB_RTC_TICK   ; TICK cleared; SET 0 sends nothing
                 STA     NB_RTCCTL
@@ -622,6 +618,8 @@ QUIET:
                 STA     CONSOLE_ISR
 @via:           LDA     #$7F           ; the VIA's interrupts off, all seven (a program's timer)
                 STA     VIA_IER
+                STZ     COM1 + UART_IER ; and both UARTs'
+                STZ     COM2 + UART_IER
                 RTS
 
 GREETING:       .byte   $0D, "BACKPLANE BIOS ", BIOS_VERSION, $0D, 0 ; (diag.inc's BIOS_VMAJ, BIOS_VMIN)

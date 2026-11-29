@@ -34,7 +34,7 @@ DG_VERSION      = 1                    ; ROM DIAGNOSTICS 0.1
 ; the diagnostics' header line and the BIOS block 23 records (DG_LINKED) are all
 ; made from these
 BIOS_VMAJ       = 0
-BIOS_VMIN       = 24
+BIOS_VMIN       = 25
 .define BIOS_VERSION .sprintf("%d.%d", BIOS_VMAJ, BIOS_VMIN)
 DG_B21          = NB_ROM | NB_RO | 21  ; the three blocks as W2 maps them
 DG_B22          = NB_ROM | NB_RO | 22
@@ -226,7 +226,8 @@ SN_PTR:         .res    2              ; SNDCMD's record; SNDDATA's bytes
 ; stopped (all eight channels, each one's CARD back to its reset module; X and Y
 ; not kept), the SD card's command abandoned, every card's interrupt off, the
 ; sound card's every sound stopped (CTRL's RESET), the clock's TICK
-; cleared, the timebase's MSIE off (the mirror off, TBDIV 1, the shadow off), the VIA's interrupts off. The breakpoint is left alone.
+; cleared, the timebase's MSIE off (the mirror off, TBDIV 1, the shadow off), the VIA's and both UARTs'
+; interrupts off. The breakpoint is left alone.
 .macro QUIETM
         .local sd, idle, chans, chan, card, usb, video, sound, panel, via
                 lda     #NB_RTC_TICK
@@ -300,6 +301,8 @@ panel:          lda     CONSOLE_ID
                 sta     CONSOLE_ISR
 via:            lda     #$7F
                 sta     VIA_IER
+                stz     COM1 + UART_IER
+                stz     COM2 + UART_IER
 .endmacro
 
 ; The north bridge's window and vector registers set as the BIOS leaves them (step B7): WIN0H-WIN3H and
