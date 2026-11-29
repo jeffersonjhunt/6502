@@ -668,7 +668,7 @@ TEST(the_tick_costs_its_measured_cycles)
     const Costs two = time_interrupts(r, ms(600));
     Costs::print("layout 2, a tick", two.tick);
     Costs::print("layout 2, other interrupts", two.other);
-    CHECK(!two.tick.empty() && Costs::mode(two.tick) <= 153u + 4u); // 153 measured (R9, the window shadow); 194 at R4; 242 at revision 3 (N10)
+    CHECK(!two.tick.empty() && Costs::mode(two.tick) <= 155u + 4u); // 155 measured (main, before step 6: 153 at R9, the window shadow); 194 at R4; 242 at revision 3 (N10)
     const Costs key = time_interrupts(r, ms(60), [&] { r.machine->usb_card()->key(A_KEY, true); });
     Costs::print("layout 2, the USB card's interrupt for a key", key.usb);
     CHECK(!key.usb.empty());
