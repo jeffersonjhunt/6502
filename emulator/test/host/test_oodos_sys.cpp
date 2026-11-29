@@ -74,7 +74,7 @@ TEST(oodos_sys_is_built_to_its_format)
     const SysFile s = SysFile::parse(f);
     CHECK_EQ(s.error, std::string());
     CHECK_EQ(s.major, 0);
-    CHECK_EQ(s.minor, 24); // 0.24: FT_INFO's native clock (phase 2, step 6)
+    CHECK_EQ(s.minor, 25); // 0.25: the interface audit (phase 2, step 7)
     CHECK_EQ(s.entry, sym("COLD0")); // common memory's: the hole on, W3 on the CCP's block, then COLD (S5)
     CHECK(s.entry >= 0xC800);
     REQUIRE(s.segments.size() == 7u);
@@ -122,7 +122,7 @@ TEST(cold_boot_says_who_it_is_with_the_time_and_prompts)
 {
     Booted r;
     REQUIRE(r.ok);
-    CHECK(r.out.find("\r\nOODOS 0.24  2026-10-27 12:00:00\r\n" + boot_status() + "\r\nA>") != std::string::npos);
+    CHECK(r.out.find("\r\nOODOS 0.25  2026-10-27 12:00:00\r\n" + boot_status() + "\r\nA>") != std::string::npos);
     // Waiting for a line, in the BDOS: the system's windows.
     CHECK_EQ(r.nb(0), 31);
     CHECK_EQ(r.nb(1), 60);
@@ -137,7 +137,7 @@ TEST(cold_boot_says_who_it_is_with_the_time_and_prompts)
     CHECK_EQ(r.phys(0xBFFD), 0x4C);
     CHECK_EQ(r.phys(0xBFFE) | r.phys(0xBFFF) << 8, sym("STUB"));
     // The banner on the screen too, and the status under it.
-    CHECK_EQ(r.row(1), std::string("OODOS 0.24  2026-10-27 12:00:00"));
+    CHECK_EQ(r.row(1), std::string("OODOS 0.25  2026-10-27 12:00:00"));
     CHECK_EQ(r.row(2), "BIOS " + bios_version() + "   47K TPA");
     CHECK_EQ(r.row(3), std::string("A: 8M   B: 8M   M: 128K   O: 128K   P: 128K")); // O: and P:, the Disk II's, disk in or not (6c)
     CHECK_EQ(r.row(4), std::string("Cards: video, sound, SD, Disk II, USB keyboard, DMA, panel"));
@@ -438,7 +438,7 @@ TEST(farcall_maps_blocks_by_hand_nests_and_keeps_the_registers)
             t3 = now;
     };
     const std::string o = r.go("fartest.com");
-    CHECK_EQ(field(o, "OODOS"), "001800020004" "4001" + hex(far & 0xFF, 2) + hex(far >> 8, 2));
+    CHECK_EQ(field(o, "OODOS"), "001900090004" "4001" + hex(far & 0xFF, 2) + hex(far >> 8, 2));
     CHECK_EQ(field(o, "FARCALL"), hex(far, 4));
     // Block 20 got 11 22 33, P $CD (B and U pushed), in block 20; block 21's came back to it
     // with 20 in W3 again; 21 got 44 55 66 in block 21; the caller got 77 88 99, P $C3, in 62.
@@ -498,7 +498,7 @@ TEST(a_clock_past_2155_is_no_time)
     REQUIRE(r.mount(1, "/OODOS/A.IMG") == 0);
     r.set_time(2156, 3, 1, 10, 20, 30);
     REQUIRE(r.boot());
-    CHECK(r.out.find("\r\nOODOS 0.24  \r\nBIOS ") != std::string::npos); // no date, then the status
+    CHECK(r.out.find("\r\nOODOS 0.25  \r\nBIOS ") != std::string::npos); // no date, then the status
     std::string o = r.go("timetest.com");
     const std::string t = field(o, "TIME");
     CHECK_EQ(t.substr(t.size() - 2), std::string("FF"));
@@ -710,6 +710,12 @@ TEST(the_ccp_refuses_what_it_cant_run)
     refused(c, "BAD PROGRAM HEADER");
     c = com, c[4] = 0x40;                                    // a flag nobody knows
     refused(c, "BAD PROGRAM HEADER");
+    c = com, c[4] = 0xC0;                                    // and with OF_NOT816
+    refused(c, "BAD PROGRAM HEADER");
+    c = com, c[13] = 0x01;                                   // the reserved byte not 0 (OODOS 0.25)
+    refused(c, "BAD PROGRAM HEADER");
+    c = com, c[11] = 0xF1;                                   // zero page past $00-$EF's size (OODOS 0.25)
+    refused(c, "BAD PROGRAM HEADER");
     c = com, c[5] = 0x04;                                    // not linked at $0300
     refused(c, "BAD PROGRAM HEADER");
     c = com, c[6] = 0, c[7] = 0, c[8] = 0xFE, c[9] = 0xBC;  // image and BSS to $BFFE: a byte too many
@@ -719,6 +725,14 @@ TEST(the_ccp_refuses_what_it_cant_run)
     // To $BFFD exactly fits: HELLO with BSS to there runs, as the real one does.
     c = com, c[8] = static_cast<uint8_t>(0xBFFD - 0x0300 - (com[6] | com[7] << 8)),
     c[9] = static_cast<uint8_t>((0xBFFD - 0x0300 - (com[6] | com[7] << 8)) >> 8);
+    r.poke_com(c);
+    from = r.out.size();
+    r.type("GO\r");
+    CHECK(r.until("Hello from OODOS", ms(2000), from));
+    CHECK(r.until("\r\nA>", ms(2000), from));
+    // OF_NOT816 alone is accepted (OODOS 0.25, the owner's answer 12): a 65C02 runs a program that breaks the
+    // 65C816's rules. Must fail with the flags tested whole again.
+    c = com, c[4] = 0x80;
     r.poke_com(c);
     from = r.out.size();
     r.type("GO\r");
@@ -904,7 +918,7 @@ TEST(a_warm_boot_resets_the_banks_and_function_50_wont_boot)
     CHECK_EQ(field(b, "BOOT"), std::string("FFFF"));
     CHECK_EQ(r.phys(0xC0000 + 33), 'K');
     size_t banners = 0;
-    for (size_t at = r.out.find("OODOS 0.24"); at != std::string::npos; at = r.out.find("OODOS 0.24", at + 1))
+    for (size_t at = r.out.find("OODOS 0.25"); at != std::string::npos; at = r.out.find("OODOS 0.25", at + 1))
         ++banners;
     CHECK_EQ(banners, size_t{1});
 }
@@ -1314,6 +1328,7 @@ TEST(dirtest_searches_users_attributes_names_and_full_drives_on_m)
         {"F8", "80"},                  // f8' set
         {"SYSREAD", "00 00"},
         {"SYSWRITE", "FF 03"},         // File R/O
+        {"SYSSIZE", "00 00 000001"},   // 35 looks where f8' says: user 0
         {"SEARCH3", "FF 00"},          // search doesn't look in user 0
         {"DELRO", "FF 03"},
         {"RENRO", "FF 03"},
@@ -2578,6 +2593,10 @@ TEST(functions_44_and_49_share_the_multi_sector_count)
 
 // ---- phase 3b2: the system extras ------------------------------------------------------------
 
+// OODOS 0.25 (the interface audit, F4): an operation but 0, $FF and $FE is refused, not taken as a get; a set of a
+// reserved byte ($0A, $63), of a word reaching one ($1C's $1D), or of OODOS's own ($05, $51, $57, $5D) is refused,
+// nothing written; a word set at $57, read only, below settable $58, neither byte written (review r1, F1). Must fail
+// with the operation test, the byte test, and each of the word's two byte tests out.
 TEST(function_49_gets_and_sets_the_scb_at_cp_m_3s_offsets)
 {
     Booted r;
@@ -2588,8 +2607,11 @@ TEST(function_49_gets_and_sets_the_scb_at_cp_m_3s_offsets)
         {"CMODE0", "00 00"},   {"VER", "31 00"},      {"DMA", "80 02"},     {"WIDTH", "4F"},       {"PAGE", "18"},
         {"RUB", "00 FF"},      {"DELIM", "24 00"},   {"MULTI", "01 00"},    {"CHAIN0", "00 FF"},
         {"FLAGS", "80"},       {"COMBASE", "00 F8"}, {"PAST", "00 00"},     {"PASTFF", "00 00"},
-        {"SETPAST", "00 00"},  {"LAST", "00 00"},    {"LASTGET", "34 00"},  {"LAST62", "00 34"},
-        {"RESOP", "00 00"},    {"USERF0", "00 00"},  {"USERF", "EF BE"},    {"ERR", "FF 04"},
+        {"SETPAST", "00 00"},  {"LAST", "FF FF"},    {"LASTGET", "00 00"},  {"LAST62", "00 00"},
+        {"RES0A", "FF FF"},    {"WORD1C", "FF FF"},  {"PAGE2", "18"},       {"RO51", "FF FF"},     {"RO57", "FF FF"},
+        {"RO5D", "FF FF"},     {"COMBASE2", "00 F8"}, {"VERSET", "FF FF"},
+        {"RO57W", "FF FF"},    {"FLAGS2", "80"},
+        {"RESOP", "FF FF"},    {"USERF0", "00 00"},  {"USERF", "EF BE"},    {"ERR", "FF 04"},
         {"ERRDRV", "0D"},      {"EMODE", "FE"},      {"DMA26", "34 12"},    {"DMA49", "N"},
         {"DISK", "0C 00"},     {"USER", "07 00"},     {"USER49", "05"},    {"CMODE", "00 03"},    {"D49", "AB"},
         {"AUX0", "1A 00"},     {"AUXL", "1A 00"},    {"DATE", "Y"},         {"LISTF", "00"},
@@ -3279,7 +3301,7 @@ TEST(function_74_mounts_and_unmounts_b_to_g_as_drives_txt_has_paths)
         {"NLONG", "FF 10"}, {"NLEN", "FF 11"}, {"NNF", "FF 11"}, {"NDIR", "FF 11"}, {"NSZ", "FF 12"},
         {"NSZSEL", "FF 04"}, {"NSAME", "FF 13"}, {"NSAMESEL", "FF 04"}, {"NC", "00 00"}, {"NCSEL", "00 00"},
         {"NC17", "FF 00"}, {"NCW", "00 00"}, {"NC2", "00 00"}, {"NCY", "02 00"}, {"NUC", "00 00"},
-        {"NUCSEL", "FF 04"}, {"NUC2", "00 00"}, {"NRO", "00 00"}, {"NROMK", "FF 02"}, {"NC3", "00 00"},
+        {"NUCSEL", "FF 04"}, {"NUC2", "00 00"}, {"NFL", "FF FF"}, {"NRO", "00 00"}, {"NROMK", "FF 02"}, {"NC3", "00 00"},
         {"NWW", "00 00"}, {"NWB", "FF 01"}, {"NWBSEL", "00 00"}, {"NWB2", "00 00"}, {"NC4", "00 00"},
         {"NWBCHK", "Y"}, {"NRS", "FF 01"},
     });

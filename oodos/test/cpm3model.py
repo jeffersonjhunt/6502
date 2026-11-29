@@ -53,7 +53,7 @@ Testing, "phase 3a: the model", Proposed):
   entries' attributes; '?' in either name is 9, a new name that exists is 8. Set attributes (30) copies
   f1'-f4' and t1'-t3' from the FCB to every extent, no '?', and with f6' CR into every extent's S1, the
   byte count. File size (35) and truncate (99): the
-  current user only, '?' is 9. File size puts 0 in R0-R2 when there's no such file (as CP/M 2.2 did).
+  current user only (35: user 0 if f8' is set, as Open leaves it), '?' is 9. File size puts 0 in R0-R2 when there's no such file (as CP/M 2.2 did).
 - Truncate (99) keeps records 0 to R: entries past R's extent are deleted, the one holding it gets EX and
   RC for R and loses the blocks after R's. R at or past the end, or where the file has no data (no
   entry reaching R's extent, past RC there, no block: the Guide's "a region of the file where data
@@ -1235,7 +1235,8 @@ class Bdos:
         if self.check_name(b):
             return 0xFF, 9
         dv = self.use(d)
-        n = dv.file_size(self.user, bytes(c & 0x7F for c in b[1:12]))
+        user = 0 if b[8] & 0x80 else self.user           # f8': opened from user 0 (OODOS's EXTUSER)
+        n = dv.file_size(user, bytes(c & 0x7F for c in b[1:12]))
         self.put_r(addr, n or 0, mem)
         return (0xFF, 0) if n is None else (0, 0)
 

@@ -20,7 +20,6 @@
         .setcpu "65C02"
         .macpack longbranch
         .include "oodos.inc"
-        .include "system.inc"
 
         .define CMD_DATA "RODATA"
         .define CMD_BSS "BSS"

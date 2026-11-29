@@ -1392,14 +1392,17 @@ SN_INFOX:       LDX     PX
                 LDX     SFEAT
                 RTS
 
-; +1 the parts: refused if one isn't on this machine (or OODOS doesn't drive
-; it), or is held. The stream's: its state afresh.
+; +1 the parts: refused if none is asked for, one is a bit no part has yet
+; (SC_ALL's the rest: kept for later parts), isn't on this machine (or OODOS
+; doesn't drive it), or is held. The stream's: its state afresh.
 SN_CLAIMX:      BLOCK
                 CARD
                 JSR     PGET
-                AND     #SC_ALL
-                BEQ     @no
                 STA     T0
+                AND     #<~SC_ALL
+                BNE     @no            ; a part no one knows
+                LDA     T0
+                BEQ     @no
                 AND     SCLAIM
                 BNE     @no            ; one is held
                 PHP
@@ -2141,7 +2144,7 @@ SN_BEEPX:       BLOCK
 ; 60 until the media block, for block 61's room then).
 
 ; +1 a band (0-10) and +2 its gain: EQ; +1 $FF and +2-12: EQ_ALL; +1 $FE
-; and +2 off (0) or on: EQ_ON.
+; and +2 off (0) or on (1; anything else refused): EQ_ON.
 SN_EQX:         BLOCK
                 CARD
                 JSR     PGET
@@ -2158,9 +2161,8 @@ SN_EQX:         BLOCK
                 LDA     #SOUND_EQ_ALL
                 BRA     @run
 @on:            JSR     PGET
-                CMP     #1             ; on: any but 0
-                LDA     #0
-                ROL     A              ; (carry: A was 1 or more)
+                CMP     #2             ; 0 off, 1 on; the rest refused
+                BCS     @ff
                 STA     RB + 3
                 LDA     #SOUND_EQ_ON
                 LDX     #4
@@ -2172,3 +2174,4 @@ SN_EQX:         BLOCK
 @run:           STA     RB
                 STZ     RMODE
                 JMP     RUN
+@ff:            JMP     RETFF

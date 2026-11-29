@@ -23,8 +23,6 @@ SID_SONGS:      .res    2
 SID_START:      .res    2              ; 1-based
 SID_FLAGS:      .res    2
 SID_SONG:       .res    2              ; SID_PLAN's song, 1-based (1-256)
-SID_STUB:       .res    2              ; where the stub goes
-SID_STUBLEN:    .res    1
 SID_CTRL:       .res    1              ; bit 0: the header says NTSC (SID_NOTE's clock)
 SID_NAME:       .res    2              ; the name's and the author's 32 bytes, in the file
 SID_AUTHOR:     .res    2
@@ -307,8 +305,7 @@ SID_PARSE:
 ; A/X the song, 1-based, up to 256 (0: the file's start song): checked
 ; against the header's count (256 only as the start song: the card names a
 ; song in a byte), and kept in SID_SONG; a Compute! MUS file is refused
-; (SE_MUS). SID_CTRL's bit 0 the header's NTSC. SID_STUB and
-; SID_STUBLEN read 0: the card's player needs no stub of the program's.
+; (SE_MUS). SID_CTRL's bit 0 the header's NTSC.
 SID_PLAN:
         sta     SID_SONG
         stx     SID_SONG + 1
@@ -339,10 +336,7 @@ SID_PLAN:
         lda     #SE_MUS
         sec
         rts
-@clk:   stz     SID_STUB
-        stz     SID_STUB + 1
-        stz     SID_STUBLEN
-        stz     SID_CTRL
+@clk:   stz     SID_CTRL
         lda     SID_FLAGS               ; NTSC: the clock bits (2-3) 2
         and     #$0C
         cmp     #$08

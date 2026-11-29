@@ -148,8 +148,9 @@ AMAP_LEN        = 20                   ; the memory functions' blocks: banks 1-5
 ; Versions
 OODOS_MAJOR     = SYS_MAJOR
 OODOS_MINOR     = SYS_MINOR
-BIOS_MAJOR      = 0
-BIOS_MINOR      = 2
+BIOS_MAJOR      = 0                    ; function 72's +2-3: function 50's BIOS interface version (the owner's
+BIOS_MINOR      = 9                    ;   answer 2, 2026-11-29): 1.0 at OODOS 1.0, raised when a BIOS function is
+                                       ;   added; 0.9 until then (0.2, fixed, before OODOS 0.25)
 
 ; The clocks (irq.s; hw/oolib.md, "The plan", L1)
 TICK_CYCLES     = HZ / 1000            ; the CPU's whole cycles a millisecond, 7,159 at 7.16 MHz (the bridge's tick is HZ / 1000:
@@ -171,7 +172,7 @@ DMA_CHUNK_B     = 2048
 CLK_FRAME       = VIDEO_IRQ_VBLANK     ; CLOCKS: the frame counter runs (VIDEO_IEN's bit, for crt.s)
 CLK_MS          = $02                  ; CLOCKS: the millisecond counter runs
 CLK_T1          = $04                  ; CLOCKS: the VIA's timer 1 is the program's (a VIA is there)
-OOLIB_IFACE     = 23                   ; OOLIB's interface version: function 80's FT_INFO (L2: 2, L3: 3, L4: 4, L4b: 5, L5a: 6, EV_SFLAGS: 7, video card revision 2: 8, 72's ROM BIOS version: 9, 75's diagnostics: 10, 75's Apple II mode by image: 11, 83's DM_BANK8 and WIN1H in the W1 contract: 12, 83's DM_VFILLW and the 640x480 colour layers: 13, 83's full-resolution pointer and SPRCTL cleared at the warm boot: 14, 15 adds nothing a program uses, 85's serial receive buffer and EV_RXCNT: 16, 78's random source, FC_T1 and FT_CLOCK: 17, 82 renumbered for the sound card as a device, OODOS 0.17: 18, functions 51, 82 and 83 no longer reach blocks 58-63, the media and CCP blocks, OODOS 0.19: 19, the event area's EV_MS written by north bridge revision 4's mirror, no tick interrupt without a hook or a layout-2 area, FT_DELAY polled, OODOS 0.20: 20, 83's DM_MOVE and function 82's source endpoints, OODOS 0.22: 21, the serial card's TL16C552A: DEVICE's TTY baud rate, then COM2, function 85 laid out afresh and LST: on the LPT, OODOS 0.23: 22, FT_INFO's block gains the native clock in Hz at +5-8, OODOS 0.24: 23)
+OOLIB_IFACE     = 24                   ; OOLIB's interface version: function 80's FT_INFO (L2: 2, L3: 3, L4: 4, L4b: 5, L5a: 6, EV_SFLAGS: 7, video card revision 2: 8, 72's ROM BIOS version: 9, 75's diagnostics: 10, 75's Apple II mode by image: 11, 83's DM_BANK8 and WIN1H in the W1 contract: 12, 83's DM_VFILLW and the 640x480 colour layers: 13, 83's full-resolution pointer and SPRCTL cleared at the warm boot: 14, 15 adds nothing a program uses, 85's serial receive buffer and EV_RXCNT: 16, 78's random source, FC_T1 and FT_CLOCK: 17, 82 renumbered for the sound card as a device, OODOS 0.17: 18, functions 51, 82 and 83 no longer reach blocks 58-63, the media and CCP blocks, OODOS 0.19: 19, the event area's EV_MS written by north bridge revision 4's mirror, no tick interrupt without a hook or a layout-2 area, FT_DELAY polled, OODOS 0.20: 20, 83's DM_MOVE and function 82's source endpoints, OODOS 0.22: 21, the serial card's TL16C552A: DEVICE's TTY baud rate, then COM2, function 85 laid out afresh and LST: on the LPT, OODOS 0.23: 22, FT_INFO's block gains the native clock in Hz at +5-8, OODOS 0.24: 23, the interface audit before 1.0 (F_SIZE in the user f8' says, F_TESTWRITE named, OA_VIDEO retired, OF_NOT816 accepted, unknown values refused by 49, 74, 81, 82, 85 and the loader, 72's BIOS version 0.9), OODOS 0.25: 24)
 OOLIB_AREAS     = $2F                  ; the service areas there are (FT_INFO's): frame and timing (80),
                                        ; input (81), sound (82), DMA and loading (83), the serial line (85)
 EVON_L2         = $80                  ; EVON: a layout-2 area open (1: layout 1)

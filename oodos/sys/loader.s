@@ -218,6 +218,7 @@ LOADER:         STA     LFCB
                 JSR     LIMAGE
                 BCS     FAILR
                 LDA     LHDR + OH_FLAGS ; a .PRL: its pages moved (no zero page: an overlay)
+                AND     #OF_RELOC      ; (OF_NOT816 is no .PRL's)
                 BEQ     DONE
                 SEC
                 LDA     LADDR + 1
@@ -309,7 +310,10 @@ HDROK:          LDX     #3
                 BNE     @none
                 DEX
                 BPL     @magic
-                LDA     LHDR + OH_FLAGS
+                LDA     LHDR + OH_RESERVED ; reserved: 0
+                BNE     @bad
+                LDA     LHDR + OH_FLAGS ; OF_NOT816 is accepted (a 65C02 runs it): the rest decide
+                AND     #<~OF_NOT816
                 BEQ     @com
                 BIT     CCPST          ; the CCP runs .COMs only
                 BMI     @bad
@@ -327,6 +331,9 @@ HDROK:          LDX     #3
 @com:           LDA     LHDR + OH_PAGE ; a .COM: linked at $0300 and loaded there
                 CMP     #>BP_TPA
                 BNE     @bad
+                LDA     LHDR + OH_ZPSIZE ; its zero page within $00-$EF's size
+                CMP     #OH_ZPMAX + 1
+                BCS     @bad
                 LDA     LADDR
                 BNE     @addr
                 LDA     LADDR + 1
@@ -376,6 +383,9 @@ ENTRY:          LDA     LEI            ; its record: the table's + LEI / 8
                 INY
                 CPY     #RT_LEN
                 BNE     @copy
+                LDA     ENT + RT_FLAGS ; a flag no one knows: refused
+                AND     #<~(RT_NONBANK | RT_SCB)
+                BNE     @bad
                 LDA     ENT + RT_FLAGS
                 AND     #RT_SCB
                 BEQ     @rsx
@@ -431,6 +441,8 @@ LOADRSX:        LDA     NRSX
                 BNE     @bad1
                 DEX
                 BPL     @magic
+                LDA     RHDR + OH_RESERVED ; reserved: 0
+                BNE     @bad1
                 LDA     RHDR + OH_FLAGS
                 CMP     #OF_RELOC | OF_RSX
                 BEQ     @flags
