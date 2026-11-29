@@ -30,22 +30,21 @@
 ; turning.
 ;
 ; Writing: the byte to write is loaded (Q6 on) and held a whole loop of
-; the sequencer's eight steps, 28 cycles, before Q6 off shifts it out (6a);
-; a load every 224 cycles (a sync byte's ten bits, 280), counted to the
-; cycle with the loop in one page; interrupts and the DMA controller's
-; master enable off while it writes.
+; the sequencer's eight steps, D2_HOLD cycles, before Q6 off shifts it out
+; (6a); a load every D2_BYTE cycles (a sync byte's ten bits, D2_SYNC),
+; counted to the cycle with the loop in one page (disk2.inc: 28, 224 and
+; 280 at 7.16 MHz); interrupts and the DMA controller's master enable off
+; while it writes.
 ;
 ; Interrupts (hw/oolib.md, question 14, L1): the BIOS runs with them on, but
 ; a field can't wait for a handler, so the driver turns them off from an
 ; address field's first byte (its D5) to the end of the data field read or
 ; written after it (D2MASK), and back on, if its caller had them on, when it
 ; looks for another (D2UNM): about 12 ms a sector, less than a frame. The
-; millisecond counter misses those ticks, so D2UNM adds the time to it:
-; RBYTE counts the disk bytes read meanwhile, 224 cycles each (a sync
-; byte's 280 counted as one: a few hundred cycles short a field), and a
-; write adds its loop's. Timer 1's flag, set meanwhile, is cleared, its
-; tick being in that count. A vertical blank that comes then is taken when
-; they are back on, so the frame counter loses none.
+; millisecond counter loses nothing meanwhile: it is the north bridge's,
+; counted in the bridge and mirrored into the event area by DMA, with no
+; handler to miss. A vertical blank that comes then is taken when they are
+; back on, so the frame counter loses none.
 ;
 ; The motor: switched on for each READ or WRITE and off at its end; the
 ; card keeps it turning a second more (hw/oodos.md's question 2). Whether
@@ -290,7 +289,7 @@ D2WSEC:         STA     D2TGT          ; interrupts off from the field's D5 to t
                 CMP     D2SEC
                 BNE     @field
                 LDA     DISK2_Q6ON ; sense write-protect: bit 7
-                DLY     30
+                DLY     D2_HOLD + 2
                 LDA     DISK2_Q7OFF
                 BMI     @protected
                 LDA     DMA_CONTROL
@@ -416,23 +415,18 @@ PHASEOFF:       AND     #3
                 LDA     DISK2_PH0OFF,X
                 RTS
 
-; About A milliseconds (7,159 cycles each, near enough). Uses X and Y.
+; About A milliseconds (TICK_CYCLES each, near enough: DELAYMS_N turns of
+; 2,305 cycles, 3 at 7.16 MHz). Uses X and Y.
+DELAYMS_N       = (TICK_CYCLES + 1152) / 2305
 DELAYMS:        TAY
-@ms:            LDX     #0
-@inner:         NOP
-                NOP
-                DEX
-                BNE     @inner         ; 256 x 9 = 2,304
+@ms:
+.repeat DELAYMS_N
                 LDX     #0
-@inner2:        NOP
+:               NOP
                 NOP
                 DEX
-                BNE     @inner2
-                LDX     #0
-@inner3:        NOP
-                NOP
-                DEX
-                BNE     @inner3
+                BNE     :-             ; 256 x 9 = 2,304
+.endrepeat
                 DEY
                 BNE     @ms
                 RTS
@@ -853,45 +847,45 @@ PRENIB:         LDY     #0             ; VBUF's 86 low values
                 STA     NIBBUF + 348
                 RTS
 
-; The field: five sync bytes ($FF, ten bits each: a load every 280
-; cycles), then NIBBUF's 349, a load every 224; each load (a write to Q6
-; on, the byte on the bus) held 28 cycles before Q6 off. The first is the
+; The field: five sync bytes ($FF, ten bits each: a load every D2_SYNC
+; cycles), then NIBBUF's 349, a load every D2_BYTE; each load (a write to
+; Q6 on, the byte on the bus) held D2_HOLD cycles before Q6 off. The first is the
 ; write to Q7 on, which starts write mode, Q6 already on from the sense.
 ; Every count is to the cycle: STA's write is its last cycle, an absolute
 ; LDA's read its last, and the loop and its branches in one page.
 .align 256
 WLOOP:          LDA     #$FF
                 STA     DISK2_Q7ON
-                DLY     24
+                DLY     D2_HOLD - 4
                 LDA     DISK2_Q6OFF
 .repeat 4
-                DLY     246
+                DLY     D2_SYNC - 34
                 LDA     #$FF
                 STA     DISK2_Q6ON
-                DLY     24
+                DLY     D2_HOLD - 4
                 LDA     DISK2_Q6OFF
 .endrepeat
-                DLY     242
+                DLY     D2_SYNC - 38
                 LDY     #0
 WLA:            LDA     NIBBUF,Y
                 STA     DISK2_Q6ON
-                DLY     24
+                DLY     D2_HOLD - 4
                 LDA     DISK2_Q6OFF
                 INY
                 BEQ     WLWRAP
-                DLY     181
+                DLY     D2_BYTE - 43
                 JMP     WLA
-WLWRAP:         DLY     183
+WLWRAP:         DLY     D2_BYTE - 41
 WLB:            LDA     NIBBUF + 256,Y
                 STA     DISK2_Q6ON
-                DLY     24
+                DLY     D2_HOLD - 4
                 LDA     DISK2_Q6OFF
                 INY
                 CPY     #NIB_B
                 BEQ     WLEND
-                DLY     179
+                DLY     D2_BYTE - 45
                 JMP     WLB
-WLEND:          DLY     185
+WLEND:          DLY     D2_BYTE - 39
                 LDA     DISK2_Q7OFF
                 LDA     DISK2_Q6OFF
                 RTS

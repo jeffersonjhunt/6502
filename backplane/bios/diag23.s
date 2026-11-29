@@ -98,10 +98,11 @@ done:
                 SERS    str
 .endmacro
 
-; About 0.5 s at 7.16 MHz. A, X, Y.
+; About 0.5 s: Y turns of 329,222 cycles (11 at 7.16 MHz). A, X, Y.
+HALFSEC_Y       = (HZ / 2 + 329222 / 2) / 329222
 .macro HALFSEC
         .local d0, d1, d2
-                ldy     #11
+                ldy     #HALFSEC_Y
 d0:             ldx     #0
 d1:             lda     #0
 d2:             dec     a

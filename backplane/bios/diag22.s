@@ -20,9 +20,8 @@ OOHW_BLK        = 22
 
 .import SKIPS
 
-HZ              = 7159090              ; PHI2 at the board's /2 (hw/design.md)
 FLASH30         = NB_ROM | NB_RO | 30  ; the font
-FRAME           = 119437               ; one video frame in PHI2 cycles (800 x 525 at 25.175 MHz)
+FRAME           = (HZ * 84 + 5035 / 2) / 5035 ; one video frame in PHI2 cycles (800 x 525 at 25.175 MHz), nearest
 V2SAVE          = $0200                ; W0's: V2's registers kept
 SRC4K           = $0400                ; W0's: a 4 KB pattern (V7, S3)
 DST4K           = $1400                ; W0's: 4 KB read back (V7)
@@ -340,7 +339,7 @@ NB3GO:          lda     #$30           ; 16 bytes, W0 $3000 to $3100, with chann
 ; NB4, the clock chip: BUSY clears within 1 ms of an I2C read; SEC steps by
 ; one a second (four changes over NB5's measurement); LOST clear, or a
 ; warning. NB5, the CPU's clock: HW_CLOCK's cycles in a second of the
-; DS3231's (its least-gap pair of four changes), within 0.1% of 7,159,090.
+; DS3231's (its least-gap pair of four changes), within 0.1% of HZ (backplane.inc).
 NB45:
                 TB      "NB4  THE CLOCK CHIP: BUSY, SEC STEPS A SECOND"
                 lda     #$11           ; the temperature's register: an I2C read
@@ -423,7 +422,7 @@ NB45:
                 jsr     CLOSE
                 bcs     @far
                 jmp     TPASS
-@far:           TD      "NOT WITHIN 0.1% OF 7159090"
+@far:           TD      {.sprintf("NOT WITHIN 0.1%% OF %d", HZ)}
                 rts
 
 ; The CPU's clock against the video frame: the cycles over 60 frames (120
@@ -471,7 +470,7 @@ NB6:
                 lda     T_REV
                 bne     @far
                 jmp     TPASS
-@far:           TD      "60 FRAMES AREN'T 60 X 119437 CYCLES WITHIN 0.1%"
+@far:           TD      {.sprintf("60 FRAMES AREN'T 60 X %d CYCLES WITHIN 0.1%%", FRAME)}
                 rts
 
 ; WAIT0-3 and VEC written with two patterns and read back, then put back
@@ -605,10 +604,12 @@ NB9:
 @fault:         TD      "THE DRAW FAILED (FAULT)"
                 rts
 
-; Wait up to about 150 ms (191 x 256 passes of 22 cycles) for the pool: READY with BUSY clear, carry clear; FAULT,
-; carry set and A not 0; the time out, carry set and A 0. A and T_K.
+; Wait up to about 150 ms (RNGW_N x 256 passes of 22 cycles: 191 at 7.16 MHz) for the pool: READY with BUSY clear,
+; carry clear; FAULT, carry set and A not 0; the time out, carry set and A 0. A and T_K.
+RNGW_N          = (HZ * 3 / 20 + 22 * 256 - 1) / (22 * 256) ; 150 ms, rounded up
+.assert RNGW_N > 0 && RNGW_N < 256, error, "RNGW's count"
 RNGW:           stz     T_K
-                lda     #191
+                lda     #RNGW_N
                 sta     T_K + 1
 @w:             lda     NB_RNGST
                 bit     #NB_RNG_FAULT
@@ -1129,9 +1130,11 @@ MSFCNT:         sta     T_SEC1
                 bcc     @w
                 rts
 
-; MSF set within 1.1 ms: 716 passes of 11 cycles (204, then 256 twice), carry clear; else carry set. A, X, Y.
-MSFW:           ldx     #204
-                ldy     #3
+; MSF set within 1.1 ms: MSFW_N passes of 11 cycles (716 at 7.16 MHz: 204, then 256 twice), carry clear; else carry
+; set. A, X, Y.
+MSFW_N          = (HZ + 9999) / 10000 ; 1.1 ms of 11-cycle passes, rounded up
+MSFW:           ldx     #<MSFW_N       ; the first turn's passes (0: 256), then whole turns
+                ldy     #(MSFW_N + 255) / 256
 @m:             lda     NB_TBCTL
                 bmi     @ok
                 dex
@@ -1930,7 +1933,7 @@ LINENOW:
 
 ; V3: the beam: through a vertical blank LINE reaches 524, then starts the
 ; next frame at 0; a frame (two changes of STATUS's bit, by HW_CLOCK) is
-; 119,437 cycles within 0.1%: its own measurement, apart from NB6's.
+; FRAME cycles within 0.1%: its own measurement, apart from NB6's.
 V3:
                 TB      "V3   THE BEAM: LINES 0-"
                 jsr     VBSTART
@@ -1998,7 +2001,7 @@ V3:
                 rts
 @noframe:       TD      "NO FRAME"
                 rts
-@far:           TD      "NOT WITHIN 0.1% OF 119437 CYCLES"
+@far:           TD      {.sprintf("NOT WITHIN 0.1%% OF %d CYCLES", FRAME)}
                 rts
 
 ; The screen's text into W0's TEXTSAVE, by the port, before V4 overwrites
@@ -2999,7 +3002,7 @@ FRAMESREF:      .dword  60 * FRAME
                 .word   60 * FRAME / 1000
 DMAREF:         .dword  4096
                 .word   16
-PCMREF:         .dword  (1835008 * 8000 + HZ / 2) / HZ
+PCMREF:         .dword  (SND_250MS * 65536 * 8000 + HZ / 2) / HZ ; S6's frames at 8,000 Hz in SND_250MS's cycles
                 .word   10             ; 0.5% of 2,051
 
 ; The CGA's 16 colours, as video.s has them (GGGGBBBB, then 0000RRRR)

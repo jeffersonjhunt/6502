@@ -206,7 +206,7 @@ USBSRV:         LDA     NB_WIN1
                 RTS
 
 ; The event FIFO's events, UBATCH at most (a pass of 16 measures 3,000 to
-; 3,400 cycles, about 5,000 when a tick shares it: under a tick's 7,159, so
+; 3,400 cycles, about 5,000 when a tick shares it: under a tick's TICK_CYCLES, so
 ; no tick comes behind another and is lost). Its flag is cleared only when the
 ; FIFO is seen empty, and the FIFO looked at again after: so while events
 ; wait the flag stays set, and /IRQ with it, and the next interrupt takes

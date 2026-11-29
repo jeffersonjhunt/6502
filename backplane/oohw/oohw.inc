@@ -55,7 +55,7 @@
 ;   HW_HEX4     A/X (low, high) in hex, four digits
 ;   HW_HEX6     A/X and Y (low, middle, high) in hex, six digits
 ;   HW_DEC      HW_NUM, 4 bytes, in decimal; carry set: with commas
-;               (7,159,090). HW_NUM not kept
+;               (1,234,567). HW_NUM not kept
 ;
 ; The clock chip (hwrtc.s)
 ;

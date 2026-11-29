@@ -75,7 +75,7 @@ DPIECE:         .res    1              ; DMAGO's block's high byte: >DMA_CHUNK_W
 ; sys.inc), each waited for: programmed stopped in channel 3's own block (revision 3: no SELECT, so nothing is
 ; saved, and an interrupt between blocks can't move what is set here; the master enable stays on); each given up
 ; after about 0.1 s. The CPU waits through a block transfer and can take no interrupt in it: blocks under a tick
-; (7,159 cycles) let the tick due be taken between them, on time. Between blocks a pending interrupt is taken, if
+; (TICK_CYCLES) let the tick due be taken between them, on time. Between blocks a pending interrupt is taken, if
 ; the caller has them on. A copy up over itself (crt.s's erase, a word at a time; DM_FILL's, a byte at a time) comes
 ; out as one transfer's would: each block starts where the last ended. DCOUNT, SRCP and DSTP are kept, as they were
 ; before the blocks: the addresses are stepped for each block and put back after (DSAVE). Uses A, X, Y.

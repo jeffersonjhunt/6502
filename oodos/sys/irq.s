@@ -501,9 +501,10 @@ HKON:           LDA     NB_MS0
                 STA     HK + HK_C0 + 1,Y
                 RTS
 
-; A/X (high in A) + Y ticks of TICK_CYCLES: exact in 16 bits while Y is 8 or
-; less (a count's difference is under a tick either way), else $FFFF.
-ADDTK:          CPY     #9
+; A/X (high in A) + Y ticks of TICK_CYCLES: exact in 16 bits while Y + 1 ticks
+; fit (a count's difference is under a tick either way: Y 8 or less at
+; 7.16 MHz), else $FFFF.
+ADDTK:          CPY     #65536 / TICK_CYCLES
                 BCS     @max
                 CPY     #0
                 BEQ     @done
