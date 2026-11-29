@@ -2834,7 +2834,7 @@ The same. Function bytes 0-127 are for programs' RSXs, 128-255 the system's; OOD
   | Offset | What |
   |---|---|
   | +0, +1 | OODOS's version: major, minor (0, 4) |
-  | +2, +3 | the BIOS's version: major, minor (0, 2): OODOS's own BIOS, in OODOS.SYS, not the ROM's (the boot status's `BIOS 0.19`) |
+  | +2, +3 | the BIOS's interface version, major, minor: [function 50](#bdos-50)'s BIOS functions as OODOS's own BIOS (in OODOS.SYS, not the ROM's: that is [function 77](#bdos-77)) serves them. 1.0 from OODOS 1.0, raised when a BIOS function is added; 0.9 before 1.0 (since OODOS 0.25: before, a fixed 0.2) |
   | +4-5 | the memory fitted, in KB: 1,024 |
   | +6-7 | the memory the memory functions can give programs, in KB: 320, banks 1-5. The total, fixed: not what is free |
   | +8-9 | FARCALL's address in common memory (since OODOS 0.16 the north bridge's common hole: a far-called block needs no copy of it) |

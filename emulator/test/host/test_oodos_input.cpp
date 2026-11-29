@@ -780,8 +780,8 @@ TEST(function_81_s_info_and_its_refusals)
     command(r, 'I', "FINFOB");
     CHECK_EQ(field(r.out, "INFO"), std::string("03 02")); // keyboard and mouse; layout 2
     CHECK_EQ(field(r.out, "INFOB"), std::string("0302"));
-    CHECK_EQ(field(r.out, "FINFO"), std::string("17 2F")); // OOLIB 23: frame and timing, input, sound, DMA, serial
-    CHECK_EQ(field(r.out, "FINFOB"), std::string("172F0702")); // FC_T1 with the clocks (interface 23)
+    CHECK_EQ(field(r.out, "FINFO"), std::string("18 2F")); // OOLIB 24: frame and timing, input, sound, DMA, serial
+    CHECK_EQ(field(r.out, "FINFOB"), std::string("182F0702")); // FC_T1 with the clocks (interface 24)
     CHECK_EQ(command(r, 'N', "NEXT"), std::string("FF FF EEEEEEEEEEEEEEEE")); // no layout-2 area
     CHECK_EQ(command(r, 'F', "FLUSH"), std::string("00 00"));                 // nothing to flush
     command(r, 'B', "BAD7");
