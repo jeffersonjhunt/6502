@@ -2856,7 +2856,7 @@ TEST(z3_the_thumbs_placed_after_a_paint_cost_little)
     // as they were. Before U3a's fix each of the 15 took a RECT of itself and a FRONT (a RECT of every record):
     // 3,302,244 cycles, 28 frames.
     const unsigned long one = post_cycles(r, 'v', 20, 0, A_EQ5);
-    std::printf("  the thumbs placed after a band moved: %lu cycles (a frame is 119,318)\n", one);
+    std::printf("  the thumbs placed after a band moved: %lu cycles (a frame is %llu)\n", one, static_cast<unsigned long long>(SIXTIETH));
     CHECK(one < 100000);
     // A status line's text changed, far from every slider: no thumb placed again. (S3-2, the owner's answer 6: POST
     // isn't entered at all, no thumb being marked and no geometry event come; before, it ran and left each thumb
@@ -3214,8 +3214,8 @@ TEST(what_a_call_and_a_crossing_cost)
     };
     CHECK_EQ(ui(l, 'L', 1).substr(6), std::string("00"));
     l.watch = nullptr;
-    std::printf("  ui_load from M:: %lu cycles (%.2f s at 7.15909 MHz)\n", static_cast<unsigned long>(took), static_cast<double>(took) / 7159090.0);
-    CHECK(took > 0 && took < 7159090u); // under a second
+    std::printf("  ui_load from M:: %lu cycles (%.2f s)\n", static_cast<unsigned long>(took), static_cast<double>(took) / clock::NATIVE_HZ);
+    CHECK(took > 0 && took < clock::NATIVE_HZ); // under a second
 }
 
 TEST(the_picker_s_crossings_a_listing_poll_and_a_selection_move)
@@ -3660,7 +3660,7 @@ TEST(u3b_a_canvas_s_cells_from_a_routine)
     CHECK_EQ(ui(r, 'd', Z_CNV).substr(6), std::string("00"));
     const Costs plain = poll_costs(r);
     std::printf("  a 40 x 4 routine canvas drawn again: its ui_poll %lu cycles, its cells %lu of them; the same ui_poll"
-                " for a plain canvas %lu (a frame is 119,318)\n", frame.poll, static_cast<unsigned long>(took), plain.poll);
+                " for a plain canvas %lu (a frame is %llu)\n", frame.poll, static_cast<unsigned long>(took), plain.poll, static_cast<unsigned long long>(SIXTIETH));
     CHECK(frame.poll > plain.poll && frame.poll - plain.poll < 30000);
 }
 

@@ -463,8 +463,8 @@ KEYWAIT:
 @w:             jsr     KEYGET
                 bcs     @got
                 jsr     TTICK
-                lda     T_ACC + 3      ; 13 x 2^24 cycles: about 30 s
-                cmp     #13
+                lda     T_ACC + 3      ; units of 2^24 cycles: about 30 s (13 at 7.16 MHz)
+                cmp     #(30 * HZ + $800000) / $1000000
                 bcc     @w
                 clc
 @got:           rts

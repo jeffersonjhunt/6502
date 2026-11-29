@@ -48,7 +48,7 @@ namespace oodos_rig
 {
     using namespace ooe::test;
     using namespace ooe::emu;
-    constexpr uint64_t HZ = 7'159'090;
+    constexpr uint64_t HZ = clock::NATIVE_HZ; ///< oo1_clock.h's
     constexpr uint64_t ms(uint64_t n) { return HZ * n / 1000; }
     constexpr size_t SECTOR = 512, RECORD = 128;
     constexpr uint32_t BLOCK = 0x4000;

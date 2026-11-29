@@ -427,14 +427,14 @@ TEST(a_full_fifo_is_taken_a_batch_at_a_time_and_loses_no_tick)
     // in it): if a pass took a whole tick period, the next expiry would come with the first still flagged,
     // and one would be lost. So every pass, a tick's work in it included, is under 7,159 cycles.
     for (const auto &[c, k] : passes.usb)
-        CHECK(c < 7159);
+        CHECK(c < clock::NATIVE_HZ / 1000);
     CHECK_EQ(io(r, USB + 3), 0); // EVCOUNT: the FIFO empty
     CHECK_EQ(waiting(r).size(), size_t{15});
     CHECK_EQ(area16(r, EV_QLOST), 49u);
     const std::vector<Event> ev = waiting(r);
     for (unsigned i = 0; i < ev.size(); ++i)
         CHECK(ev[i].code == A_KEY + i / 2 && ev[i].value == (i % 2 ? 0u : 1u));
-    const double want = static_cast<double>(r.cpu->cycles() - c0) / 7159.0;
+    const double want = static_cast<double>(r.cpu->cycles() - c0) / double{clock::NATIVE_HZ / 1000};
     std::printf("  through the burst: %u ms counted, %.1f in the cycles\n", ms_count(r) - m0, want);
     CHECK(std::abs(static_cast<double>(ms_count(r) - m0) - want) <= 1);
     wboot(r);
@@ -668,7 +668,7 @@ TEST(the_tick_costs_its_measured_cycles)
     const Costs two = time_interrupts(r, ms(600));
     Costs::print("layout 2, a tick", two.tick);
     Costs::print("layout 2, other interrupts", two.other);
-    CHECK(!two.tick.empty() && Costs::mode(two.tick) <= 153u + 4u); // 153 measured (R9, the window shadow); 194 at R4; 242 at revision 3 (N10)
+    CHECK(!two.tick.empty() && Costs::mode(two.tick) <= 155u + 4u); // 155 measured (main, before step 6: 153 at R9, the window shadow); 194 at R4; 242 at revision 3 (N10)
     const Costs key = time_interrupts(r, ms(60), [&] { r.machine->usb_card()->key(A_KEY, true); });
     Costs::print("layout 2, the USB card's interrupt for a key", key.usb);
     CHECK(!key.usb.empty());
@@ -780,8 +780,8 @@ TEST(function_81_s_info_and_its_refusals)
     command(r, 'I', "FINFOB");
     CHECK_EQ(field(r.out, "INFO"), std::string("03 02")); // keyboard and mouse; layout 2
     CHECK_EQ(field(r.out, "INFOB"), std::string("0302"));
-    CHECK_EQ(field(r.out, "FINFO"), std::string("16 2F")); // OOLIB 22: frame and timing, input, sound, DMA, serial
-    CHECK_EQ(field(r.out, "FINFOB"), std::string("162F0702")); // FC_T1 with the clocks (interface 22)
+    CHECK_EQ(field(r.out, "FINFO"), std::string("17 2F")); // OOLIB 23: frame and timing, input, sound, DMA, serial
+    CHECK_EQ(field(r.out, "FINFOB"), std::string("172F0702")); // FC_T1 with the clocks (interface 23)
     CHECK_EQ(command(r, 'N', "NEXT"), std::string("FF FF EEEEEEEEEEEEEEEE")); // no layout-2 area
     CHECK_EQ(command(r, 'F', "FLUSH"), std::string("00 00"));                 // nothing to flush
     command(r, 'B', "BAD5");

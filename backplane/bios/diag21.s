@@ -16,7 +16,6 @@ OOHW_BLK        = 21
 
 .import SKIPS
 
-HZ              = 7159090
 SDBUF           = $0400                ; W0's: IDENTIFY's sector
 SDCPU           = $0600                ; W0's: LBA 0 by the CPU
 SDDMA           = $0800                ; W0's: LBA 0 by channel 0
@@ -455,7 +454,7 @@ SD4GO:          jsr     FOUR
                 lda     DMA_CTRL
                 and     #DMA_ENABLE
                 jne     @short
-                lda     T_ACC + 3      ; KB a second: 64 x 7,159,090 / cycles, both / 256
+                lda     T_ACC + 3      ; KB a second: 64 x HZ / cycles, both / 256
                 bne     @slow
                 lda     #<(64 * HZ / 256)
                 sta     HW_NUM
@@ -839,11 +838,13 @@ P2:
 @info:          jmp     TINFO
 @r:             rts
 
+WALK_STEP       = (HZ / 5 + 32768) / 65536 ; 0.2 s, to the nearest unit: 22 at 7.16 MHz
+.assert WALK_STEP > 0 && WALK_STEP < 256, error, "WALK's step"
 WALK:
                 lda     #1
 @step:          sta     T_PAT
                 sta     CONSOLE_DISPLAY
-                lda     #22            ; 22 x 65,536 cycles: 0.2 s
+                lda     #WALK_STEP     ; 0.2 s of 65,536-cycle units
                 sta     T_REV
                 jsr     WAITT
                 lda     T_PAT
@@ -1164,7 +1165,12 @@ MOUSE:          lda     USB_MX         ; latches MX, MY: a move is any of them n
                 tsb     T_SEEN
                 rts
 
-; U5: the speaker toggled by the CPU at 1 kHz (USB_SPKR) for a second.
+; U5: the speaker toggled by the CPU at 1 kHz (USB_SPKR) for a second: HZ / 2,000 cycles a half wave, the delay
+; loop's (U5_Y - 1) whole turns of X (1,284 cycles each) and one of U5_X (5 a pass), 7 more around them.
+U5_HALF         = HZ / 2000
+U5_Y            = (U5_HALF - 7) / 1284 + 1
+U5_X            = (U5_HALF - 7 - (U5_Y - 1) * 1284) / 5
+.assert U5_X > 0 && U5_X < 256 && U5_Y < 256, error, "U5's delay"
 U5:
                 TB      "U5   THE SPEAKER AT 1 KHZ: DID IT SOUND?"
                 ldx     #$B
@@ -1172,13 +1178,13 @@ U5:
                 jsr     HAS
                 bcs     @r
                 inc     T_ANY
-                lda     #<2000         ; 2,000 toggles, about 3,580 cycles apart
+                lda     #<2000         ; 2,000 toggles, about HZ / 2,000 cycles apart
                 sta     T_N
                 lda     #>2000
                 sta     T_N + 1
 @tog:           bit     USB_SPKR
-                ldy     #3
-                ldx     #200
+                ldy     #U5_Y
+                ldx     #U5_X
 @d:             dex
                 bne     @d
                 dey

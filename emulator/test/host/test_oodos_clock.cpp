@@ -28,7 +28,7 @@ using namespace oodos_rig::ccp;
 namespace
 {
     constexpr double TICK = 78750.0 / 11;                    ///< cycles a millisecond: the bridge's tick (N10)
-    constexpr double FRAME = 7159090.0 * 800 * 525 / 25175000; ///< cycles a frame: 640x480 at 59.94 Hz
+    constexpr double FRAME = double{clock::NATIVE_HZ} * 800 * 525 / 25175000; ///< cycles a frame: 640x480 at 59.94 Hz
     constexpr uint32_t HOOKS = 5 * BLOCK;                    ///< L1TEST's hook records, block 5
     constexpr uint16_t VIA_IER = 0xC34E, VIDEO_IEN = 0xC484, VIA_T1LL = 0xC346, VIA_T1LH = 0xC347, VIA_ACR = 0xC34B;
     constexpr unsigned EV_LAYOUT = 0, EV_CLOCKS = 1, EV_SIZE = 2, EV_MS = 4, EV_FRAMES = 8; ///< oodos.inc's
@@ -105,11 +105,17 @@ TEST(function_80_says_oolib_s_version_and_72_keeps_its_10_bytes)
     CcpRig r;
     REQUIRE(r.ok);
     const std::string o = r.go("l1test.com", " I");
-    CHECK_EQ(field(o, "INFO"), std::string("16 2F"));        // interface 22 (the serial card), frame and timing, input, sound, DMA, serial
-    CHECK_EQ(field(o, "INFOB"), std::string("162F0702"));    // both clocks and FC_T1 (a VIA), layouts to 2
+    CHECK_EQ(field(o, "INFO"), std::string("17 2F"));        // interface 23 (the native clock), frame and timing, input, sound, DMA, serial
+    // Interface 23: the block's +5-8 are the CPU's native clock in Hz, low byte first (oo1_clock.h's, the ROM's and
+    // OODOS's HZ), and +9 (L1TEST's $EE) is left alone. Seen failing with the clock not written, written high byte
+    // first, and with a ninth byte written.
+    char hz[9];
+    std::snprintf(hz, sizeof hz, "%02X%02X%02X%02X", clock::NATIVE_HZ & 0xFF, (clock::NATIVE_HZ >> 8) & 0xFF,
+                  (clock::NATIVE_HZ >> 16) & 0xFF, clock::NATIVE_HZ >> 24);
+    CHECK_EQ(field(o, "INFOB"), std::string("172F0702") + hz + "EE"); // both clocks and FC_T1 (a VIA), layouts to 2
     const std::string v = field(o, "VER");
     CHECK_EQ(v.size(), size_t{24});
-    CHECK_EQ(v.substr(0, 4), std::string("0017"));            // OODOS 0.23 (question 15)
+    CHECK_EQ(v.substr(0, 4), std::string("0018"));            // OODOS 0.24 (question 15)
     CHECK_EQ(v.substr(20), std::string("EEEE"));              // 10 bytes, as on main: 11 and 12 untouched
 }
 
@@ -398,7 +404,7 @@ TEST(an_interrupt_oodos_doesnt_answer_is_turned_off)
     REQUIRE(r.ok);
     Span s(r);
     const std::string o = r.go("l1test.com", " E");
-    CHECK_EQ(field(o, "ALIVE"), std::string("16 2F")); // FT_INFO answers: OOLIB 22, frame and timing, input, sound, DMA and serial
+    CHECK_EQ(field(o, "ALIVE"), std::string("17 2F")); // FT_INFO answers: OOLIB 23, frame and timing, input, sound, DMA and serial
     CHECK_EQ(field(o, "VIEN VIER"), std::string("01 80")); // vertical blank alone; none of the VIA's (N9: the tick is the bridge's)
     CHECK_EQ(r.machine->bus().peek(VIA_IER), 0x80);
     s.check("through it", 1);

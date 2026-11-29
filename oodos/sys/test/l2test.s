@@ -335,7 +335,7 @@ oblk:   .byte   FT_OPEN
         .word   AREA
         .byte   0
 iblk:   .byte   IN_INFO, $EE, $EE
-fiblk:  .byte   FT_INFO, 0, 0, 0, 0
+fiblk:  .byte   FT_INFO, 0, 0, 0, 0, 0, 0, 0, 0 ; FT_INFO's eight bytes
 nblk:   .byte   IN_NEXT
         .res    8
 mblk:   .byte   IN_MAP

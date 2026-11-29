@@ -37,6 +37,11 @@ NB_WIN3H        = NB + $23
 NB_VECH         = NB + $24             ; a vector pull's A20-A23 (VEC's ROM bit clear)
 NB_MAP          = NB + $25             ; bit 0, AP8: bank 8 goes to the video card's aperture ($01 at reset)
 NB_MAP_AP8      = $01
+; The CPU's clock in native mode, PHI2 in whole Hz: OSC (14.31818 MHz) / 2, 7,159,090 (hw/clock-8mhz.md: 8,181,818,
+; OSC x 4 / 7, at the roadmap's phase 2, step 6). The one copy the ROM and OODOS count time by: a delay loop's count,
+; a cycle count that stands for a millisecond or a frame, derive from it. The emulator's is oo1_clock.h's
+; clock::NATIVE_HZ, the same number (test_clock). A plain number: docs/tools/check_docs.py reads this file.
+HZ              = 7159090
 NB_ID_V4        = $D4                  ; revision 4, the only one: revision 3's registers, the mirror, the divider, the shadow
 ; From revision 3 (hw/design.md, "The north bridge, revision 4"). MS0 and SEC latch when read, and RNGDATA gives
 ; up its byte: read each with a load (LDA, LDX, LDY), never a read-modify-write or a 16-bit read.
@@ -51,7 +56,7 @@ NB_MS0          = NB + $29             ; the millisecond counter, low byte, live
 NB_MS1          = NB + $2A
 NB_MS2          = NB + $2B
 NB_MS3          = NB + $2C
-NB_TBSUBL       = NB + $2D             ; native cycles since the tick (0-7,159), from MS0's latch
+NB_TBSUBL       = NB + $2D             ; native cycles since the tick (0 to HZ / 1000), from MS0's latch
 NB_TBSUBH       = NB + $2E
 ; Revision 4 (hw/design.md, "The north bridge, revision 4"): the millisecond mirror on DMA channel 7, the tick hook's
 ; divider and the windows' shadow on an IRQ or BRK vector fetch. Every one $00 at any reset (TBDIV $0001).

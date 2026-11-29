@@ -1308,8 +1308,10 @@ SDRESET:        LDA     #SD_CTRL_RESET ; the command abandoned; units stay mount
                 RTS
 
 ; Carry clear once the card isn't BUSY; set if it still is after about a
-; second: 11 cycles a pass, 655,360 passes. Uses A, X, Y.
-SDIDLE:         LDA     #10
+; second: 11 cycles a pass, SDIDLE_N x 65,536 passes (10 at 7.16 MHz).
+; Uses A, X, Y.
+SDIDLE_N        = (HZ + 11 * 65536 - 1) / (11 * 65536)
+SDIDLE:         LDA     #SDIDLE_N
                 STA     TMO
                 LDX     #0
                 LDY     #0
@@ -1327,8 +1329,10 @@ SDIDLE:         LDA     #10
                 RTS
 
 ; Carry clear once the command has a sector for DATA; set if it ended
-; instead, or after about a second (17 cycles a pass). Uses A, X, Y.
-SDDATA:         LDA     #7
+; instead, or after about a second (17 cycles a pass, SDDATA_N x 65,536:
+; 7 at 7.16 MHz). Uses A, X, Y.
+SDDATA_N        = (HZ + 17 * 65536 - 1) / (17 * 65536)
+SDDATA:         LDA     #SDDATA_N
                 STA     TMO
                 LDX     #0
                 LDY     #0

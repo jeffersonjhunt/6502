@@ -295,7 +295,7 @@ TEST(a_paced_stream_costs_the_tick_nothing)
     const uint32_t ms0 = ms_count(r);
     r.com().send_paced(pattern(250, 4), 28'636);
     r.run(ms(1000));
-    const double want = static_cast<double>(r.cpu->cycles() - cyc0) / 7159.09;
+    const double want = static_cast<double>(r.cpu->cycles() - cyc0) / (clock::NATIVE_HZ / 1000.0);
     const uint32_t got = ms_count(r) - ms0;
     r.watch = nullptr;
     unsigned best = 0, n = 0;

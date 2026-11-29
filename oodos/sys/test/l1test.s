@@ -223,7 +223,7 @@ case_i: lda     #FT_INFO
         jsr     f80
         SAY     "INFO"
         CALL80  iblk
-        DUMP    "INFOB", iblk + 1, 4
+        DUMP    "INFOB", iblk + 1, 9
         ldx     #11
         lda     #$EE
 @fill:  sta     vbuf,x
@@ -916,7 +916,7 @@ btblk:  .byte   FT_TICKHOOK
         .word   1
 
         .data
-iblk:   .byte   FT_INFO, 0, 0, 0, 0
+iblk:   .byte   FT_INFO, 0, 0, 0, 0, 0, 0, 0, 0, $EE ; +1-8 FT_INFO's, +9 a sentinel it leaves
 kblk:   .byte   FT_CLOCK
         .res    8
 dblk:   .byte   FT_DELAY, 0, 0

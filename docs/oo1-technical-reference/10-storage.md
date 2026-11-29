@@ -186,7 +186,7 @@ The BIOS polls STATUS. To take a sector out, it waits for DATA, then reads 512 b
 for BUSY to clear, then looks at ERR. A command that fails before its sector is ready is caught by the first loop
 too, because BUSY clears.
 
-<!-- listing: ../../backplane/bios/sd.s:284-311 -->
+<!-- listing: ../../backplane/bios/sd.s:285-312 -->
 ```
 ; Wait for a sector out of DATA, into BUF. Carry set if the command ended
 ; first: with an error, said.
@@ -328,7 +328,7 @@ The BIOS's boot reads `/BOOT.BIN` this way, 88 sectors at most, to physical `$01
 Since BIOS 0.24 (*proposed*, DMA revision 3) LOADRUN writes `DMA_ON` and leaves it, on the way out that fails as on
 the one that runs the file: what it runs (OODOS) keeps the master enable on:
 
-<!-- listing: ../../backplane/bios/sd.s:217-254 -->
+<!-- listing: ../../backplane/bios/sd.s:218-255 -->
 ```
 ; Read SECTORS of unit 1 to $1000 by DMA and call it; back to the monitor if
 ; it returns, or the read fails (said).

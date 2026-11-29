@@ -638,7 +638,7 @@ TEST(a_card_that_never_answers_is_sn_busy_in_100_ms)
     fw(r).set_latency_us(1'000'000);
     const uint64_t c0 = r.cpu->cycles();
     CHECK_EQ(f82(r, identify(), ms(600)), std::string("FE FF"));
-    const double took = static_cast<double>(r.cpu->cycles() - c0) / 7159.09;
+    const double took = static_cast<double>(r.cpu->cycles() - c0) / (clock::NATIVE_HZ / 1000.0);
     std::printf("  SN_BUSY after %.1f ms\n", took);
     CHECK(took >= 99 && took < 140);
     fw(r).set_latency_us(SoundFw::LATENCY_US);
@@ -684,7 +684,7 @@ TEST(sn_beep_lasts_its_length_at_its_pitch_on_the_card)
     dev(r).set_tap(true, SoundFw::SRC_BEEP);
     const uint64_t c0 = r.cpu->cycles();
     CHECK_EQ(f82(r, {SN_BEEP, 0xE8, 0x03, 200, 0}), std::string("00 00")); // 1,000 Hz, 200 ms
-    const double secs = static_cast<double>(r.cpu->cycles() - c0) / 7159090.0;
+    const double secs = static_cast<double>(r.cpu->cycles() - c0) / clock::NATIVE_HZ;
     const std::vector<int16_t> tap = dev(r).take_tap();
     dev(r).set_tap(false);
     size_t on = 0, off = 0; // the first and last samples sounding
@@ -715,7 +715,7 @@ TEST(a_bel_rings_the_card_s_bell)
     dev(r).set_tap(true, SoundFw::SRC_BEEP);
     const uint64_t c0 = r.cpu->cycles();
     CHECK_EQ(command(r, 'G', "G").substr(3), std::string("00"));
-    const double secs = static_cast<double>(r.cpu->cycles() - c0) / 7159090.0;
+    const double secs = static_cast<double>(r.cpu->cycles() - c0) / clock::NATIVE_HZ;
     r.run(ms(200));
     const std::vector<int16_t> tap = dev(r).take_tap();
     dev(r).set_tap(false);
@@ -821,7 +821,7 @@ TEST(a_layout_1_or_2_program_that_claims_nothing_is_unaffected)
     Costs::print("a tick", costs.tick);
     // The bridge's tick, a layout-2 area: 241 (N16), checked as a ceiling, that plus 4 (a page crossing or two: code
     // moving in common memory moves it a cycle; the owner, 2026-11-26).
-    CHECK(!costs.tick.empty() && Costs::mode(costs.tick) <= 153u + 4); // 153 measured (R9, the window shadow); 194 at R4; 241 before
+    CHECK(!costs.tick.empty() && Costs::mode(costs.tick) <= 155u + 4); // 155 measured (main, before step 6: 153 at R9, the window shadow); 194 at R4; 241 before
     for (unsigned i = 96; i < 128; ++i)
         CHECK_EQ(area(r, i), 0); // the sound part: 0, as L2 reserved it
     CHECK_EQ(reg(r, SoundCard3::IEN), SoundCard3::INT_EVT); // the card's events: on whenever OODOS drives it
@@ -1377,7 +1377,7 @@ TEST(acceptance_44_1_khz_16_bit_stereo_raw_pcm_from_b_with_no_underrun)
     Costs costs;
     const std::string o = stream_file(r, "TONE    PCM", pcm, 0, 44100, FMT_16BIT | FMT_STEREO, ms(4000), costs);
     std::printf("  %s", vis(o).c_str());
-    std::printf("\n  %.2f s of machine time\n", static_cast<double>(r.cpu->cycles() - c0) / 7159090.0);
+    std::printf("\n  %.2f s of machine time\n", static_cast<double>(r.cpu->cycles() - c0) / clock::NATIVE_HZ);
     CHECK_EQ(field(o, "CLAIM"), std::string("00 00"));
     CHECK_EQ(field(o, "FILE"), std::string("00 00"));
     CHECK_EQ(field(o, "STREAM"), std::string("00 00"));
@@ -1397,7 +1397,7 @@ TEST(acceptance_44_1_khz_16_bit_stereo_raw_pcm_from_b_with_no_underrun)
     CHECK(costs.dma.begin()->first < 1000);
     // A layout-2 area's tick, the stream costing it nothing: 241 with or without it, checked as a ceiling, that plus 4
     // (a page crossing or two, as above).
-    CHECK(!costs.tick.empty() && Costs::mode(costs.tick) <= 153u + 4); // 153 measured (R9, the window shadow); 194 at R4; 241 before
+    CHECK(!costs.tick.empty() && Costs::mode(costs.tick) <= 155u + 4); // 155 measured (main, before step 6: 153 at R9, the window shadow); 194 at R4; 241 before
 }
 
 TEST(acceptance_an_mp3_from_b_plays_as_minimp3_decodes_it)
@@ -1472,7 +1472,7 @@ TEST(the_stream_s_cost_to_the_host)
         return given == BUFS && area(r, EV_SBUFS) == 3;
     }, ms(3000));
     CHECK_EQ(given, BUFS);
-    const double secs = static_cast<double>(r.cpu->cycles() - c0) / SoundCard3::NATIVE_HZ;
+    const double secs = static_cast<double>(r.cpu->cycles() - c0) / clock::NATIVE_HZ;
     CHECK_EQ(f82op(r, SN_END), std::string("00 00"));
     Costs::print("channel 2's terminal count", costs.dma);
     Costs::print("a frame, the stream claimed", costs.frame);
@@ -1487,7 +1487,7 @@ TEST(the_stream_s_cost_to_the_host)
                 "stream claimed, %.0f more than a frame alone\n",
                 pieces, secs, handler, per_piece, frame_extra);
     std::printf("  a second of 44.1 kHz stereo: about %.0f cycles of the host, %.1f%% of 7.16 MHz\n", per_second,
-                per_second / SoundCard3::NATIVE_HZ * 100);
+                per_second / clock::NATIVE_HZ * 100);
     CHECK(pieces >= 30); // premise: 256 KB went, in pieces of 8 KB (4 KB before OODOS 0.21)
 }
 
@@ -2679,12 +2679,12 @@ TEST(sn_status_s_block_is_its_own_reply_s_with_the_frame_s_between)
 
 TEST(the_interface_is_18)
 {
-    // OOLIB's interface pin: function 80's FT_INFO (L3TEST's F) answers interface 22 and its areas, $2F: frame and
+    // OOLIB's interface pin: function 80's FT_INFO (L3TEST's F) answers interface 23 and its areas, $2F: frame and
     // timing, input, sound, DMA and the serial line.
     CcpRig r;
     REQUIRE(r.ok);
     open(r, "2");
-    CHECK_EQ(command(r, 'F', "F"), std::string("16 2F"));
+    CHECK_EQ(command(r, 'F', "F"), std::string("17 2F"));
 }
 
 // --- F3 (OODOS 0.22, interface 21): function 82's loads from a file, the transfer framework's sound row -------------

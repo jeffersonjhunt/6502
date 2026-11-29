@@ -300,7 +300,7 @@ system: lda     #<ssystem
         sta     hzfrm,x
         dex
         bpl     @f
-@nof:   lda     rtcbad                  ; " at 7.159 MHz", by the clock chip, else the frame
+@nof:   lda     rtcbad                  ; " at n.nnn MHz", by the clock chip, else the frame
         beq     @mhzr
         lda     frmbad
         bne     @hz

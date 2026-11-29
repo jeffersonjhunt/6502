@@ -470,7 +470,7 @@ REFUSE:         LDA     #1
                 JMP     LEAVECR
 
 ; The chip of FA's parity, in FBLK, polled until two reads agree (its toggle
-; bit still), with RO clear; 65,536 pairs of reads (about 180 ms at 7.16 MHz,
+; bit still), with RO clear; 65,536 pairs of reads (about 180 ms at 7.16 MHz, 157 at 8.18,
 ; far over the parts' longest sector erase) and it doesn't answer.
 POLL:           LDX     FBLK
                 JSR     FCHECK

@@ -4,11 +4,11 @@
 ; (hw/design.md, "Sound card revision 3"): every command gets one REPLY, in order, and
 ; events met on the way are read and dropped. Interrupts are off for the
 ; whole run, so nothing else reads EVT. Times are timer 2's (TZERO, TTICK):
-; a unit of Y is 65,536 PHI2 cycles, about 9.2 ms.
+; a unit of Y is 65,536 PHI2 cycles, about 9.2 ms at 7.16 MHz (HZ, backplane.inc).
 
 SND_TAG         = $D1                  ; the diagnostics' tag in every record
-SND_100MS       = 11                   ; 720,896 cycles: 100.7 ms
-SND_250MS       = 28                   ; 1,835,008 cycles: 256 ms
+SND_100MS       = (HZ / 10 + 65535) / 65536 ; 100 ms, rounded up: 11 at 7.16 MHz (100.7 ms)
+SND_250MS       = (HZ / 4 + 65535) / 65536  ; 250 ms, rounded up: 28 at 7.16 MHz (256 ms)
 RBUF            = $3E00                ; W0's: the last REPLY from its +2: the tag, the status, the results
 
 ; Until STATUS has a bit of A (carry clear), or Y units (carry set).

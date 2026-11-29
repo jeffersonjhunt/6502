@@ -54,7 +54,7 @@ using namespace oodos_rig::ccp;
 namespace
 {
     const std::string UTILS = std::getenv("OODOS_UTILS_DIR") ? std::getenv("OODOS_UTILS_DIR") : EMU_OODOS_UTILS_DIR;
-    constexpr double NATIVE_HZ = 7'159'090.0;
+    constexpr double NATIVE_HZ = clock::NATIVE_HZ;
 
     /// `line` at the CCP: what it wrote between the line's echo and the prompt, CR LF as \n.
     std::string run(CcpRig &r, const std::string &line)
@@ -112,7 +112,7 @@ namespace
                 std::printf("  %.0f Hz by the video frame\n", v);
                 CHECK(ok);
                 if (!ok)
-                    std::printf("  by the video frame: %.0f Hz, not within 0.01%% of 7,159,090\n", v);
+                    std::printf("  by the video frame: %.0f Hz, not within 0.01%% of %.0f\n", v, NATIVE_HZ);
             }
             else
             {
@@ -323,7 +323,8 @@ TEST(an_interrupt_at_a_windows_end_is_kept_out_of_the_clock)
         if (last >= 0 && v != last && ++changes == 1)
         {
             const bool frames = r.machine->bus().peek(edges) == 60;
-            due = r.cpu->cycles() + (frames ? 7'166'199u : 7'159'090u) - 2'000u; // the first window's end, less a little
+            due = r.cpu->cycles() + (frames ? static_cast<unsigned>((uint64_t{clock::NATIVE_HZ} * 60 * 800 * 525) / 25'175'000)
+                                          : clock::NATIVE_HZ) - 2'000u; // the first window's end, less a little
         }
         last = v;
     };
@@ -563,16 +564,16 @@ TEST(a_floating_bus_in_an_empty_slot_is_no_card)
 
 TEST(function_77_gives_the_rom_bios_version_and_72_is_as_it_was)
 {
-    // VERTEST (oodos/sys/test/vertest.s): FT_INFO says interface 22, 77 the ROM BIOS 0.25 as bios.rom's greeting has
+    // VERTEST (oodos/sys/test/vertest.s): FT_INFO says interface 23, 77 the ROM BIOS 0.25 as bios.rom's greeting has
     // it, and 72's 10 bytes come as they always did, the two bytes after the block left alone.
     InfoRig r;
     REQUIRE(r.ok);
     r.put_util("vertest", EMU_OODOS_SYS_DIR);
     const std::string o = run(r, "m:vertest");
-    CHECK(o.find("FINFO 16 2F\n") != std::string::npos);
+    CHECK(o.find("FINFO 17 2F\n") != std::string::npos);
     CHECK(o.find("ROMV 00 19\n") != std::string::npos);
     std::smatch m;
-    CHECK(std::regex_search(o, m, std::regex("V72 0017000200044001[0-9A-F]{4}A55A")));
+    CHECK(std::regex_search(o, m, std::regex("V72 0018000200044001[0-9A-F]{4}A55A")));
     if (o.find("ROMV 00 19") == std::string::npos || m.empty())
         std::printf("  %s\n", vis(o).c_str());
     CHECK(normal(run(r, "m:sysinfo system /all")).find("  ROM BIOS   0.25\n") != std::string::npos);

@@ -135,7 +135,8 @@ OA_SERIAL       = $20                  ;   85, the serial line's receive buffer 
 
 ; Function 80's operations. X = 0: A is the operation, with no block. Else
 ; A/X is a block, its +0 the operation and its parameters after.
-FT_INFO         = 0                    ; A = OOLIB's version, X = OA_*; a block gets +1 those, +3 FC_*, +4 layout
+FT_INFO         = 0                    ; A = OOLIB's version, X = OA_*; a block gets +1 those, +3 FC_*, +4 layout,
+                                       ; +5-8 the CPU's native clock in Hz, low byte first (interface 23)
 FT_COUNT        = 1                    ; A/X = the ms counter's low word; a block gets +1-4 ms, +5-8 frames
 FT_OPEN         = 2                    ; block: +1-2 the event area, +3 its size (EV_LEN at least; 0 is 256)
 FT_CLOSE        = 3                    ; the event area closed

@@ -69,7 +69,7 @@ using namespace ooe::emu;
 
 namespace
 {
-    constexpr uint64_t HZ = 7'159'090;
+    constexpr uint64_t HZ = clock::NATIVE_HZ;
     constexpr uint64_t ms(uint64_t n) { return HZ * n / 1000; }
     constexpr size_t SECTOR = 512, RECORD = 128;
     constexpr uint32_t BLOCK = 0x4000;

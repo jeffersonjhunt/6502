@@ -28,7 +28,8 @@ SECTORS = SD_ZP + 3                    ; BOOT.BIN's
 WHAT    = SD_ZP + 4                    ; $F4-$F5: the path a command names, for "not on the card"
 QUIET   = SD_ZP + 6                    ; bit 7: AUTOBOOT's look: no card, or no BOOT.BIN, is nothing to say
 LOAD    = $1000
-NOSPLASH = 5                           ; AUTOBOOT's wait for a key with no splash: about 2 s at 7.16 MHz
+NOSPLASH = (2 * HZ + 65536 * 48 - 1) / (65536 * 48) ; AUTOBOOT's wait for a key with no splash: 2 s or a little
+                                       ; more, in units of 65,536 passes of about 48 cycles (5 at 7.16 MHz)
 MAX_SECTORS = 88                       ; $1000-$BFFF
 
 .segment "SD"
@@ -126,7 +127,7 @@ SDBOOT:         STZ     QUIET          ; C80CR: each failure said
 ; empty slot, or no BOOT.BIN on it (QUIET), and going to the monitor as
 ; before. A BOOT.BIN that can't be booted is said, as C80CR says it. A key
 ; while the splash plays is the monitor instead; with no video card, a key in
-; the next 2 s or so (NOSPLASH, at 7.16 MHz). A card that doesn't start up is
+; the next 2 s or so (NOSPLASH). A card that doesn't start up is
 ; given up on at a key too (START).
 AUTOBOOT:       LDA     #$80
                 STA     QUIET
@@ -145,7 +146,7 @@ AUTOBOOT:       LDA     #$80
                 BNE     @wait
                 BRA     @boot
 @nosplash:      LDA     #NOSPLASH      ; no splash to wait for: a while for a key anyway,
-                STA     ENTRIES        ; 65,536 looks at the keys each, about 0.4 s
+                STA     ENTRIES        ; 65,536 looks at the keys each, about 0.4 s at 7.16 MHz
                 STZ     PTR
                 STZ     PTR+1
 @count:         JSR     KEYHIT

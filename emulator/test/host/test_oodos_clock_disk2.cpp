@@ -28,7 +28,7 @@ using namespace disk2_rig;
 namespace
 {
     constexpr double TICK = 78750.0 / 11; // the bridge's tick (N10)
-    constexpr double FRAME = 7159090.0 * 800 * 525 / 25175000;
+    constexpr double FRAME = double{clock::NATIVE_HZ} * 800 * 525 / 25175000;
 
     uint32_t word32(Rig &r, uint32_t a)
     {

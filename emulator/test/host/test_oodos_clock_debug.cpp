@@ -40,7 +40,7 @@ TEST(a_debug_build_counts_the_hooks_cycles)
     // step (b), and out of block 62 since the serial receive buffer): the switch there and back adds about
     // 48 cycles to each count (431 measured with neither, 489 behind CALL62, 479 behind CALL61).
     CHECK(tick >= 380 && tick <= 520);
-    const double want = static_cast<double>(r.cpu->cycles() - c0) / 7159.0;
+    const double want = static_cast<double>(r.cpu->cycles() - c0) / double{clock::NATIVE_HZ / 1000};
     const double got = static_cast<double>((m1 - m0) & 0xFFFF);
     std::printf("  %.0f ms counted, %.1f in the cycles\n", got, want);
     CHECK(got >= want - 2 && got <= want + 2);

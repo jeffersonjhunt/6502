@@ -501,9 +501,10 @@ HKON:           LDA     NB_MS0
                 STA     HK + HK_C0 + 1,Y
                 RTS
 
-; A/X (high in A) + Y ticks of TICK_CYCLES: exact in 16 bits while Y is 8 or
-; less (a count's difference is under a tick either way), else $FFFF.
-ADDTK:          CPY     #9
+; A/X (high in A) + Y ticks of TICK_CYCLES: exact in 16 bits while Y + 1 ticks
+; fit (a count's difference is under a tick either way: Y 8 or less at
+; 7.16 MHz), else $FFFF.
+ADDTK:          CPY     #65536 / TICK_CYCLES
                 BCS     @max
                 CPY     #0
                 BEQ     @done
@@ -687,8 +688,10 @@ FTJUMPS:        .word   FT_INFOX, FT_COUNTX, FT_OPENX, FT_CLOSEX, FT_WAITX, FT_D
 .assert (* - FTJUMPS) / 2 = FT_OPS, error, "FTJUMPS has an entry for each of oodos.inc's FT_*"
 
 ; OOLIB's interface version in A and the service areas in X; a block gets
-; them at +1 and +2, then the clocks that run (+3) and the event area's
-; layout, the highest this OODOS writes (+4).
+; them at +1 and +2, then the clocks that run (+3), the event area's
+; layout, the highest this OODOS writes (+4), and the CPU's native clock
+; in Hz, 32 bits, low byte first (+5-8: HZ, the design's figure, not a
+; measurement; interface 23).
 FT_INFOX:       LDX     PX
                 BEQ     @ret
                 LDA     #OOLIB_IFACE
@@ -698,6 +701,14 @@ FT_INFOX:       LDX     PX
                 LDA     CLOCKS
                 JSR     PPUT
                 LDA     #EV_LAYOUT2
+                JSR     PPUT
+                LDA     #<HZ
+                JSR     PPUT
+                LDA     #>HZ
+                JSR     PPUT
+                LDA     #^HZ
+                JSR     PPUT
+                LDA     #<(HZ >> 24)
                 JSR     PPUT
 @ret:           LDA     #OOLIB_IFACE
                 LDX     #OOLIB_AREAS
