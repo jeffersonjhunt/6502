@@ -32,6 +32,7 @@ SYSINC = "oodos/sys/sys.inc"
 APPA = "docs/oodos-programmers-guide/appendix-a-errors.md"
 APPD = "docs/oodos-programmers-guide/appendix-d-function-summary.md"
 PG8 = "docs/oodos-programmers-guide/08-game-services.md"
+PG5 = "docs/oodos-programmers-guide/05-memory-and-banking.md"
 
 # A utility entry as the template has it, for a command that isn't one.
 FROB = """
@@ -361,6 +362,12 @@ CASES = [
     ("appendix D's unassigned numbers missing one (guard D1)",
      lambda r: edit_re(r, APPD, r"the unassigned 61-71, 86-97 and", "the unassigned 61-71, 87-97 and"),
      "free but not listed"),
+    ("chapter 5's table with 84 no longer reserved (guard D1)",
+     lambda r: edit(r, PG5, "| 79, 84 | reserved for OODOS", "| 79 | reserved for OODOS"),
+     "chapter 5's reserved numbers aren't oodos.inc's and the policy's: [] listed reserved but not, [84]"),
+    ("chapter 5's table giving 86 away (guard D1)",
+     lambda r: edit(r, PG5, "| 86–97 | OODOS's reserve, unassigned", "| 87–97 | OODOS's reserve, unassigned"),
+     "chapter 5's unassigned numbers aren't oodos.inc's and the policy's: [] listed unassigned but not, [86]"),
     ("a reserved number given a function in oodos.inc (guard D1)",
      lambda r: edit(r, INC, "F_PARSE         = 152", "F_PARSE         = 152\nO_RESERVED      = 79"),
      "79 is reserved, but oodos.inc names it O_RESERVED"),

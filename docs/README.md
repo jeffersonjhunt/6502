@@ -144,7 +144,8 @@ make -C docs index      # regenerate index/*.json
 - every Technical Reference section has a status tag;
 - the indexes are what the entries generate;
 - appendices A and D list the function numbers OODOS hasn't as the unassigned ones, 0-152 less oodos.inc's
-  functions and the reserved 79 and 84, and the reserved apart (guard D1 of the interface audit before 1.0);
+  functions and the reserved 79 and 84, and the reserved apart, and chapter 5's table of function numbers says the
+  same (guard D1 of the interface audit before 1.0);
 - the Programmer's Guide's chapter 8 says the current OOLIB interface version, on its line "**The current
   interface version is N**" and in its table's last row, as `oodos/sys/sys.inc`'s `OOLIB_IFACE` (guard D2).
 

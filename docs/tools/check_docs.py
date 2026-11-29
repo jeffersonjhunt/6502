@@ -34,7 +34,10 @@ Checks, against the sources the books describe:
   - docs/index/*.json are what the entries generate;
   - appendices A and D list the function numbers OODOS hasn't: their
     unassigned numbers are 0-152 less oodos.inc's functions and the reserved
-    79 and 84, which they name apart (the interface audit's guard D1);
+    79 and 84, which they name apart; and chapter 5's table of function
+    numbers agrees: its assigned rows are oodos.inc's functions, its reserved
+    row 79 and 84, its unassigned rows the rest of 0-152 (the interface
+    audit's guard D1);
   - chapter 8's line "The current interface version is N" says sys.inc's
     OOLIB_IFACE, and so does the last row of its table of versions (guard D2).
 
@@ -393,9 +396,41 @@ class Check:
             out |= set(range(int(a), int(b or a) + 1))
         return out
 
+    def numbering(self, fns, want):
+        """Guard D1's third part: chapter 5's "Function numbers" table, its Numbers column, against oodos.inc and
+        the reserved numbers. A row is reserved if its What starts so (153-255's row, past 152, is passed over),
+        unassigned if its What says so, and assigned otherwise."""
+        path = os.path.join(self.docs, BOOKS[0], "05-memory-and-banking.md")
+        text = self.read(path) if os.path.isfile(path) else ""
+        m = re.search(r"^## Function numbers\s*$(.*?)^## ", text, re.M | re.S)
+        rows = re.findall(r"^\| ([0-9–, -]+?) \| (.+?) \|\s*$", m.group(1), re.M) if m else []
+        if not rows:
+            self.fail(self.rel(path), "no table of function numbers under '## Function numbers' (guard D1)")
+            return
+        kinds = {"assigned": set(), "reserved": set(), "unassigned": set()}
+        for nums, what in rows:
+            ns = self.numbers(nums)
+            if min(ns) > 152:
+                continue
+            kind = ("reserved" if what.startswith("reserved") else "unassigned" if "unassigned" in what
+                    else "assigned")
+            for k, v in kinds.items():
+                if v & ns:
+                    self.fail(self.rel(path), f"{sorted(v & ns)} in two rows of chapter 5's table")
+            kinds[kind] |= ns
+        for kind, have, should in (("assigned", kinds["assigned"], set(fns)),
+                                   ("reserved", kinds["reserved"], set(RESERVED_FNS)),
+                                   ("unassigned", kinds["unassigned"], want)):
+            if have != should:
+                self.fail(self.rel(path), f"chapter 5's {kind} numbers aren't oodos.inc's and the policy's: "
+                                          f"{sorted(have - should)} listed {kind} but not, "
+                                          f"{sorted(should - have)} {kind} but not listed so")
+
     def unassigned(self, fns):
-        """Guard D1: appendices A's and D's lists of the numbers OODOS hasn't, against oodos.inc."""
+        """Guard D1: appendices A's and D's lists of the numbers OODOS hasn't, and chapter 5's table, against
+        oodos.inc."""
         want = set(range(153)) - set(fns) - RESERVED_FNS
+        self.numbering(fns, want)
         for name in ("appendix-a-errors.md", "appendix-d-function-summary.md"):
             path = os.path.join(self.docs, BOOKS[0], name)
             if not os.path.isfile(path):

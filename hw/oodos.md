@@ -304,8 +304,8 @@ OOLIB's service areas, function 80 + n for `FT_INFO`'s bit n; **79 and 84 are re
 `OA_VIDEO`, for the OO-AP after 1.0); **86–97 are OODOS's reserve**, unassigned; 61–71 and 113–151 stay
 unassigned; **153–255 are reserved**. A new group of OODOS's is one function with operations, not a run of
 numbers. The books' statement: [the Programmer's Guide, chapter
-5](../docs/oodos-programmers-guide/05-memory-and-banking.md#function-numbers); check_docs's guard D1 holds
-appendices A and D to it.
+5](../docs/oodos-programmers-guide/05-memory-and-banking.md#function-numbers); check_docs's guard D1 holds that
+table and appendices A's and D's lists to oodos.inc's functions and the reserved 79 and 84, so the three agree.
 
 ### Far calls ###
 
