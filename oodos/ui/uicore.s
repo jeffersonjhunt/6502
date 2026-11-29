@@ -22,6 +22,8 @@
 UI_EV:  .res    16
 UI_RECT: .res   4
 UI_RAW: .res    8
+uimps:  .res    4                      ; (F7) the program's imports (ui_load's, UI_IMPSAT); +29-31 reserved
+.assert uimps - UI_EV = UI_IMPSAT, error, "uimps is UISTATE + UI_IMPSAT"
 .assert UV_LEN <= 16, error, "UI_RECT is UISTATE + 16"
 
         .bss

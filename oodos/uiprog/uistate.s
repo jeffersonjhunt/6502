@@ -4,7 +4,8 @@
 ; outside $4000-$7FFF (test/ui/uiprog.cfg puts it at $8000). OOUI.BNK's blocks
 ; reach it at the address the program's link gave (ui_load's fixups), and
 ; ui_load zeroes it. What the program reads is at its start: UI_EV (+0, 16
-; bytes: UV_LEN used, the rest reserved), UI_RECT (+16) and UI_RAW (+20).
+; bytes: UV_LEN used, the rest reserved), UI_RECT (+16) and UI_RAW (+20);
+; then +28, UI_IMPSAT, the program's import count, ui_load's for the bank.
 
         .setcpu "65C02"
         .include "ooui.inc"

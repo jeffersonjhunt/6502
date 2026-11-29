@@ -2557,6 +2557,17 @@ review's F6, F7). From 1.0 OOUI's interface only grows, so what a later bank or 
 - **F6, the event area's layout 2 is final** (the review's F6): a new field only in its reserved bytes, a later
   layout only adds. `ui_open` takes an area of layout 2 or later (`UX_AREA` below 2), so a 1.0 program opens on
   a later OODOS's area.
+- **F7, a 1.0 program loads a later bank** (the review's F7). `ui_load` takes a header of format 2 or later, reading
+  only the fields above, and is never refused for being newer:
+  - a bank that imports more than the program gives loads. Each fixup of an import past the program's is given
+    `UI_NOIMP`, the program part's refusal (carry set, A = X = `$FF`), the word whole. `ui_load` writes the
+    program's count at `UISTATE` + 28 (`UI_IMPSAT`; +29-31 reserved), and the bank turns off what needs an import
+    it wasn't given;
+  - it still refuses what it can't serve: more `UISTATE` than the program has (2,048 at 1.0), more than 4 blocks,
+    or a call of the program's that the bank lacks (`UX_VERSION`), and a fixup past the bank's own imports or
+    past the 48 slots `mkbank.py` makes (`UX_LOAD`);
+  - so a later bank adds calls at the entry table's end, imports at the import table's end, header fields past
+    those above, and keeps the fixup kinds.
 
 **Sizes** (mkbank.py, after B2; before the audit in brackets): `UICOM` 3,268 (3,268); A 12,042, 246 free (12,060,
 228); B 10,494, 1,794 free (10,488, 1,800); C 11,731, 557 free (11,731, 557); `UISTATE` 1,501 of 2,048 (1,500 of

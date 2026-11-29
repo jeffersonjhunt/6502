@@ -300,6 +300,8 @@ def build(a):
     entries, imports, variables = interface(a.iface)
     if not entries or not imports or imports[0] != "FARCALL":
         raise Fail("%s: no UIENT or UIIMP lines, or FARCALL isn't the first import" % a.iface)
+    if len(imports) > 48:
+        raise Fail("%s: %d imports, past the 48 slots ($4000 + i x $400) ui_load takes" % (a.iface, len(imports)))
     bad = fallthroughs(a.src)
     if bad:
         raise Fail("a code segment falls through into another, or an unnamed label:\n  " + "\n  ".join(bad))

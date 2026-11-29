@@ -4,8 +4,9 @@
 ; back after, whatever happens). Call it after GX_INIT, before ui_open.
 ; Carry clear, or set and A: UX_STATE (UISTATE not on a page: checked first),
 ; UX_BUSY (loaded already), UX_LOAD (no file, a short read, not an OOUI.BNK),
-; UX_VERSION (a file needing more UISTATE or imports than this program
-; gives, or without a call it has: checked before a block is taken),
+; UX_VERSION (a file needing more UISTATE than this program gives, more
+; blocks than UB_MAXBLK, or without a call it has: checked before a block is
+; taken; a later format, and more imports than the program's, are taken: F7),
 ; UX_MEMORY (no block free), UX_GX (OOLIB refused a block in W1: GX_INIT not called first, or it refused). On
 ; a refusal after the first block is taken, every block taken is freed
 ; (function 57), the W1 map read again (GX_REMAP) and block 1 put back in
@@ -210,9 +211,9 @@ ui_load:
         lda     HDR + 2
         cmp     #'B'
         bne     @short
-        lda     HDR + 3
-        cmp     #UB_FORMAT
-        bne     @short
+        lda     HDR + 3                 ; (F7) format 2 or later: a later one only adds, and
+        cmp     #UB_FORMAT              ;   only these fields are read
+        bcc     @short
         lda     HDR + 5                 ; 1 to UB_MAXBLK blocks
         beq     @old
         cmp     #UB_MAXBLK + 1
@@ -222,10 +223,8 @@ ui_load:
         lda     #>UI_STATE_LEN
         sbc     HDR + 7
         bcc     @old
-        lda     #NIMPS                  ; its imports this program's (or fewer)
-        cmp     HDR + 8
-        bcc     @old
-        lda     HDR + 9                 ; and every call this program has
+        lda     HDR + 9                 ; and every call this program has (more imports than the
+                                        ;   program's are taken, F7: those it hasn't are UI_NOIMP)
         cmp     #UI_NSTUBS
         bcs     @far
 @old:   lda     #UX_VERSION
@@ -301,6 +300,8 @@ ui_load:
         dex
         bne     @zs
 .assert <UI_STATE_LEN = 0, error, "UISTATE is whole pages"
+        lda     #NIMPS                  ; (F7) the bank told the imports it has
+        sta     UISTATE + UI_IMPSAT
         lda     #1
         sta     lflag
         clc
@@ -521,8 +522,10 @@ PATCH:  lda     lpt
         sta     (UIP)
         clc
         rts
-@word:  and     #$7F                    ; an import the header has
+@word:  and     #$7F                    ; an import the header has, in a slot mkbank.py makes (< 48)
         cmp     HDR + 8
+        bcs     @no
+        cmp     #48
         bcs     @no
         lda     lpt                     ; and its second byte in the image
         clc
@@ -535,6 +538,8 @@ PATCH:  lda     lpt
         bcs     @no
         lda     lk
         and     #$7F                    ; import i: the word - $4000 - i x $400 + its value
+        cmp     #NIMPS                  ; (F7) one this program hasn't: UI_NOIMP, the word whole
+        bcs     @miss
         asl     a
         tax                             ; X = 2i (limp's index)
         asl     a                       ; A = 4i: the slot's high byte past $40
@@ -554,6 +559,24 @@ PATCH:  lda     lpt
         adc     limp + 1,x
         sta     (UIP),y
         clc
+        rts
+@miss:  lda     #<UI_NOIMP
+        sta     (UIP)
+        ldy     #1
+        lda     #>UI_NOIMP
+        sta     (UIP),y
+        clc
+        rts
+
+; (F7) What an import of a later bank's that this program hasn't is given:
+; the bank turns off what needs it (UISTATE + UI_IMPSAT holds the program's
+; count), and a call that comes here anyway is refused: carry set, A = X =
+; $FF, D clear.
+UI_NOIMP:
+        cld
+        lda     #$FF
+        tax
+        sec
         rts
 
 ; The header's lengths and entries in range (review C2): each block's image

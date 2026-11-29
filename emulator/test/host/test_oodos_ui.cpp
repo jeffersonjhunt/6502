@@ -3445,6 +3445,46 @@ TEST(c2_a_hostile_ooui_bnk_writes_nothing_outside_its_blocks)
     refused_from_b(f, UX_LOAD_, "a bad entry address");
 }
 
+TEST(f7_a_later_bank_loads_into_a_program_built_before_it)
+{
+    // (OODOS 1.0's interface audit, F7) ui_load takes a header of a later format (reading only the fields it knows)
+    // and a bank with more imports than the program gives: block B's first word fixup in SPRTAIL (a thumb sprite's,
+    // which this scene, with no slider or scroll bar, never runs) made a use of the import past the program's, which
+    // ui_load gives UI_NOIMP, the word whole; UISTATE + 28 (UI_IMPSAT) holds the program's count, for the bank to turn off what needs the rest. The
+    // bank, loaded from B:, then opens and draws as ever.
+    std::vector<uint8_t> f = bnk();
+    const uint8_t nimps = f[8];
+    f[3] = 3;              // a later format
+    f[8] = nimps + 1;      // one import more than the program has
+    size_t at = 0;         // block B's first word fixup from SPRTAIL on: its entry's kind made the new import
+    unsigned off = 0, last = 0;
+    REQUIRE(bank_labels().at("SPRTAIL").first == 'B');
+    const unsigned from = bank_labels().at("SPRTAIL").second - 0xC800u;
+    for (size_t e = bnk_fixups(f, 1), n = bnk_word(f, 16 + 8 * 1); n && !at; --n, e += 2)
+    {
+        off += f[e];
+        if (off >= from && f[e + 1] >= 0x80 && f[e + 1] != 0xFF)
+        {
+            at = e;
+            last = off;
+        }
+    }
+    REQUIRE(at != 0);
+    f[at + 1] = static_cast<uint8_t>(0x80 + nimps);
+    CcpRig r;
+    REQUIRE(r.ok);
+    put_b(r, "OOUI    BNK", f);
+    start_ui(r, "uitest", 'N');
+    CHECK_EQ(ui(r, 'L', 2).substr(6), std::string("00"));
+    const uint32_t c = r.phys(lab("UI_BLOCKS") + 1u) * 0x4000u + 0x0800u + last;
+    CHECK_EQ(static_cast<unsigned>(r.phys(c) | r.phys(c + 1) << 8), static_cast<unsigned>(lab("UI_NOIMP")));
+    CHECK_EQ(r.phys(lab("UISTATE") + 28u), nimps);
+    CHECK_EQ(r.phys(lab("UI_BANKIF")), f[4]);
+    CHECK_EQ(ui(r, 'o', BLK_MAIN).substr(6), std::string("00"));
+    poll(r);
+    CHECK_EQ(frame_hash(r), read_golden().at("window"));
+}
+
 TEST(c4_a_short_ooui_bnk_is_refused_with_its_blocks_freed)
 {
     // The U3a review's C4: a file that ends inside block A's image, or inside its fixups, after the blocks are
