@@ -72,8 +72,7 @@ cn:     .res    4
 cwi:    .res    1                      ;   the next window in wl, and how many met it
 cmet:   .res    1
 cpi:    .res    1                      ; COVER's piece drawn
-ctr:    .res    1                      ; (U5) not 0: CUT for TRIM (no window inside the record a cover)
-tbx:    .res    1                      ;   and TRIM's box
+tbx:    .res    1                      ; (U5) TRIM's box
 stc1:   .res    1                      ; SHOWS's: the thumb's last cell, its record
 str1:   .res    1
 sidx:   .res    1
@@ -615,9 +614,7 @@ TRIM:   sta     cth
         sta     cr,x
         dex
         bpl     @c
-        inc     ctr
         jsr     CUT
-        stz     ctr
         bcs     @whole
         stz     cpi
 @p:     lda     cpi
@@ -842,7 +839,11 @@ COVER:  lda     ph
 ; one layer, any on the overlay over a base record), shown, every cell of
 ; its place drawn (no frame, or a frame 2 x 2 or more, as BOXD draws it:
 ; its cached cells hold inside its place, so 2 x 2 of them says so), its
-; cached cells meeting cr. cpc what is left, cpn pieces (0-4). Carry set
+; cached cells meeting cr, and not inside record cth (a window of its own
+; is drawn again over it when it is drawn, its damage meeting it, and goes
+; with it when it is hidden: a parent shown dirties only itself, so its
+; child windows, shown, clean and not yet drawn, are no cover; the review's
+; F3). cpc what is left, cpn pieces (0-4). Carry set
 ; when it is not to be trusted, and the caller does as before: the cache
 ; stale or the window list too long, no window met it, one that met it is
 ; dirty (its fields may have moved it: S2's comparison finds that only when
@@ -898,15 +899,13 @@ CUT:    lda     #UQ_CSTALE
         lda     cr + 1
         cmp     cy1,y
         bcs     @w
-        lda     ctr                     ; (U5) TRIM's: a window inside the record goes with it
-        beq     @rec
-        phy
-        tya
-        ldx     cth
+        phy                             ; a window inside the record: no cover (its drawing
+        tya                             ;   draws it again over the record, as its damage meets
+        ldx     cth                     ;   it; hidden with it, it goes with it)
         jsr     INSIDE
         ply
         bcc     @w
-@rec:   tya
+        tya
         jsr     REC                     ; (keeps X and Y)
         phy
         ldy     #UW_FLAGS

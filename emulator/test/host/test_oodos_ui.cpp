@@ -6592,3 +6592,73 @@ TEST(cv_two_layers_a_widget_under_the_dialog_leaves_the_overlay_alone)
     CHECK_EQ(chars_at(r, 1, 60, 12, 2), std::string("Z3"));
     same("a menu down");
 }
+
+namespace
+{
+    /// (U3's regression, found by review r1's F3) Block 9 with the second window made a child of the dialog by its
+    /// fields before ui_open (at 20,3 in its client area, 12 x 4: cells 41-52, rows 12-15, shown), the dialog not
+    /// modal and its button taking no focus (so showing or hiding it moves no focus, which would draw the player's
+    /// window whole, its title's colour, and hide what is looked for). Then the dialog shown: the child drawn over
+    /// it (its title on its top row) and nothing under it showing through, OOUI's cells as ui_redraw draws them.
+    void open_with_a_child_window(CcpRig &r)
+    {
+        start_ui(r, "uitbar");
+        const uint16_t kid = recv(V_DLG2);
+        r.poke(static_cast<uint16_t>(kid + UW_PARENT), V_DLG);
+        r.poke(static_cast<uint16_t>(kid + 2), 20);
+        r.poke(static_cast<uint16_t>(kid + 3), 3);
+        r.poke(static_cast<uint16_t>(kid + 4), 12);
+        r.poke(static_cast<uint16_t>(kid + 5), 4);
+        r.poke(static_cast<uint16_t>(kid + UW_FLAGS), static_cast<uint8_t>(r.phys(kid + UW_FLAGS) & ~0x01)); // shown
+        r.poke(static_cast<uint16_t>(recv(V_DLG) + UW_FLAGS), static_cast<uint8_t>(r.phys(recv(V_DLG) + UW_FLAGS) & ~UF_MODAL));
+        r.poke(static_cast<uint16_t>(recv(V_OK) + UW_FLAGS), static_cast<uint8_t>(r.phys(recv(V_OK) + UW_FLAGS) | UF_NOFOCUS));
+        CHECK_EQ(ui(r, 'o', BLK_COV).substr(6), std::string("00"));
+        poll(r);
+        point(r, 3, 27);
+        poll(r);
+        CHECK_EQ(ui(r, 's', V_DLG).substr(6), std::string("00"));
+        poll(r);
+        poll(r);
+        const std::string up = chars_at(r, 1, 41, 12, 12), shown = cov_cells(r, 1);
+        std::printf("  the child's top row with its window shown: %s\n", up.c_str());
+        CHECK(up.find("Second") != std::string::npos); // the child's title drawn over the dialog
+        CHECK_EQ(ui(r, 'D').substr(6), std::string("00"));
+        poll(r);
+        CHECK(cov_cells(r, 1) == shown); // nothing under it showing through
+    }
+} // namespace
+
+TEST(cv_a_window_shown_draws_its_child_window)
+{
+    // (The covered repaint: U3's regression, found by review r1's F3) No window inside a record covers it. ui_show
+    // dirties the parent alone, and its child windows, shown, clean and not yet drawn, are drawn because they meet
+    // its damage; taken as covers (shown, clean, later in the table) they kept their place out of it and were never
+    // drawn, what lay under showing through the dialog. Block 9, the second window made the dialog's child.
+    CcpRig r;
+    REQUIRE(r.ok);
+    open_with_a_child_window(r);
+}
+
+TEST(cv_a_sibling_window_shown_over_a_covered_label_is_drawn)
+{
+    // (The covered repaint, review r1, F3's sibling) A window shown over a label already covered is no cover till
+    // it is drawn: ui_show dirties it, and a dirty window is not trusted. Block 9, the backdrop and the dialog up;
+    // the second window (the dialog's sibling, not its child) shown, and V_L9 (under the dialog and it) changed in
+    // the same poll: the second window drawn ("Second" on its top row), nothing under it showing through; OOUI's
+    // cells as ui_redraw draws them.
+    CcpRig r;
+    REQUIRE(r.ok);
+    open_cov(r);
+    CHECK_EQ(ui(r, 's', V_BACK).substr(6), std::string("00"));
+    CHECK_EQ(ui(r, 's', V_DLG).substr(6), std::string("00"));
+    poll(r);
+    poll(r);
+    CHECK_EQ(ui(r, 's', V_DLG2).substr(6), std::string("00"));
+    cov_text(r, V_L9, "Changed as it came");
+    poll(r);
+    CHECK(chars_at(r, 1, 50, 14, 20).find("Second") != std::string::npos);
+    const std::string drawn = cov_cells(r, 1);
+    CHECK_EQ(ui(r, 'D').substr(6), std::string("00"));
+    poll(r);
+    CHECK(cov_cells(r, 1) == drawn);
+}
