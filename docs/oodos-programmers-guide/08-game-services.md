@@ -506,7 +506,7 @@ PLAYSID ([the User's Guide](../oodos-users-guide/05-utilities.md#util-playsid)) 
 
 ### The stream
 
-`SN_STREAM` starts a stream: +1 the codec (0 raw PCM, 1 MP3), +2–3 the rate and +4 the format (raw PCM's: bit 0
+`SN_STREAM` starts a stream: +1 the codec (0 raw PCM, 1 MP3; any other the card refuses, PARAM), +2–3 the rate and +4 the format (raw PCM's: bit 0
 stereo, bit 1 16-bit). The card keeps a ring for it in its store and plays from it on its own clock. Then the
 program gives OODOS its data a buffer at a time: `SN_BUFFER`, +1–3 a physical address and +4–5 a length (0 for 64
 KB). OODOS keeps two, taken **in turn**, 0, 1, 0, 1 (A says which), and `SN_BUFFER` is refused with A = `SN_BUSY`

@@ -264,7 +264,10 @@ sid_device_known_failures.txt. 1.0: no.
 **S4. Audio in the terminal app, and the card playing on while the CPU is halted.** Size: S-M. Where:
 EMULATOR_PLAN.md:911-913. 1.0: no.
 
-**S5. Trackers (MOD) through the reserved codec 2.** Size: L. Where: hw/oolib.md:1634. 1.0: no.
+**S5. Trackers (MOD): a MOD player on the card's digital path.** No longer through codec 2, which the interface
+audit retired (M1, the owner 2026-11-29: a stream's codec is 0 or 1, 2 up unassigned): a command group of the
+card's own, with a parts bit (`SN_CLAIM`'s bits 3-7 are refused until then) and the event area's sound part's
+reserved +124-127 for its state. Size: L. Where: hw/oolib.md:1649. 1.0: no.
 
 **S6. The sound card's memory size on the real card.** The spec's question; about 2 MB recommended, and OO-Amp's
 checklist says a 2-8 MB store. Size: S (decide). Where: memory sound-device.md; ooamp/HARDWARE-RUN.md. 1.0: no.

@@ -2816,8 +2816,9 @@ OODOS 0.3
 
 #### CP/M 3
 
-The same. Function bytes 0-127 are for programs' RSXs, 128-255 the system's; OODOS's own RSXs use 128-255 (GET's
-`$80` and `$81`, PUT's `$90`-`$92`: [chapter 6](06-program-formats.md#rsxs)).
+The same. Function bytes 0-127 are for programs' RSXs, 128-255 the system's; OODOS's own RSXs use 128-255, oodos.inc's
+`RXF_` names (GET's `$80` and `$81`; PUT's `$90`-`$93`, `$93` the one PUT.COM sends as it runs; SUBMIT's `$A0` and
+`$A1`: [chapter 6](06-program-formats.md#rsxs)).
 
 <a id="bdos-72"></a>
 ### 72 O_VERSION: OODOS's version and FARCALL
@@ -2996,7 +2997,7 @@ OODOS's own: CP/M 3 has no function 74. It does what the loader does for each li
   machine restarts at `$C800`, as `C800R` does, and boots OODOS from the card.
 - A = 1 or 3 without the video card (its ID register, `VIDEO_ID` at `$C4FF`, doesn't read `$92`): A = `$FF`,
   X = `$FD`, and OODOS goes on.
-- A = 1 or 3 without the DMA controller (its ID register, `DMA_ID` at `$C47F`, doesn't read `$82`, revision 2's ID):
+- A = 1 or 3 without the DMA controller (its ID register, `DMA_ID` at `$C47F`, doesn't read `$83`, revision 3's ID, `DMA_ID_V3`):
   A = `$FF`, X = `$FE`, and OODOS goes on. Apple II mode clears the Apple's memory by DMA, so the ROM won't start it
   without one.
 - A = 1 with no IIe ROM where the ROM's `$C806` looks for one, none of ROM A's images 0–3 (flash blocks 0–3; an
@@ -3168,7 +3169,9 @@ OODOS's own: CP/M 3 has no function 77 (OODOS's range, 72 on).
 
 - `RN_INFO`: A is `RS_CHIP` (`$01`: a locked chip on north bridge revision 3, so a source), `RS_UNLOCKED` (`$02`: a
   chip whose configuration isn't locked, so no source) and `RS_FAULT` (`$04`: its last draw failed), ORed; 0 is no
-  chip. X = 0.
+  chip. X = 0. `RN_INFO` answers in the registers only: given a block, it reads its +0 and writes nothing to it, so
+  its block's length is 1, and a later report with more in it would be a new operation (unlike the other `_INFO`
+  operations, which fill +1 and +2).
 - `RN_FILL`: A = X = 0, and the n bytes at +2 to +1 + n are the chip's. Nothing past +1 + n is written.
 - A = X = `$FF`: refused: an operation it doesn't have, `RN_FILL` without a block or with n 0, no source (`RN_INFO`
   not `RS_CHIP`), or the chip failed twice in the call. After a refusal of a fill under way the bytes at +2 on are
@@ -3479,7 +3482,8 @@ OODOS's own: CP/M 3 has no function 81 (OODOS's range, 72 on). It is OOLIB's sec
 - X = 0: A is the operation, and it takes no parameters.
 - X not 0: A/X is the address of a parameter block in the program's memory, its +0 the operation and the
   operation's parameters after it, as [function 80's](#bdos-80). The operations are oodos.inc's `SN_` names, one
-  table grouped by job. A physical address is 3 bytes, low first, and a length 3 bytes unless the table says
+  table grouped by job. The groups are this book's way of showing them, not ranges of numbers: a later group (a
+  MOD player's, say) takes the numbers after the last, and no number is kept free inside a group. A physical address is 3 bytes, low first, and a length 3 bytes unless the table says
   otherwise. A load's **source** (since OODOS 0.22, interface 21) is an endpoint, 6 bytes, as
   [function 83's](#bdos-83) `DM_MOVE` has them: `EP_RAM` (0) and a physical address, or `EP_FILE` (1), an open
   FCB's address and its first record (3 bytes); the 2 bytes RAM's leaves are not read. Its **lent buffer**, 4
@@ -3504,7 +3508,7 @@ OODOS's own: CP/M 3 has no function 81 (OODOS's range, 72 on). It is OOLIB's sec
   | 10 | `SN_TSTATUS` | 16 bytes to fill | the tune's state | |
   | 11 | `SN_TINFO` | +1 a slot, then 104 bytes to fill | the loaded file's header | |
   | | **Streams** | | | |
-  | 12 | `SN_STREAM` | +1 the codec (0 raw PCM, 1 MP3), +2–3 the rate (Hz), +4 the format (bit 0 stereo, bit 1 16-bit) | starts a stream afresh; a layout-2 area shows it starting at once (`EV_SSTATE` 1, +98–115 0) | stream |
+  | 12 | `SN_STREAM` | +1 the codec (0 raw PCM, 1 MP3; 2 up unassigned: the card refuses them, PARAM), +2–3 the rate (Hz), +4 the format (bit 0 stereo, bit 1 16-bit) | starts a stream afresh; a layout-2 area shows it starting at once (`EV_SSTATE` 1, +98–115 0) | stream |
   | 13 | `SN_BUFFER` | +1–3 a physical address, +4–5 the length (2 bytes; 0: 65,536) | gives the stream a buffer | stream |
   | 14 | `SN_PAUSE` | none | holds the stream | stream |
   | 15 | `SN_RESUME` | none | lets it go on | stream |
@@ -3780,11 +3784,13 @@ isn't the program's (the I/O hole, flash), and:
   buffer, when the path needs one, of 0 or more than 8 sectors, at an odd address, outside what a DMA segment may
   reach, in an aperture window of OODOS's, or over an FCB of the call's. A file's errors are as functions 33 and 34
   give them, as the error mode says ([function 45](#bdos-45)): a physical error said and, in modes `$FE` and `$FF`,
-  A = `$FF`, X the error's code, and +1–3 the bytes moved before it. Such an error partway through a move into a
-  file leaves the program's FCB as it was before the call: the records written before the error are on the drive,
-  but the FCB doesn't name the blocks the call took for them, so a close after it writes the file without those
-  records (records written over the file's own blocks stay). Write them again, from the record the call started
-  at, before closing the file.
+  A = `$FF`, X the error's code, and +1–3 the bytes moved before it.
+- **A known defect, to be fixed** (the interface audit, 2026-11-29: after OODOS 1.0, as a fix, not a change): such
+  an error partway through a move into a file leaves the program's FCB as it was before the call. The records
+  written before the error are on the drive, but the FCB doesn't name the blocks the call took for them, so a close
+  after it writes the file without those records (records written over the file's own blocks stay). Write them
+  again, from the record the call started at, before closing the file, and don't count on the FCB being left
+  unchanged: the fix will change it.
 
 [Function 80's](#bdos-80) `FT_INFO` says whether there is DMA and loading (`OA_DMA`).
 
@@ -3875,7 +3881,7 @@ OODOS's own: CP/M 3 has no function 83 (OODOS's range, 72 on). It is OOLIB's fou
 ([hw/oolib.md](../../hw/oolib.md#the-plan)).
 
 <a id="bdos-85"></a>
-### 85 O_SERIAL: the serial line's receive buffer
+### 85 O_SERIAL: the serial card
 
 #### Entry
 
@@ -3915,7 +3921,7 @@ OODOS's own: CP/M 3 has no function 83 (OODOS's range, 72 on). It is OOLIB's fou
 - `SR_FLUSH`, `SR_SETLINE`, `SR_GETLINE`: A = 0, X = 0. `SR_GETLINE` fills +2–3 the divisor, +4 the format, +5 the
   flow control.
 - `SR_MODEM`: A = the modem lines now (`SF_CTS`, `SF_DSR`, `SF_RI`, `SF_DCD`), X = 0.
-- `SR_READ`: A = the byte and X = 0; or X = `$FF` with none waiting.
+- `SR_READ`: A = the byte and X = 0; or A = 0 and X = `$FF` with none waiting.
 - `SR_WRITE`: A = 0 the byte sent; 1 not (the transmit FIFO full, or CTS low while DSR is asserted with flow
   control on). X = 0.
 - Y is not kept. The flags come back as they were before the call, the decimal flag clear.
@@ -3926,7 +3932,7 @@ A = X = `$FF`, and nothing done, for an operation past 7, a port but 0 or 1, no 
 `SR_INFO`), an operation past 2 with X = 0, a divisor of 0, a format with bit 6 or 7 set (the line control's break and divisor
 latch bits, not the format's; since OODOS 0.25), a flow control past 1, or an `SR_MODEM` +2 with a bit but
 `SM_DTR` and `SM_RTS` (since OODOS 0.25). [Function 80's](#bdos-80)
-`FT_INFO` says whether there is a receive buffer (`OA_SERIAL`, `$20`).
+`FT_INFO` says whether OODOS has this function (`OA_SERIAL`, `$20`), and `SR_INFO` which ports the card has.
 
 #### Side effects
 

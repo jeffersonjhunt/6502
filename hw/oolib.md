@@ -634,8 +634,9 @@ queue, block 62 as the handlers' home).
   seconds of emulated time; the card's underrun count stays 0 and the bytes at the card's tap match the file's. A
   second case does the same for an MP3 (the repo's own MP3 fixtures, `test/host/mp3`).
 - **The version:** interface version 3 from L3; OODOS stays 0.4 (question 15).
-- **Not in L3:** the music driver for SOUND, PLAY and BEEP (L6), RSID, MOD (codec 2), a `.sid` and a stream
-  together (the card allows it; not tested here).
+- **Not in L3:** the music driver for SOUND, PLAY and BEEP (L6), RSID, MOD, a `.sid` and a stream
+  together (the card allows it; not tested here). *(Codec 2 is no longer MOD's (the interface audit, M1, the owner 2026-11-29): a stream's codec is 0 or 1,
+  2 up unassigned; a MOD player would come later as the card's own command group, on its digital path.)*
 - **Tests:** the claims (refused while held, released by WBOOT, ^C and Break); a card-RAM load by DMA checked
   byte for byte; the 6510 started and stopped; mailbox bytes both ways, the 6510's arriving in the queue; the
   stream started, two buffers chained across terminal counts with no gap, paused, sought, ended, its states and
@@ -1646,7 +1647,9 @@ question 15.
    format (as long as it's free to use)? A converter from MIDI or from a tracker on Linux?
    **Recommended:** none before L6. Music in L1–L5 is `.sid` tunes on the 6510 and streams through the DAC.
    L6's driver takes note-level commands (note, length, voice, envelope); GW-BASIC's PLAY strings are parsed
-   by BASIC itself. Trackers come later through the card's codec 2 (MOD), already reserved.
+   by BASIC itself. Trackers come later through the card's codec 2 (MOD), already reserved. *(Retired (the interface audit, M1, the owner 2026-11-29):
+   a stream's codec is 0 or 1, 2 up unassigned; trackers would come as a MOD player on the card's digital path, a
+   command group of its own, after 1.0.)*
 6. **What a program may own outright.** DMA channel 1 or 3 for a streaming effect, timer 2, the user port, the
    SIDs directly: which may a program claim for itself (and the warm boot take back), and which only through
    OODOS's calls or queue?
