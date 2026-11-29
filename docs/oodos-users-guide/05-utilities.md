@@ -868,7 +868,10 @@ GENCOM name
 
 - **SCB=(offset,value)** sets that byte of the SCB as the program starts, both numbers in hex, the offset
   `00`-`63`. More than one: `SCB=(34,02),(06,5A)` or `SCB=(34,02),SCB=(06,5A)`. An offset given again replaces
-  the earlier value.
+  the earlier value. Only a byte a program may set takes effect (the Programmer's Guide,
+  [appendix C](../oodos-programmers-guide/appendix-c-scb.md)): GENCOM takes any offset up to `63`, but since OODOS
+  0.25 an entry for a reserved byte, or for one OODOS keeps (`05`, `51`, `57`, `5D`-`5E`), is dropped when the
+  program loads, without a message.
 - **NULL** an RSX-only `.COM`, as above.
 - **LOADER** is taken and does nothing (OODOS's loader is always there); `GENCOM name [LOADER]` leaves the file as
   it was.

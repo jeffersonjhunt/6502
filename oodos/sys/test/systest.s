@@ -167,6 +167,10 @@ cases:  stz     TDRV
         SCBSETW $5D, $1234
         jsr     RES
         SHOWW   "COMBASE2 ", $5D        ; 00 F8
+        SAY     "RO57W "                ; a word at $57, read only, $58 settable: neither set
+        SCBSETW $57, $1234
+        jsr     RES
+        SHOWB   "FLAGS2 ", $57          ; 80
         SAY     "RESOP "                ; an operation that isn't one: refused
         lda     #$06
         sta     PB

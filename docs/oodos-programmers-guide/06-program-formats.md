@@ -113,7 +113,9 @@ page addresses.
 Header flag bit 7 marks a program that breaks the rules. OODOS's tools never set it. Since OODOS 0.25 the CCP and
 function 59 accept it, since the OO-1's 65C02 runs such a program as well as any; before, they refused it with
 every other flag. OODOS has no CPU probe and doesn't look for a 65C816. An OODOS for a 65C816 would be a build of
-its own, for that machine, and it may refuse a program with bit 7 set: the bit is there so that it can.
+its own, for that machine, and it may refuse a program with bit 7 set: the bit is there so that it can. Only the
+CCP's and function 59's loads of a program or an overlay accept it: GENCOM (and oodos/tools/gencom.py) still refuses a
+`.COM` with bit 7 set as not a `.COM` file, and the loader refuses an RSX whose flags aren't exactly `$03`.
 
 Keeping the rules isn't all: a program also leaves alone what OODOS owns, the interrupts and vectors, the DMA
 channels, the north bridge's windows, the sound card (drive it through function 82 only), and the VIA's ACR, IER and IFR

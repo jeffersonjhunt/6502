@@ -55,7 +55,7 @@ $(BUILD)/OODOS.SYS: $(SYSOBJS:%=$(BUILD)/%.o) sys.cfg mksys.py ../include/system
 	$(call LD65,-C sys.cfg $(SYSOBJS:%=$(BUILD)/%.o) -o $(BUILD)/oodos -m $(BUILD)/oodos.map -Ln $(BUILD)/oodos.lbl,$@)
 	$(PYTHON) mksys.py -o $@ --entry COLD0 --labels $(BUILD)/oodos.lbl $(PARTS)
 
-$(BUILD)/hello.p.o: ../examples/hello.s ../include/oodos.inc | $(BUILD)
+$(BUILD)/hello.p.o: ../examples/hello.s ../include/oodos.inc ../include/biosfn.inc | $(BUILD)
 	ca65 $(PFLAGS) $< -o $@
 
 $(BUILD)/%.p.o: test/%.s test/print.inc test/printzp.inc test/fs.inc test/fszp.inc test/trsx.inc ../include/oodos.inc ../include/biosfn.inc ../include/system.inc ../include/cmd.inc ../include/util.inc | $(BUILD)

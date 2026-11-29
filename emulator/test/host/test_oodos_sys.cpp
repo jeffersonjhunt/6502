@@ -2595,7 +2595,8 @@ TEST(functions_44_and_49_share_the_multi_sector_count)
 
 // OODOS 0.25 (the interface audit, F4): an operation but 0, $FF and $FE is refused, not taken as a get; a set of a
 // reserved byte ($0A, $63), of a word reaching one ($1C's $1D), or of OODOS's own ($05, $51, $57, $5D) is refused,
-// nothing written. Must fail with the operation test, the byte test, and the word's second byte's test each out.
+// nothing written; a word set at $57, read only, below settable $58, neither byte written (review r1, F1). Must fail
+// with the operation test, the byte test, and each of the word's two byte tests out.
 TEST(function_49_gets_and_sets_the_scb_at_cp_m_3s_offsets)
 {
     Booted r;
@@ -2609,6 +2610,7 @@ TEST(function_49_gets_and_sets_the_scb_at_cp_m_3s_offsets)
         {"SETPAST", "00 00"},  {"LAST", "FF FF"},    {"LASTGET", "00 00"},  {"LAST62", "00 00"},
         {"RES0A", "FF FF"},    {"WORD1C", "FF FF"},  {"PAGE2", "18"},       {"RO51", "FF FF"},     {"RO57", "FF FF"},
         {"RO5D", "FF FF"},     {"COMBASE2", "00 F8"}, {"VERSET", "FF FF"},
+        {"RO57W", "FF FF"},    {"FLAGS2", "80"},
         {"RESOP", "FF FF"},    {"USERF0", "00 00"},  {"USERF", "EF BE"},    {"ERR", "FF 04"},
         {"ERRDRV", "0D"},      {"EMODE", "FE"},      {"DMA26", "34 12"},    {"DMA49", "N"},
         {"DISK", "0C 00"},     {"USER", "07 00"},     {"USER49", "05"},    {"CMODE", "00 03"},    {"D49", "AB"},

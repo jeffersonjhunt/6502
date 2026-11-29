@@ -207,7 +207,7 @@ CFLAGS = -t none --cpu 65c02 -O -I include
 CC65 = @echo cc65 $(1); cc65 $(1) 2>$(2).cc; s=$$?; w=$$(cat $(2).cc); rm -f $(2).cc; \
 	[ -z "$$w" ] || echo "$$w" >&2; [ $$s = 0 ] && [ -z "$$w" ]
 
-$(CSRC:%=$(BUILD)/c-%.o): $(BUILD)/c-%.o: c/%.s include/oodos.inc | $(BUILD)
+$(CSRC:%=$(BUILD)/c-%.o): $(BUILD)/c-%.o: c/%.s include/oodos.inc include/biosfn.inc | $(BUILD)
 	ca65 --cpu 65c02 $(AFLAGS) $< -o $@
 
 $(BUILD)/oodosc.lib: $(CSRC:%=$(BUILD)/c-%.o)
