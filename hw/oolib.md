@@ -874,7 +874,7 @@ sizes`, the maps, normal and `DEBUG=1`).
     into the text screen unseen, and this shows it, for GW-BASIC's `SCREEN 0`).
   - **No map operation (decided, question 1):** OOLIB writes W1 itself, under the W1 contract below.
   - **Function 84 isn't needed:** nothing in video memory is shared between owners. The running program has units
-    13–255 whole, as it has its TPA, and the library hands them out inside it. `OA_VIDEO` stays unassigned.
+    13–255 whole, as it has its TPA, and the library hands them out inside it. Bit 4 (once `OA_VIDEO`) and 84 stay reserved (the interface audit, 2026-11-29: for the OO-AP).
 - **The W1 contract** (*revised for video card revision 2 as version 8, released in OODOS 0.9: "Video card revision 2" below*;
   decided 2026-11-08, the owner: OOLIB is OODOS's extension, there so programs don't go around
   the rules, and may do what the rules keep from programs where OODOS states it as part of the interface). From

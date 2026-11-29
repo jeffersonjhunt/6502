@@ -612,6 +612,9 @@ TEST(sr_setline_reaches_the_divisor_and_lcr_and_sr_getline_reads_them_back)
     CHECK_EQ(field(o, "GL"), std::string("0C001A01"));
     CHECK_EQ(field(o, "SL0"), std::string("FF FF"));
     CHECK_EQ(field(o, "SLF"), std::string("FF FF"));
+    // SLB (OODOS 0.25, the interface audit, F3): LCR's bit 6 (break) in the format is refused, not masked off, so
+    // it can be given a meaning later. Must fail with the format masked by UART_LCR_FMT again.
+    CHECK_EQ(field(o, "SLB"), std::string("FF FF"));
     CHECK_EQ(r.com(1).divisor(), 6); // the warm boot's
     CHECK_EQ(r.com(1).lcr(), 0x03);
 }
@@ -680,6 +683,8 @@ TEST(sr_write_and_sr_read_dont_wait_and_sr_modem_sets_dtr)
     CHECK_EQ(field(o, "WR"), std::string("01 00"));
     CHECK_EQ(field(o, "RN"), std::string("00"));
     CHECK_EQ(field(o, "MO"), std::string("B0 00"));
+    // MOX (OODOS 0.25, F3): a bit past SM_DTR and SM_RTS refused. Must fail with the other bits ignored again.
+    CHECK_EQ(field(o, "MOX"), std::string("FF FF"));
 }
 
 TEST(sr_info_says_no_ports_without_the_card)

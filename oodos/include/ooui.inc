@@ -1,6 +1,6 @@
-; OOUI, the OO-1's UI toolkit (hw/ooui.md, "The API"; proposed): windows,
-; menus, buttons and the rest, drawn on the video card's text layers. From
-; U3a (proposed) OOUI is a banked library, OOUI.BNK, in three blocks the
+; OOUI, the OO-1's UI toolkit (hw/ooui.md, "The API"): windows, menus,
+; buttons and the rest, drawn on the video card's text layers. From U3a
+; OOUI is a banked library, OOUI.BNK, in three blocks the
 ; program allocates and reaches by FARCALL (hw/ooui.md, "U3a: OOUI as a
 ; banked library"): the program links build/ooui.lib, the program part (the
 ; calls' stubs, ui_load, UISTATE, OOUI's zero page, and the themes UI_HOUSE
@@ -16,7 +16,7 @@
 ; Phase U1 built the core and the text backend: the desktop, windows,
 ; panels, labels, buttons, check boxes, the menu bar and its menus, focus,
 ; the themes, OOUI's glyphs, overlays on layer 1 and the pointer. Phase U2
-; (proposed) adds the other widgets, the message box (ui_msgbox) and the
+; added the other widgets, the message box (ui_msgbox) and the
 ; file picker (ui_pick). Every widget is in OOUI.BNK (U3a), so UO_WIDGETS is
 ; ignored and UI_END's name_WIDGETS is 0.
 ;
@@ -94,7 +94,8 @@ UW_A            = 12
 UW_B            = 14
 UW_LEN          = 16
 
-; The types (provisional numbers; hw/ooui.md). U1's: 0-6 and 9-12.
+; The types (hw/ooui.md). U1's: 0-6 and 9-12. The numbers are fixed (ui_open
+; refuses UT_COUNT and above): a new type is added after UT_CHOICE.
 UT_NONE         = 0                    ; an unused record
 UT_DESKTOP      = 1
 UT_WINDOW       = 2                    ; text: the title
@@ -117,7 +118,7 @@ UT_HBAR         = 18
 UT_VSLIDER      = 19
 UT_HSLIDER      = 20
 UT_CANVAS       = 21
-UT_CHOICE       = 22                   ; U2 (proposed): text an array of UW_A strings, value the one shown
+UT_CHOICE       = 22                   ; U2: text an array of UW_A strings, value the one shown
 UT_COUNT        = 23
 
 ; UW_FLAGS: bits 0-3 every type's, 4-7 the type's own.
@@ -446,7 +447,7 @@ name:
 .macro UI_SEP id, menu
         _UI_REC id, UT_SEP, menu, 0, 0, 0, 1, 0, 0, 0, 0, 0
 .endmacro
-; U2's (proposed): each marks its module for UI_END's list.
+; U2's: each marks its module for UI_END's list.
 .macro UI_GROUP id, parent, xx, yy, ww, hh, text, value, flags
         _UI_U_GROUP .set 1
         _UI_REC id, UT_GROUP, parent, xx, yy, ww, hh, flags, text, value, 0, 0

@@ -193,6 +193,31 @@ TEST(the_loader_writes_its_flag_0_and_leaves_the_remove_flag_as_the_file_has_it)
     CHECK_EQ(nrsx(r), 0u);                                           // so it went after its program
 }
 
+TEST(an_rsx_table_flag_no_one_knows_and_an_rsx_headers_reserved_byte_are_refused)
+{
+    // OODOS 0.25 (the interface audit, F3): an attached RSX table entry with a flag bit other than RT_NONBANK and
+    // RT_SCB, and an RSX whose header's byte 13 isn't 0, are refused as BAD PROGRAM HEADER, nothing linked. Must fail
+    // with either check taken out.
+    Ccp r;
+    REQUIRE(r.ok);
+    std::vector<uint8_t> flag = built("rqa.com");
+    const unsigned table = (flag[14] | flag[15] << 8) * 128u;
+    std::vector<uint8_t> res = flag;
+    const unsigned hdr = (flag[table] | flag[table + 1] << 8) * 128u; // A's header in the file
+    flag[table + 2] |= 0x04;
+    res[hdr + 13] = 0x01;
+    r.put_m({{0, "RQAF    COM", flag}, {0, "RQAR    COM", res}});
+    std::string o = r.cmd("m:rqaf # T");
+    has(o, "BAD PROGRAM HEADER");
+    hasnt(o, "A#");
+    CHECK_EQ(nrsx(r), 0u);
+    o = r.cmd("m:rqar # T");
+    has(o, "BAD PROGRAM HEADER");
+    hasnt(o, "A#");
+    CHECK_EQ(nrsx(r), 0u);
+    CHECK_EQ(top(r), 0xBFFDu);
+}
+
 TEST(two_rsxs_chain_the_newest_first_and_the_same_one_again_stacks)
 {
     Ccp r;

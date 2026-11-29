@@ -17,11 +17,14 @@ OH_BSS          = 8
 OH_ZPBASE       = 10
 OH_ZPSIZE       = 11
 OH_RSXCOUNT     = 12
+OH_RESERVED     = 13                   ; reserved, 0: a header with anything else is refused
 OH_RSXREC       = 14
 OH_LEN          = 16
 OF_RELOC        = $01                  ; flag: a .PRL, with its bitmaps
 OF_RSX          = $02                  ; flag: the image starts with the RSX prefix
-OF_NOT816       = $80                  ; flag: breaks the 65C816 rules (never set by these tools)
+OF_NOT816       = $80                  ; flag: breaks the 65C816 rules (never set by these tools); accepted on
+                                       ;   this machine's 65C02. Any other flag bit is refused
+OH_ZPMAX        = $F0                  ; OH_ZPSIZE's most for a program (.COM): its zero page is $00-$EF
 
 .macro OODOS_HEADER
         .import __OODOS_FLAGS__, __TPA_START__, __BSS_RUN__, __BSS_SIZE__
@@ -122,16 +125,16 @@ WBOOT           = BP_WBOOT
 BDOS            = BP_BDOS
 
 ; What OODOS's services are (hw/oolib.md, question 1): function 80's FT_INFO,
-; A = OOLIB's interface version (1 from L1, 2 from L2, 3 from L3, 4 from L4; 9 since function
-; 77, O_ROMVER, 10 since function 75's A = 2, and 11 since its A = 3: interface numbers mark
-; OODOS additions too, hw/oolib.md), X = a bit for each
-; service area. An OODOS without them answers 80 with A = X = $FF.
+; A = OOLIB's interface version (it marks OODOS's additions too; what each
+; version added: the Programmer's Guide, chapter 8, "Asking what there is"),
+; X = a bit for each service area, bit n function 80 + n. An OODOS without
+; them answers 80 with A = X = $FF.
 OA_FRAME        = $01                  ;   80, frame and timing
 OA_INPUT        = $02                  ;   81, input (L2)
 OA_SOUND        = $04                  ;   82, sound (L3)
 OA_DMA          = $08                  ;   83, DMA and loading (L4)
-OA_VIDEO        = $10                  ;   84, video memory (not yet)
-OA_SERIAL       = $20                  ;   85, the serial line's receive buffer (interface 16)
+                                       ;   bit 4 ($10) and function 84: reserved (for the OO-AP), 0
+OA_SERIAL       = $20                  ;   85, the serial card's two ports (interface 16; COM2 from 22)
 
 ; Function 80's operations. X = 0: A is the operation, with no block. Else
 ; A/X is a block, its +0 the operation and its parameters after.
@@ -166,7 +169,7 @@ EV_VBGO         = 12                   ; the vertical-blank copies' go bits (L4)
                                        ;   (set it with TSB; OODOS clears it when the copy is done)
 EV_RXCNT        = 13                   ; COM1's bytes received, modulo 256 (interface 16): 0 at the open,
                                        ;   +1 each byte the serial line's ring takes while it is open
-EV_RXCNT2       = 14                   ; COM2's, kept: 0
+EV_RXCNT2       = 14                   ; COM2's, the same (interface 22)
 EV_LEN          = 16                   ; layout 1's size: +3 and +15 reserved, 0
 EV_LAYOUT1      = 1
 ; Layout 2 (L2): input. Reserved bytes are 0.
@@ -258,8 +261,8 @@ IN_FLUSH        = 1                    ; the queue emptied (its tail put at the 
 IN_MAP          = 2                    ; block: +1-4 get the hardware (CH_*) of controllers 1-4
 IN_SWAP         = 3                    ; block: +1, +2 two controllers (1-4) whose hardware is swapped
 IN_MOUSE        = 4                    ; block: +1 the mode (0 relative, 1 absolute), +2-3 X's limit, +4-5 Y's
-IN_LEDS         = 5                    ; block: +1 the keyboard's LEDs (bit 0 Num, 1 Caps, 2 Scroll Lock)
-IN_REPEAT       = 6                    ; block: +1 the console's key repeat: bits 0-3 rate, 4-5 delay (REPEAT)
+IN_LEDS         = 5                    ; block: +1 the keyboard's LEDs (bit 0 Num, 1 Caps, 2 Scroll Lock; 3-7 refused)
+IN_REPEAT       = 6                    ; block: +1 the console's key repeat: bits 0-3 rate, 4-5 delay (REPEAT; 6-7 refused)
 IN_NEXT         = 7                    ; block: +1-8 get the next event, taken; A = its kind, 0 if none waits
 IN_OPS          = 8
 
@@ -333,7 +336,7 @@ SN_VOLUME       = 28                   ; block: +1 left, +2 right, the master vo
 SN_MIX          = 29                   ; block: +1 a source (0 tunes, 1 music, 2 effects, 3 streams, 4 the beep),
                                        ;   +2 its level (255 unity)
 SN_EQ           = 30                   ; block: +1 a band (0 the preamp, 1-10) and +2 its gain; or +1 $FF and
-                                       ;   +2-12 all eleven; or +1 $FE and +2 0 off, else on
+                                       ;   +2-12 all eleven; or +1 $FE and +2 0 off, 1 on (else refused)
 SN_VIS          = 31                   ; block: +1-98 get the vis page
 SN_SIDREGS      = 32                   ; block: +1-50 get both SIDs' registers as last written
 SN_LEVELS       = 33                   ; block: +1-10 get eight bands and the VU pair, for every source
@@ -342,7 +345,7 @@ SN_BUSY         = $FE                  ; A when the card didn't answer, or chann
 SN_REFUSED      = $FD                  ; A when the card refused (X its error)
 SC_TUNE         = $01                  ; the parts: the tune player (the 6510 and the SIDs a tune holds),
 SC_STREAM       = $02                  ;   the streams,
-SC_MUSIC        = $04                  ;   music
+SC_MUSIC        = $04                  ;   music (bits 3-7: no part's yet; SN_CLAIM refuses them)
 
 ; Function 83's operations (L4, DMA and loading; video card revision 2,
 ; interface version 8: hw/oolib.md, "Video card revision 2"), as 80's: X =
@@ -438,9 +441,9 @@ SR_STATUS       = 1                    ; the FIFO's bytes taken first; A = bytes
                                        ;   +8 the transmit FIFO's room
 SR_FLUSH        = 2                    ; the ring emptied, the lost count and errors 0, RTS up; A = X = 0
 SR_SETLINE      = 3                    ; +2-3 the divisor of 115,200 (1: 115,200, 12: 9,600; 0 refused), +4 LCR's
-                                       ;   bits 0-5 (SL_*), +5 flow (SL_NONE, SL_RTSCTS); A = X = 0
+                                       ;   bits 0-5 (SL_*; 6-7 refused), +5 flow (SL_NONE, SL_RTSCTS); A = X = 0
 SR_GETLINE      = 4                    ; the same, read back into +2-5; A = X = 0
-SR_MODEM        = 5                    ; +2 SM_DTR, SM_RTS (RTS by this only with flow off); A = the lines now
+SR_MODEM        = 5                    ; +2 SM_DTR, SM_RTS (RTS by this only with flow off; other bits refused); A = the lines now
                                        ;   (SF_CTS, SF_DSR, SF_RI, SF_DCD), X = 0
 SR_READ         = 6                    ; a byte, no wait: A = it and X = 0, or X = $FF with none waiting
 SR_WRITE        = 7                    ; +2 the byte, no wait: A = 0 sent, 1 not (no room, or CTS low while DSR
@@ -480,6 +483,9 @@ RN_FILL         = 1                    ; a block: +1 n (1-255), n bytes to +2 on
 RS_CHIP         = $01                  ; RN_INFO: a locked chip: a source
 RS_UNLOCKED     = $02                  ; RN_INFO: a chip that isn't locked: no source
 RS_FAULT        = $04                  ; RN_INFO: its last draw failed
+
+; Function 50's BIOS functions (BIOS::DEVTBL and the rest)
+.include "biosfn.inc"
 
 ; BDOS functions, in Y. CP/M 3's, then CP/M-86's memory functions, then
 ; OODOS's own from 72.
@@ -524,6 +530,7 @@ DRV_RESET       = 37
 DRV_ACCESS      = 38                   ; MP/M's: here, as CP/M 3, nothing done, A = 0
 DRV_FREEDRV     = 39                   ; MP/M's: here, as CP/M 3, nothing done, A = 0
 F_WRITEZF       = 40
+F_TESTWRITE     = 41                   ; MP/M's test and write: not supported, A = $FF, X = 0 (as CP/M 3)
 F_LOCK          = 42
 F_UNLOCK        = 43
 F_MULTISEC      = 44
@@ -570,6 +577,6 @@ O_FRAME         = 80                   ; frame and timing (OOLIB's first area: h
 O_INPUT         = 81                   ; input (OOLIB's second: hw/oolib.md, L2)
 O_SOUND         = 82                   ; sound (OOLIB's third: hw/oolib.md, L3)
 O_DMA           = 83                   ; DMA and loading (OOLIB's fourth: hw/oolib.md, L4)
-O_SERIAL        = 85                   ; the serial line's receive buffer (OOLIB's sixth area, interface 16)
+O_SERIAL        = 85                   ; the serial card's two ports (OOLIB's sixth area, interface 16)
 
 .endif

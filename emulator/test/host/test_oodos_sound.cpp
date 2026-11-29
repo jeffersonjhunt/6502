@@ -460,6 +460,11 @@ TEST(info_and_the_claims)
     CHECK_EQ(f82(r, {SN_CLAIM, SC_TUNE | SC_STREAM}), std::string("FF FF")); // one of them held: neither
     CHECK_EQ(f82(r, {SN_CLAIM, 0}), std::string("FF FF"));                   // none asked for
     CHECK_EQ(f82(r, {SN_CLAIM, 0x08}), std::string("FF FF"));                // no such part
+    // OODOS 0.25 (the interface audit, F2, M2): a bit no part has yet refuses the claim whole, so a later part
+    // (SC_MODULE $08) is never taken as claimed. Must fail with the parts masked by SC_ALL again (the stream claimed).
+    CHECK_EQ(f82(r, {SN_CLAIM, SC_STREAM | 0x08}), std::string("FF FF"));
+    // SN_EQ $FE takes 0 or 1 only (F3): "any non-zero is on" left no room. Must fail with any non-zero on again.
+    CHECK_EQ(f82(r, {SN_EQ, 0xFE, 2}), std::string("FF FF"));
     std::snprintf(want, sizeof want, "03 %02X 03%02X06", fw(r).features(), fw(r).features());
     CHECK_EQ(command(r, 'I', "INFO"), std::string(want));
     CHECK_EQ(sys(r, "SCLAIM"), SC_TUNE);
@@ -2679,12 +2684,12 @@ TEST(sn_status_s_block_is_its_own_reply_s_with_the_frame_s_between)
 
 TEST(the_interface_is_18)
 {
-    // OOLIB's interface pin: function 80's FT_INFO (L3TEST's F) answers interface 23 and its areas, $2F: frame and
+    // OOLIB's interface pin: function 80's FT_INFO (L3TEST's F) answers interface 24 and its areas, $2F: frame and
     // timing, input, sound, DMA and the serial line.
     CcpRig r;
     REQUIRE(r.ok);
     open(r, "2");
-    CHECK_EQ(command(r, 'F', "F"), std::string("17 2F"));
+    CHECK_EQ(command(r, 'F', "F"), std::string("18 2F"));
 }
 
 // --- F3 (OODOS 0.22, interface 21): function 82's loads from a file, the transfer framework's sound row -------------

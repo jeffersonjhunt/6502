@@ -1508,15 +1508,18 @@ MENUDMG:
 @r:     rts
 
 ; Record A's place, with its shadow, added to its layer's damage, if it
-; shows.
+; shows: (the covered repaint, U5) less what the windows over it cover
+; (block C's TRIM), so hiding a record under a window clears none of it.
 DAMAGE: pha
         jsr     RECT
         pla
         bcs     @r
         jsr     REC
+        pha
         jsr     EXTRECT
         jsr     LBOX
-        jmp     BOXADD
+        pla
+        XGO     FARC, XC_TRIM
 @r:     rts
 
 ; X the box for the record RECT placed: the overlay's if it is on the

@@ -597,8 +597,8 @@ SRFLUSH:        JSR     SRFLUP
                 TAX
                 RTS
 
-; SR_SETLINE: +2-3 the divisor (0 refused), +4 the format (LCR's bits 0-5),
-; +5 the flow control (SL_NONE, SL_RTSCTS; else refused). Flow off lets a
+; SR_SETLINE: +2-3 the divisor (0 refused), +4 the format (LCR's bits 0-5;
+; bits 6-7 refused), +5 the flow control (SL_NONE, SL_RTSCTS; else refused). Flow off lets a
 ; held RTS up. A = X = 0. (The warm boot puts the line back: SERLINE.)
 SRSET:          JSR     PGET
                 STA     SRB
@@ -607,7 +607,8 @@ SRSET:          JSR     PGET
                 ORA     SRB
                 BEQ     @ff            ; divisor 0
                 JSR     PGET
-                AND     #UART_LCR_FMT
+                BIT     #<~UART_LCR_FMT
+                BNE     @ff            ; break and DLAB: not the format's (kept for later)
                 STA     SRB + 2
                 JSR     PGET
                 CMP     #SL_RTSCTS + 1
@@ -678,8 +679,11 @@ SRGET:          PHP
                 RTS
 
 ; SR_MODEM: +2's SM_DTR to DTR; its SM_RTS to RTS while flow control is off
-; (with it on, RTS is the ring's). A = the lines now (SF_CTS ... SF_DCD), X = 0.
+; (with it on, RTS is the ring's); any other bit refused, nothing changed.
+; A = the lines now (SF_CTS ... SF_DCD), X = 0.
 SRMODEM:        JSR     PGET
+                BIT     #<~(SM_DTR | SM_RTS)
+                BNE     @ff
                 STA     SRB
                 PHP
                 SEI
@@ -703,6 +707,7 @@ SRMODEM:        JSR     PGET
                 AND     #SF_CTS | SF_DSR | SF_RI | SF_DCD
                 LDX     #0
                 RTS
+@ff:            JMP     RETFF
 .assert SM_DTR = UART_MCR_DTR && SM_RTS = UART_MCR_RTS, error, "SR_MODEM's bits are MCR's"
 
 ; SR_READ: a byte from the port's ring, no wait (the FIFO's pulled in first

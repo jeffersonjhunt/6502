@@ -63,6 +63,7 @@
 #define DRV_ACCESS       38
 #define DRV_FREEDRV      39
 #define F_WRITEZF        40
+#define F_TESTWRITE      41
 #define F_LOCK           42
 #define F_UNLOCK         43
 #define F_MULTISEC       44

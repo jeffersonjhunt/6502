@@ -1691,10 +1691,13 @@ is returned on O: and P: only, all as for [function 21](#bdos-21). Its update st
 #### Exit
 
 - A = 0, X = 0: R0–R2 = the file's size in records: the number of the record after its last.
-- A = `$FF`, X = 0: no such file in the current user. R0–R2 = 0.
+- A = `$FF`, X = 0: no such file in the user looked in. R0–R2 = 0.
 - Y is not kept. The flags come back as they were before the call, the decimal flag clear.
 
-The size is the end of the furthest extent, so a file written at random with gaps counts them.
+The user looked in is the one the other file functions use: user 0 if f8' is set, else the current user. f8' is
+as [function 15](#bdos-15) left it: set when it opened the file from user 0 (a SYS file), clear in an FCB a
+program fills in itself, so an FCB built from a name finds the current user's file. The size is the end of the
+furthest extent, so a file written at random with gaps counts them.
 
 #### Errors
 
@@ -1719,7 +1722,8 @@ OODOS 0.2
 
 #### CP/M 3
 
-The same, but for the registers. R0–R2 is 0 for a file that isn't there (ours, as CP/M 2.2 did).
+The same, but for the registers. R0–R2 is 0 for a file that isn't there (ours, as CP/M 2.2 did). An FCB opened
+from user 0 is sized there (OODOS 0.25; before it, the current user was looked in whatever f8' said).
 
 <a id="bdos-36"></a>
 ### 36 F_RANDREC: set the random record from the file's place
@@ -1912,6 +1916,45 @@ OODOS 0.4
 
 CP/M 3 zeroes a new block only for 40. OODOS zeroes every block a write takes, so 40 is 34, Media Change (10) on
 O: and P: included.
+
+<a id="bdos-41"></a>
+### 41 F_TESTWRITE: test and write a record (not supported)
+
+#### Entry
+
+- Y = 41 (`F_TESTWRITE`). Anything in A and X is ignored: no FCB is read.
+
+#### Exit
+
+- A = `$FF`, X = 0.
+- Y is not kept. The flags come back as they were before the call, the decimal flag clear.
+
+#### Errors
+
+None: the error mode doesn't apply, and nothing is printed.
+
+#### Side effects
+
+None.
+
+#### Cycles
+
+Not measured.
+
+#### Since
+
+OODOS 0.3
+
+#### Status
+
+**built**
+
+#### CP/M 3
+
+The same answer as CP/M 3's. In MP/M the call compares a record on the disk with one in memory and writes a new
+record only if they match, so that two programs sharing a file can tell whether the other changed it. One program
+runs at a time on OODOS, as on CP/M 3, and there is nothing to guard against: the function isn't there, and says
+so with `$FF`. (Until 2026-11-04 OODOS answered it with A = X = `$FF`; oodos.inc named it in OODOS 0.25.)
 
 <a id="bdos-42"></a>
 ### 42 F_LOCK: lock records
@@ -2231,7 +2274,7 @@ and a swapped image's are dropped, not written to it (ours).
 - Y = 49 (`S_SCB`).
 - A/X = the address of a 4-byte parameter block:
   - +0 the field's offset in the SCB, `$00`-`$63` ([appendix C](appendix-c-scb.md));
-  - +1 the operation: 0 get, `$FF` set a byte, `$FE` set a word; any other is taken as a get;
+  - +1 the operation: 0 get, `$FF` set a byte, `$FE` set a word; any other is refused (below);
   - +2-3 the value to set, low byte first.
 
 #### Exit
@@ -2243,6 +2286,11 @@ and a swapped image's are dropped, not written to it (ours).
 #### Errors
 
 - An offset past `$63`: nothing is done, A = 0, X = 0.
+- An operation but 0, `$FF` and `$FE`: A = X = `$FF`, nothing done (since OODOS 0.25; before, a get).
+- A set of a byte a program can't set: A = X = `$FF`, nothing written (since OODOS 0.25). A program sets only the
+  fields [appendix C](appendix-c-scb.md) lists as settable; the reserved bytes stay 0, kept for later meanings, and
+  the version (`$05`), the last error's drive (`$51`), the BDOS's flags (`$57`) and common memory's base
+  (`$5D`-`$5E`) are OODOS's to say. A word set needs both its bytes settable, or neither is written.
 - An address in the I/O hole: A = X = `$FF`.
 
 #### Side effects
@@ -2252,7 +2300,7 @@ and a swapped image's are dropped, not written to it (ours).
   110's, the multi-sector count 44's, the vectors the BIOS's devices.
 - A drive set so isn't checked: one that isn't there fails Invalid Drive when a function uses it. The user is kept
   to 0-15, its low four bits, after every set.
-- A word set at `$63`, the SCB's last byte, sets only that byte.
+- A word set at `$63`, the SCB's last byte, would set only that byte; `$63` is reserved, so it is refused.
 - The date and time are the clock as last read: a set lasts until the BDOS next reads the clock, for a date stamp
   or function 105. Function 104 sets the clock.
 
@@ -2271,8 +2319,8 @@ OODOS 0.2
 #### CP/M 3
 
 CP/M 3's parameter block and offsets, but for the registers: a get returns the word in A and X, where CP/M 3 gives the
-byte in A and L and the next in H. Ours: the operations CP/M 3 reserves are a get, and a word set at `$63` sets one
-byte. A set of the DMA address, the drive or the user takes effect at once, as the SCB is the BDOS's only copy, but the
+byte in A and L and the next in H. Ours: the operations CP/M 3 reserves are refused, as are sets of the reserved bytes
+and of the four OODOS keeps. A set of the DMA address, the drive or the user takes effect at once, as the SCB is the BDOS's only copy, but the
 drive isn't checked or logged in as function 14 would, and the user is kept to 0-15. The SCB is in the system's memory,
 not the program's: a program reaches it only through this function.
 
@@ -2285,7 +2333,9 @@ not the program's: a program reaches it only through this function.
 - A/X = the address of an 8-byte parameter block:
   - +0 the BIOS function: 1 WBOOT, 2 CONST, 3 CONIN, 4 CONOUT, 5 LIST, 6 AUXOUT, 7 AUXIN, 8 HOME, 9 SELDSK,
     10 SETTRK, 11 SETSEC, 12 SETDMA, 13 READ, 14 WRITE, 15 LISTST, 16 SECTRN, 17 CONOST, 18 AUXIST, 19 AUXOST,
-    20 DEVTBL, 21 DEVINI, 22 DRVTBL, 23 MULTIO, 24 FLUSH, 25 MOVE, 26 TIME, 27 SELMEM, 28 SETBNK, 29 XMOVE;
+    20 DEVTBL, 21 DEVINI, 22 DRVTBL, 23 MULTIO, 24 FLUSH, 25 MOVE, 26 TIME, 27 SELMEM, 28 SETBNK, 29 XMOVE
+    (oodos.inc names them `BIOS::WBOOT` to `BIOS::XMOVE`, from
+    [`biosfn.inc`](../../oodos/include/biosfn.inc));
   - +1 the BIOS's A, +2 its X, +3 its Y;
   - +4-5 and +6-7 its two words: MOVE's source and destination, SECTRN's table in the first.
 - What each BIOS function takes and returns is [chapter 4's](04-console-devices-scb.md#direct-bios-calls-function-50).
@@ -2692,7 +2742,8 @@ CP/M 3 has no memory functions; this is CP/M-86's 58.
 
 - A = `$FE`, refused before anything past the image changes, X why: 0 the address (not a page start for a `.PRL`,
   below `$0300`, a `.COM` anywhere but `$0300`) or no room below the lowest RSX (or `$BFFD`); 1 the header (flags
-  other than a `.COM`'s or a `.PRL`'s, an RSX file, a `.COM` not linked at `$0300`); 2 a `.PRL` with zero page of
+  other than a `.COM`'s or a `.PRL`'s, `OF_NOT816` aside, an RSX file, a `.COM` not linked at `$0300` or with zero
+  page past `$F0`, byte 13 not 0; an attached RSX's header, or its table entry's flags, likewise); 2 a `.PRL` with zero page of
   its own; 3 not a program (no magic number, an empty file, an image of size 0 with nothing attached); 4 RSXs
   attached: only the CCP's loads attach them, so a program's 59 of such a file is refused.
 - A = 1: the file ends inside its image or its bitmaps.
@@ -2783,7 +2834,7 @@ The same. Function bytes 0-127 are for programs' RSXs, 128-255 the system's; OOD
   | Offset | What |
   |---|---|
   | +0, +1 | OODOS's version: major, minor (0, 4) |
-  | +2, +3 | the BIOS's version: major, minor (0, 2): OODOS's own BIOS, in OODOS.SYS, not the ROM's (the boot status's `BIOS 0.19`) |
+  | +2, +3 | the BIOS's interface version, major, minor: [function 50](#bdos-50)'s BIOS functions as OODOS's own BIOS (in OODOS.SYS, not the ROM's: that is [function 77](#bdos-77)) serves them. 1.0 from OODOS 1.0, raised when a BIOS function is added; 0.9 before 1.0 (since OODOS 0.25: before, a fixed 0.2) |
   | +4-5 | the memory fitted, in KB: 1,024 |
   | +6-7 | the memory the memory functions can give programs, in KB: 320, banks 1-5. The total, fixed: not what is free |
   | +8-9 | FARCALL's address in common memory (since OODOS 0.16 the north bridge's common hole: a far-called block needs no copy of it) |
@@ -2870,7 +2921,8 @@ OODOS's own: CP/M 3 has no function 73.
 - Y = 74 (`O_MOUNT`).
 - A/X = the address of a block:
   - +0 the drive, numbered as function 14's: 1–6 are B:–G:.
-  - +1 the flags: bit 0 set mounts the image read-only.
+  - +1 the flags: bit 0 set mounts the image read-only. Bits 1-7 are reserved and must be 0: a block with one
+    set is refused, A = X = `$FF`, nothing changed (since OODOS 0.25).
   - +2 the image's path on the card, ended by a 0 byte, as `DRIVES.TXT` writes it: from the root, so it starts
     with `/`; names separated by `/`, none empty, `.` or `..`; no space, tab, `#`, control character or DEL; at most
     509 bytes. An empty path (a 0 at +2) unmounts the drive.
@@ -3004,7 +3056,7 @@ the BDOS. The CCP's WOZMON, APPLE2 and DIAG use it.
 
 - Y = 76 (`O_SECTOR`).
 - A/X = the address of a 6-byte block in the program's memory: the drive (0 A: to 15 P:), the track (0–34), the
-  sector in DOS 3.3's numbering (0–15), 0 to read or 1 to write, and the address of the sector's 256 bytes (a
+  sector in DOS 3.3's numbering (0–15), 0 to read or 1 to write (any other operation is refused, A = 1, below), and the address of the sector's 256 bytes (a
   word) in the program's memory, the CPU's address: the DMA segment isn't used.
 
 #### Exit
@@ -3399,6 +3451,8 @@ isn't the program's (the I/O hole, flash), and:
 
 - `IN_SWAP`: a controller that isn't 1–4.
 - `IN_MOUSE`: a mode past 1. `IN_MOUSE`, `IN_LEDS`, `IN_REPEAT`: no USB card.
+- `IN_LEDS`: a bit past 2; `IN_REPEAT`: a bit past 5 (since OODOS 0.25: they are kept for later meanings, so a
+  value with one set is refused rather than masked). Nothing is written then.
 - `IN_NEXT`: no event area of layout 2 open.
 
 `IN_FLUSH` with no layout-2 area open does nothing, A = 0. [Function 80's](#bdos-80) `FT_INFO` says whether there is
@@ -3491,7 +3545,7 @@ OODOS's own: CP/M 3 has no function 81 (OODOS's range, 72 on). It is OOLIB's sec
   | | **The mix and what it shows** | | | |
   | 28 | `SN_VOLUME` | +1 left, +2 right (0–255, 255 unity) | sets the master volumes | |
   | 29 | `SN_MIX` | +1 a source (0 tunes, 1 music, 2 effects, 3 streams, 4 the beep), +2 its level (255 unity) | sets a source's level | |
-  | 30 | `SN_EQ` | +1 a band (0 the preamp, 1–10) and +2 its gain; or +1 `$FF` and +2–12 all eleven gains; or +1 `$FE` and +2 0 off, anything else on | sets the EQ | |
+  | 30 | `SN_EQ` | +1 a band (0 the preamp, 1–10) and +2 its gain; or +1 `$FF` and +2–12 all eleven gains; or +1 `$FE` and +2 0 off, 1 on | sets the EQ | |
   | 31 | `SN_VIS` | 98 bytes to fill | a snapshot of the vis page | |
   | 32 | `SN_SIDREGS` | 50 bytes to fill | both SIDs' registers as last written | |
   | 33 | `SN_LEVELS` | 10 bytes to fill | eight bands and the VU pair | |
@@ -3543,7 +3597,9 @@ A = X = `$FF`, and nothing done, for an operation past 33, one that needs a bloc
 isn't the program's (the I/O hole, flash), an operation whose part isn't claimed, any operation but `SN_INFO` with
 no revision 3 card OODOS drives, and:
 
-- `SN_CLAIM`: no parts asked for, or a part held already, by this program or an RSX: none is claimed then.
+- `SN_CLAIM`: no parts asked for, a bit no part has yet (bits 3-7: kept for later parts, so a claim that names one
+  is refused whole, since OODOS 0.25), or a part held already, by this program or an RSX: none is claimed then.
+- `SN_EQ`: +1 `$FE` with +2 neither 0 nor 1 (since OODOS 0.25).
 - `SN_TUNE`, `SN_BUFFER`, `SN_SAMPLE`, `SN_EFFECTS`, `SN_MUSIC`, `SN_FIRMWARE`: a length of 0 (but `SN_BUFFER`'s,
   which is 65,536), a source kind that isn't `EP_RAM` or `EP_FILE`, or RAM a DMA segment may not reach ([function
   51](#bdos-51)): OODOS's own blocks, or past `$FFFFF`.
@@ -3886,7 +3942,9 @@ OODOS's own: CP/M 3 has no function 83 (OODOS's range, 72 on). It is OOLIB's fou
 #### Errors
 
 A = X = `$FF`, and nothing done, for an operation past 7, a port but 0 or 1, no serial card (any operation but
-`SR_INFO`), an operation past 2 with X = 0, a divisor of 0 or a flow control past 1. [Function 80's](#bdos-80)
+`SR_INFO`), an operation past 2 with X = 0, a divisor of 0, a format with bit 6 or 7 set (the line control's break and divisor
+latch bits, not the format's; since OODOS 0.25), a flow control past 1, or an `SR_MODEM` +2 with a bit but
+`SM_DTR` and `SM_RTS` (since OODOS 0.25). [Function 80's](#bdos-80)
 `FT_INFO` says whether there is a receive buffer (`OA_SERIAL`, `$20`).
 
 #### Side effects

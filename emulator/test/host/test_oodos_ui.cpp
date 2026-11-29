@@ -6113,3 +6113,641 @@ TEST(s3_a_check_box_s_and_a_radio_button_s_letter)
     key(w, 0x0B); // H: "&High"
     expect(poll(w), {{UE_CHANGE, X_GRP, 0, 2}}, "H");
 }
+
+// ---------------------------------------------------------------------------
+// The covered repaint (OO-Amp's request, 2026-11-28; hw/ooui.md, "U3b: the covered repaint"): a widget that
+// changes under a window drawn later leaves the window's cells alone. UITBAR's blocks 9 (one layer, as OO-Amp's)
+// and 10 (two layers): a player's window with labels and a sprite slider, a whole-screen backdrop on the overlay
+// (no frame, its canvas transparent, as OO-Amp's), a framed modal dialog (the default theme's shadow: 2 columns
+// right, a row below) and a second overlay window over the dialog's lower right, the three hidden till shown.
+
+namespace
+{
+    enum : uint8_t
+    {
+        V_DESK, V_WIN, V_L1, V_L2, V_L3, V_L4, V_L5, V_L6, V_L7, V_L8, V_L9, V_SLD, V_BACK, V_BCNV, V_DLG, V_OK, V_DLG2,
+        V_BAR, V_MENU, V_I1, COV_COUNT
+    };
+    enum : uint8_t { BLK_COV = 9, BLK_COV2 = 10 }; ///< uitest.s's (UITBAR): one layer (OOUI's on 1), two (0 and 1)
+    /// Cells of the screen, c0 to c1 and r0 to r1, the ends not in it.
+    struct Area
+    {
+        unsigned c0, r0, c1, r1;
+    };
+    /// The dialog (20,8, 40 x 10) and its shadow's two strips; the second window (50,14, 20 x 8) and its strips.
+    const std::vector<Area> DLG_ALL = {{20, 8, 60, 18}, {60, 9, 62, 18}, {22, 18, 60, 19}};
+    const std::vector<Area> DLG_ONLY = {{20, 8, 60, 18}};
+    const std::vector<Area> DLG2_ALL = {{50, 14, 70, 22}, {70, 15, 72, 22}, {52, 22, 70, 23}};
+    uint16_t recv(uint8_t h) { return static_cast<uint16_t>(lab("cov") + h * 16u); }
+    unsigned map_base(Rig &r, unsigned layer)
+    {
+        return (vid(r).peek(0x11 + 0x10 * layer) | vid(r).peek(0x12 + 0x10 * layer) << 8) * 256u;
+    }
+    /// The cells (character and attribute) of `areas` in layer `layer`'s map.
+    std::vector<uint8_t> area_cells(Rig &r, unsigned layer, const std::vector<Area> &areas)
+    {
+        const unsigned m = map_base(r, layer);
+        std::vector<uint8_t> v;
+        for (const Area &a : areas)
+            for (unsigned row = a.r0; row < a.r1; ++row)
+                for (unsigned col = a.c0; col < a.c1; ++col)
+                {
+                    v.push_back(vid(r).card_peek(m + row * 160u + col * 2u));
+                    v.push_back(vid(r).card_peek(m + row * 160u + col * 2u + 1));
+                }
+        return v;
+    }
+    /// The frame's pixels in `areas` (8 x 16 a cell).
+    std::vector<uint32_t> area_pixels(Rig &r, const std::vector<Area> &areas)
+    {
+        const uint32_t *f = vid(r).frame();
+        std::vector<uint32_t> v;
+        for (const Area &a : areas)
+            for (unsigned y = a.r0 * 16; y < a.r1 * 16; ++y)
+                for (unsigned x = a.c0 * 8; x < a.c1 * 8; ++x)
+                    v.push_back(f[y * 640 + x]);
+        return v;
+    }
+    /// The characters of `n` cells from (col, row) in layer `layer`'s map.
+    std::string chars_at(Rig &r, unsigned layer, unsigned col, unsigned row, unsigned n)
+    {
+        const unsigned m = map_base(r, layer);
+        std::string s;
+        for (unsigned i = 0; i < n; ++i)
+            s += static_cast<char>(vid(r).card_peek(m + row * 160u + (col + i) * 2u));
+        return s;
+    }
+    /// OOUI's cells in layer `layer`'s map, as base_cells gives them, but every column of layer 1: in blocks 9 and
+    /// 10 layer 1 is OOUI's alone (the program's replies are on layer 0's first columns, which base_cells skips).
+    std::string cov_cells(CcpRig &r, unsigned layer)
+    {
+        if (layer == 0)
+            return base_cells(r, 0);
+        const std::vector<uint8_t> v = area_cells(r, 1, {{0, 0, 80, 30}});
+        return std::string(v.begin(), v.end());
+    }
+    /// Block 9 or 10 opened and drawn, the pointer out of the way (bottom left, on the player's window).
+    void open_cov(CcpRig &r, uint8_t block = BLK_COV)
+    {
+        start_ui(r, "uitbar");
+        CHECK_EQ(ui(r, 'o', block).substr(6), std::string("00"));
+        poll(r);
+        point(r, 3, 27);
+        poll(r);
+        poll(r);
+    }
+    /// A 'p' watched (the covered repaint's guards): OOUI's own cycles in its ui_polls (as polls_cost's, but (review
+    /// r1, F1) less every interrupt taken inside them, from its first cycle, 7 before OODOS's IRQ, to its RTI's
+    /// last, 6 after: `raw` the span with them, `irqs` how many), ONE entered
+    /// (a record drawn whole, clipped to boxes, or a piece of it: COVER's, ONE's piece mode), EMIT entered (in any
+    /// block); and, at every
+    /// instruction of the ui_polls, `areas`' cells in layer `layer`'s map against what they were at the start:
+    /// `changed` the instructions at which any differed; and every frame the card finished meanwhile (the 'p'
+    /// and the 40 ms after it) against the frame before it was entered, in `areas`: `frames` and `differ`. (Review
+    /// r1, F4) And `cleared`: the instructions of the ui_polls at which any cell of `opaque` (in the same map) was
+    /// transparent, character 0 and attribute 0.
+    struct Watched
+    {
+        unsigned long cycles = 0, raw = 0, irqs = 0, ones = 0, emits = 0, changed = 0, frames = 0, differ = 0,
+                      cleared = 0;
+        std::array<unsigned long, 256> oneby{}; ///< (review r1, F5) ONE entered for each record (A, its handle)
+        std::vector<Event> ev;
+    };
+    Watched watched_poll(CcpRig &r, unsigned layer, const std::vector<Area> &areas, const std::vector<Area> &opaque = {})
+    {
+        const uint16_t stub = lab("ui_poll"), back = lab("PRET"), one = lab("ONE"), emit = lab("EMIT");
+        const unsigned blka = bank_block(r, "PAINT"), blkb = bank_block(r, "POST"), blkc = bank_block(r, "PASS");
+        const std::vector<uint8_t> cells0 = area_cells(r, layer, areas);
+        const std::vector<uint32_t> px0 = area_pixels(r, areas);
+        uint64_t f0 = vid(r).frames();
+        Watched w;
+        uint64_t start = 0, i0 = 0, in_irqs = 0;
+        bool in_irq = false;
+        const uint16_t irq = sym("IRQ");
+        r.watch = [&](uint16_t pc) {
+            const unsigned w3 = r.nb(3) & 0x3F;
+            if (start && !in_irq && pc == irq)
+            {
+                in_irq = true;
+                i0 = r.cpu->cycles() - 7;
+                ++w.irqs;
+            }
+            else if (in_irq && r.machine->bus().peek(pc) == 0x40) // its RTI
+            {
+                in_irqs += r.cpu->cycles() + 6 - i0;
+                in_irq = false;
+            }
+            if (pc == stub && !start)
+                start = r.cpu->cycles();
+            else if (pc == back && start)
+            {
+                const uint64_t span = r.cpu->cycles() - start;
+                w.raw += static_cast<unsigned long>(span);
+                w.cycles += static_cast<unsigned long>(span - in_irqs);
+                in_irqs = 0;
+                start = 0;
+            }
+            if (w3 == blka && pc == one)
+            {
+                ++w.ones;
+                ++w.oneby[r.cpu->regs().a];
+            }
+            if (pc == emit && (w3 == blka || w3 == blkb || w3 == blkc)) // (UICOM's: every block's)
+                ++w.emits;
+            if (start && area_cells(r, layer, areas) != cells0)
+                ++w.changed;
+            if (start && !opaque.empty())
+            {
+                const std::vector<uint8_t> o = area_cells(r, layer, opaque);
+                for (size_t i = 0; i + 1 < o.size(); i += 2)
+                    if (o[i] == 0 && o[i + 1] == 0)
+                    {
+                        ++w.cleared;
+                        break;
+                    }
+            }
+            if (vid(r).frames() != f0)
+            {
+                f0 = vid(r).frames();
+                ++w.frames;
+                if (area_pixels(r, areas) != px0)
+                    ++w.differ;
+            }
+        };
+        w.ev = poll(r);
+        r.watch = nullptr;
+        return w;
+    }
+} // namespace
+
+TEST(cv_every_box_is_repaired_on_the_overlay_pass)
+{
+    // (The covered repaint, U1) On one layer the overlay's pass walks the base's boxes (pbx 0), so the boxes' end
+    // it looks at is the base's (udend + 0), which BOXADD raises, not the overlay's (udend + 1, left at its first
+    // two boxes): before, a dialog's shadow over a base record drawn in a third or fourth box was never drawn
+    // again (OO-Amp's SID voices under the Load Files picker). Block 9, the dialog shown: four far-apart labels
+    // dirty, one box each, the third (V_L4) under the shadow's right strip, the fourth (V_L5) under its lower
+    // strip; then the nine labels (more than the dirty list holds: the walk that places each record). OOUI's
+    // cells each time as ui_redraw draws them.
+    CcpRig r;
+    REQUIRE(r.ok);
+    open_cov(r);
+    CHECK_EQ(ui(r, 's', V_DLG).substr(6), std::string("00"));
+    poll(r);
+    const auto redrawn = [&] {
+        CHECK_EQ(ui(r, 'D').substr(6), std::string("00"));
+        poll(r);
+        return cov_cells(r, 1);
+    };
+    const std::string want = redrawn();
+    for (uint8_t h : {V_L2, V_L3, V_L4, V_L5})
+        CHECK_EQ(ui(r, 'd', h).substr(6), std::string("00"));
+    poll(r);
+    CHECK(cov_cells(r, 1) == want);
+    for (uint8_t h = V_L1; h <= V_L9; ++h)
+        CHECK_EQ(ui(r, 'd', h).substr(6), std::string("00"));
+    poll(r);
+    CHECK(cov_cells(r, 1) == want);
+}
+
+TEST(cv_a_clipped_repair_skips_its_clipped_rows)
+{
+    // (The covered repaint, U2) A repair clipped to a box draws each record that meets it again; REPT, which fills a
+    // row, called EMIT for every cell even on a row GOTO had clipped, so a big record cost every cell of every row
+    // (OO-Amp's whole-screen backdrop: about 98,000 cycles a repair). Now a clipped row's REPT only moves the column
+    // on. Block 9: the backdrop shown and the second window over it; the second window hidden: its place (with its
+    // shadow, 9 rows) cleared and drawn again, the backdrop's 80 x 30 and the player's window among what meets it.
+    // EMIT entered only for the box's rows; OOUI's cells as ui_redraw draws them. (Main: 467,399 cycles, 7,912 EMIT.)
+    CcpRig r;
+    REQUIRE(r.ok);
+    open_cov(r);
+    CHECK_EQ(ui(r, 's', V_BACK).substr(6), std::string("00"));
+    CHECK_EQ(ui(r, 's', V_DLG2).substr(6), std::string("00"));
+    poll(r);
+    CHECK_EQ(ui(r, 'h', V_DLG2).substr(6), std::string("00"));
+    const Watched w = watched_poll(r, 1, {});
+    std::printf("  the second window hidden over the backdrop: %lu cycles, %lu ONE, %lu EMIT\n", w.cycles, w.ones, w.emits);
+    // Each record drawn (ONE) its box's 9 rows at most, 80 cells each: 720 EMITs a record. (Every row: 7,912.)
+    CHECK(w.emits <= w.ones * 9 * 80);
+    CHECK(w.cycles <= 260567u + 4); // (the covered repaint's ceiling, OOUI's own cycles: review r1, F1; main 452,958)
+    const std::string drawn = cov_cells(r, 1);
+    CHECK_EQ(ui(r, 'D').substr(6), std::string("00"));
+    poll(r);
+    CHECK(cov_cells(r, 1) == drawn);
+}
+
+namespace
+{
+    /// Sprite n's 8 bytes in OOLIB's GX_SPR (its place, image and depth).
+    std::vector<uint8_t> spr_bytes(Rig &r, unsigned n)
+    {
+        std::vector<uint8_t> v;
+        for (unsigned i = 0; i < 8; ++i)
+            v.push_back(r.phys(lab("GX_SPR") + n * 8u + i));
+        return v;
+    }
+    /// Label h (V_L1-V_L9) given text `t` (at most 39 characters) by ui_settext, each label's in its own 40 bytes
+    /// from S3TEXT.
+    void cov_text(CcpRig &r, uint8_t h, const std::string &t)
+    {
+        CHECK(h >= V_L1 && h <= V_L9 && t.size() < 40);
+        const uint16_t a = static_cast<uint16_t>(S3TEXT + (h - V_L1) * 40u);
+        std::string z = t;
+        z.push_back('\0');
+        r.poke(a, bytes(z));
+        CHECK_EQ(ui(r, 'T', static_cast<uint8_t>(a), static_cast<uint8_t>(a >> 8), h).substr(6), std::string("00"));
+    }
+} // namespace
+
+TEST(cv_a_widget_under_a_window_draws_no_cell_of_it)
+{
+    // (The covered repaint, U3) A dirty record wholly under windows drawn after it draws no cell: PREC's COVER
+    // takes every later window that shows and draws every cell of its place (from the position cache) from the
+    // record's cells and shadow, and nothing is left; the record is drawn once with an empty clip, so its
+    // drawing's own work is done (a thumb's mark) but no cell and no damage. Before, it was drawn whole over the
+    // windows, and they were drawn again over it: OO-Amp's marquee and its stream's fields flickered on its
+    // dialogs. Block 9, OO-Amp's look: the backdrop and the dialog shown. V_L1, under both, given 16 texts, a
+    // poll each: at no instruction of the polls does a cell of the dialog or its shadow change, nor a pixel there
+    // in any frame; one ONE a poll (V_L1's, the empty clip). Both hidden: V_L1 shows its last text. With no window
+    // over it, V_L1 is drawn. A dirty window is no cover (its fields may have moved it, which S2's comparison finds
+    // only when the walk reaches it): the dialog moved off V_L1 by its fields and given its title again (dirty,
+    // the cache not stale), V_L1 changed in the same poll is drawn. A sprite slider under both given a new range:
+    // its thumb, once both are hidden, where ui_redraw puts it.
+    CcpRig r;
+    REQUIRE(r.ok);
+    open_cov(r);
+    CHECK_EQ(ui(r, 's', V_BACK).substr(6), std::string("00"));
+    CHECK_EQ(ui(r, 's', V_DLG).substr(6), std::string("00"));
+    poll(r);
+    poll(r);
+    unsigned long changed = 0, differ = 0, frames = 0, more = 0;
+    std::string last;
+    for (unsigned i = 0; i < 16; ++i)
+    {
+        char t[24];
+        std::snprintf(t, sizeof t, "Title %02u, scrolling", i);
+        last = t;
+        cov_text(r, V_L1, last);
+        const Watched w = watched_poll(r, 1, DLG_ALL);
+        changed += w.changed;
+        differ += w.differ;
+        frames += w.frames;
+        more += w.ones != 1;
+        if (i == 0)
+        {
+            std::printf("  V_L1 under the backdrop and the dialog: %lu cycles, %lu ONE, %lu EMIT\n", w.cycles, w.ones, w.emits);
+            CHECK(w.cycles <= 14656u + 4); // (F1's ceiling, OOUI's own: main 156,844)
+        }
+    }
+    std::printf("  16 polls: %lu instructions with a dialog's cell changed, %lu of %lu frames differing there, %lu polls not one ONE\n",
+                changed, differ, frames, more);
+    CHECK_EQ(changed, 0ul);
+    CHECK_EQ(differ, 0ul);
+    CHECK(frames >= 16);
+    CHECK_EQ(more, 0ul);
+    CHECK_EQ(ui(r, 'h', V_DLG).substr(6), std::string("00"));
+    CHECK_EQ(ui(r, 'h', V_BACK).substr(6), std::string("00"));
+    poll(r);
+    CHECK_EQ(chars_at(r, 1, 25, 11, static_cast<unsigned>(last.size())), last);
+    cov_text(r, V_L1, "Nothing over it");
+    poll(r);
+    CHECK_EQ(chars_at(r, 1, 25, 11, 15), std::string("Nothing over it"));
+    // A dirty cover: the dialog moved down (rows 19-28) by its fields, and its title given again (ui_settext: it is
+    // dirty, the cache not made stale), V_L1 changed in the same poll.
+    CHECK_EQ(ui(r, 's', V_DLG).substr(6), std::string("00"));
+    poll(r);
+    r.poke(static_cast<uint16_t>(recv(V_DLG) + 3), 19);
+    const unsigned title = word_at(r, recv(V_DLG) + UW_TEXT);
+    CHECK_EQ(ui(r, 'T', static_cast<uint8_t>(title), static_cast<uint8_t>(title >> 8), V_DLG).substr(6), std::string("00"));
+    cov_text(r, V_L1, "The dialog moved");
+    poll(r);
+    CHECK_EQ(chars_at(r, 1, 25, 11, 16), std::string("The dialog moved"));
+    r.poke(static_cast<uint16_t>(recv(V_DLG) + 3), 8);
+    CHECK_EQ(ui(r, 'D').substr(6), std::string("00"));
+    poll(r);
+    // The slider under both, its range changed: its thumb out of sight, then where ui_redraw puts it.
+    CHECK_EQ(ui(r, 's', V_BACK).substr(6), std::string("00"));
+    poll(r);
+    CHECK_EQ(ui(r, 'q', 200, 0, V_SLD).substr(6), std::string("00"));
+    poll(r);
+    CHECK_EQ(spr_depth(r, 1), 0u);
+    CHECK_EQ(ui(r, 'h', V_DLG).substr(6), std::string("00"));
+    CHECK_EQ(ui(r, 'h', V_BACK).substr(6), std::string("00"));
+    poll(r);
+    const std::vector<uint8_t> thumb = spr_bytes(r, 1);
+    CHECK(spr_depth(r, 1) != 0);
+    CHECK_EQ(ui(r, 'D').substr(6), std::string("00"));
+    poll(r);
+    CHECK(spr_bytes(r, 1) == thumb);
+    const std::string drawn = cov_cells(r, 1);
+    CHECK_EQ(ui(r, 'D').substr(6), std::string("00"));
+    poll(r);
+    CHECK(cov_cells(r, 1) == drawn);
+}
+
+TEST(cv_a_widget_partly_under_windows_draws_only_what_shows)
+{
+    // (The covered repaint, U4) A dirty record partly under later windows is drawn in the pieces of it they leave,
+    // up to 4, each clipped to its piece and only it added to the damage; more than 4, it is drawn whole as before.
+    // Block 9, the dialog shown. V_L7 across the dialog's left edge: one piece, the dialog not drawn again (no
+    // damage over it). V_L8 across the dialog, its middle covered: two pieces, the dialog drawn again only for its
+    // shadow's strip over V_L8's right piece. With the second window shown too, V_L9 under the two together: no
+    // piece. The player's window's title given again (dirty, the cache not stale) under both: seven pieces, so drawn
+    // whole. No cell of the dialog (or the second window) changes at any instruction of the first three polls;
+    // OOUI's cells after each as ui_redraw draws them.
+    CcpRig r;
+    REQUIRE(r.ok);
+    open_cov(r);
+    CHECK_EQ(ui(r, 's', V_DLG).substr(6), std::string("00"));
+    poll(r);
+    poll(r);
+    const auto same = [&](const char *what) {
+        const std::string drawn = cov_cells(r, 1);
+        CHECK_EQ(ui(r, 'D').substr(6), std::string("00"));
+        poll(r);
+        const std::string want = cov_cells(r, 1);
+        const bool ok = want == drawn;
+        if (!ok)
+        {
+            std::printf("  %s: the cells aren't ui_redraw's:", what);
+            for (size_t i = 0, n = 0; i < want.size() && n < 8; ++i)
+                if (want[i] != drawn[i])
+                {
+                    ++n;
+                    std::printf(" %zu,%zu%s %02x/%02x", (i % 160) / 2, i / 160, i % 2 ? "a" : "", drawn[i] & 0xFF, want[i] & 0xFF);
+                }
+            std::printf("\n");
+        }
+        CHECK(ok);
+    };
+    cov_text(r, V_L7, "Edge, cut by it");
+    Watched w = watched_poll(r, 1, DLG_ALL);
+    std::printf("  V_L7 across the dialog's left edge: %lu cycles, %lu ONE, %lu cells changed\n", w.cycles, w.ones, w.changed);
+    CHECK_EQ(w.changed, 0ul);
+    CHECK_EQ(w.differ, 0ul);
+    CHECK_EQ(w.ones, 1ul); // its piece; the dialog not drawn again
+    CHECK(w.cycles <= 15586u + 4); // (F1's ceiling, OOUI's own: main 39,347)
+    CHECK_EQ(chars_at(r, 1, 14, 13, 6), std::string("Edge, "));
+    same("V_L7");
+    cov_text(r, V_L8, "Across the dialog, its middle covered!");
+    w = watched_poll(r, 1, DLG_ONLY);
+    std::printf("  V_L8 across the dialog: %lu cycles, %lu ONE, %lu cells changed\n", w.cycles, w.ones, w.changed);
+    CHECK_EQ(w.changed, 0ul);
+    CHECK_EQ(w.ones, 3ul); // its two pieces, and the dialog for its shadow over the right one
+    CHECK(w.cycles <= 39671u + 4); // (F1's ceiling, OOUI's own: main 51,650)
+    CHECK_EQ(chars_at(r, 1, 10, 15, 10), std::string("Across the"));
+    same("V_L8");
+    CHECK_EQ(ui(r, 's', V_DLG2).substr(6), std::string("00"));
+    poll(r);
+    std::vector<Area> both = DLG_ALL;
+    both.insert(both.end(), DLG2_ALL.begin(), DLG2_ALL.end());
+    cov_text(r, V_L9, "Under both, unseen");
+    w = watched_poll(r, 1, both);
+    std::printf("  V_L9 under both windows: %lu cycles, %lu ONE, %lu cells changed\n", w.cycles, w.ones, w.changed);
+    CHECK_EQ(w.changed, 0ul);
+    CHECK_EQ(w.differ, 0ul);
+    CHECK_EQ(w.ones, 1ul);
+    CHECK(w.cycles <= 15493u + 4); // (F1's ceiling, OOUI's own: main 54,281)
+    same("V_L9");
+    // More than 4 pieces: the player's window's title again (ui_settext: dirty, the cache kept) with both shown.
+    const unsigned title = word_at(r, recv(V_WIN) + UW_TEXT);
+    CHECK_EQ(ui(r, 'T', static_cast<uint8_t>(title), static_cast<uint8_t>(title >> 8), V_WIN).substr(6), std::string("00"));
+    w = watched_poll(r, 1, {});
+    std::printf("  the player's window under both: %lu cycles, %lu ONE, %lu of them its own\n", w.cycles, w.ones, w.oneby[V_WIN]);
+    CHECK_EQ(w.oneby[V_WIN], 1ul); // (review r1, F5) drawn whole, once: not in 4 of its 7 pieces
+    same("the player's window");
+}
+
+TEST(cv_a_widget_hidden_under_a_window_clears_none_of_it)
+{
+    // (The covered repaint, U5) Hiding a record adds its place to the damage, which the paint clears to transparent
+    // and draws again; under a window that meant a hole in the window till it was drawn again. Now DAMAGE adds only
+    // what no later window covers (block C's TRIM, CUT's pieces; a window inside the record goes with it, so is no
+    // cover). Block 9, the dialog shown: V_L1, under it, hidden: no cell of the dialog or its shadow changes at any
+    // instruction, nor any frame there; V_L7, across its left edge, hidden: the dialog's cells untouched, V_L7's
+    // outside part cleared. Both shown again, and then the dialog hidden: V_L1 and V_L7 drawn again there. OOUI's
+    // cells each time as ui_redraw draws them.
+    CcpRig r;
+    REQUIRE(r.ok);
+    open_cov(r);
+    CHECK_EQ(ui(r, 's', V_DLG).substr(6), std::string("00"));
+    poll(r);
+    poll(r);
+    const auto same = [&](const char *what) {
+        const std::string drawn = cov_cells(r, 1);
+        CHECK_EQ(ui(r, 'D').substr(6), std::string("00"));
+        poll(r);
+        const bool ok = cov_cells(r, 1) == drawn;
+        if (!ok)
+            std::printf("  %s: the cells aren't ui_redraw's\n", what);
+        CHECK(ok);
+    };
+    CHECK_EQ(ui(r, 'h', V_L1).substr(6), std::string("00"));
+    Watched w = watched_poll(r, 1, DLG_ALL);
+    std::printf("  V_L1 hidden under the dialog: %lu cycles, %lu ONE, %lu instructions with a cell changed\n", w.cycles,
+                w.ones, w.changed);
+    CHECK_EQ(w.changed, 0ul);
+    CHECK_EQ(w.differ, 0ul);
+    CHECK(w.cycles <= 14646u + 4); // (F1's ceiling, OOUI's own: main 248,683)
+    same("V_L1 hidden");
+    CHECK_EQ(ui(r, 'h', V_L7).substr(6), std::string("00"));
+    w = watched_poll(r, 1, DLG_ALL);
+    std::printf("  V_L7 hidden across its edge: %lu cycles, %lu ONE, %lu instructions with a cell changed\n", w.cycles,
+                w.ones, w.changed);
+    CHECK_EQ(w.changed, 0ul);
+    CHECK(w.cycles <= 46200u + 4); // (F1's ceiling, OOUI's own: main 247,144)
+    CHECK(chars_at(r, 1, 14, 13, 6) != std::string("Left e"));
+    same("V_L7 hidden");
+    CHECK_EQ(ui(r, 's', V_L1).substr(6), std::string("00"));
+    CHECK_EQ(ui(r, 's', V_L7).substr(6), std::string("00"));
+    poll(r);
+    CHECK_EQ(chars_at(r, 1, 14, 13, 6), std::string("Left e"));
+    CHECK_EQ(ui(r, 'h', V_DLG).substr(6), std::string("00"));
+    poll(r);
+    CHECK_EQ(chars_at(r, 1, 25, 11, 16), std::string("Under the dialog"));
+    CHECK_EQ(chars_at(r, 1, 14, 13, 9), std::string("Left edge"));
+    same("the dialog hidden");
+}
+
+TEST(cv_two_layers_a_widget_under_the_dialog_leaves_the_overlay_alone)
+{
+    // (The covered repaint, U6) On two layers the overlay's pass joined every base box to its own and cleared them
+    // all: a change on the base under an overlay dialog cleared the dialog's cells till they were drawn again. Its
+    // reason is the overlay's shadows, whose cells are the base's characters (SHADOW): now the overlay's own boxes
+    // are cleared first, and of the base's boxes only the parts meeting a shown overlay window's shadow strips are
+    // joined (block C's SHJOIN, from the cache), drawn again there, not cleared; with a menu down (its drop-down's
+    // shadow isn't in the cache) every base box is joined, still not cleared. Block 10 (OOUI's base on layer 0, the
+    // overlay on 1), the dialog shown: V_L1, under it, changed: no cell of the dialog in the overlay's map changes
+    // at any instruction, nor a pixel there in any frame; V_L4, under the shadow's right strip, changed: the dialog's
+    // cells untouched, its shadow there V_L4's new characters; both maps as ui_redraw draws them. The same with the
+    // menu down (the dialog not modal then).
+    CcpRig r;
+    REQUIRE(r.ok);
+    open_cov(r, BLK_COV2);
+    CHECK_EQ(ui(r, 's', V_DLG).substr(6), std::string("00"));
+    poll(r);
+    poll(r);
+    const auto same = [&](const char *what) {
+        const std::string b = base_cells(r, 0), o = cov_cells(r, 1);
+        CHECK_EQ(ui(r, 'D').substr(6), std::string("00"));
+        poll(r);
+        const bool ok = base_cells(r, 0) == b && cov_cells(r, 1) == o;
+        if (!ok)
+            std::printf("  %s: the maps aren't ui_redraw's\n", what);
+        CHECK(ok);
+    };
+    cov_text(r, V_L1, "Changed under it");
+    Watched w = watched_poll(r, 1, DLG_ONLY);
+    std::printf("  two layers, V_L1 under the dialog: %lu cycles, %lu ONE, %lu instructions with a dialog's cell changed, %lu of %lu frames\n",
+                w.cycles, w.ones, w.changed, w.differ, w.frames);
+    CHECK_EQ(w.changed, 0ul);
+    CHECK_EQ(w.differ, 0ul);
+    CHECK(w.cycles <= 17211u + 4); // (F1's ceiling, OOUI's own: main 43,631)
+    same("V_L1");
+    const std::vector<Area> strip = {{60, 9, 62, 18}}; // (review r1, F4) the shadow's right strip, never transparent
+    cov_text(r, V_L4, "Q2 shade");
+    w = watched_poll(r, 1, DLG_ONLY, strip);
+    std::printf("  two layers, V_L4 under the shadow: %lu cycles, %lu ONE, %lu instructions with a dialog's cell changed, %lu with a strip's cell transparent\n",
+                w.cycles, w.ones, w.changed, w.cleared);
+    CHECK_EQ(w.changed, 0ul);
+    CHECK_EQ(w.cleared, 0ul);
+    CHECK(w.cycles <= 27101u + 4); // (F1's ceiling, OOUI's own: main 40,365)
+    CHECK_EQ(chars_at(r, 1, 60, 12, 2), std::string("Q2"));
+    same("V_L4");
+    // A menu down (the dialog made not modal, so the menu can come down): every base box joined, none cleared.
+    CHECK_EQ(flags(r, V_DLG, 0, UF_MODAL).substr(6), std::string("00"));
+    CHECK_EQ(ui(r, 's', V_BAR).substr(6), std::string("00"));
+    poll(r);
+    key(r, 0x43); // F10: the first menu down
+    poll(r);
+    CHECK_EQ(r.phys(lab("umenu")), V_MENU);
+    cov_text(r, V_L4, "Z3 shade");
+    w = watched_poll(r, 1, DLG_ONLY, strip);
+    std::printf("  two layers, a menu down, V_L4 under the shadow: %lu cycles, %lu ONE, %lu instructions with a dialog's cell changed, %lu with a strip's cell transparent\n",
+                w.cycles, w.ones, w.changed, w.cleared);
+    CHECK_EQ(w.changed, 0ul);
+    CHECK_EQ(w.cleared, 0ul);
+    CHECK(w.cycles <= 32317u + 4); // (F1's ceiling, OOUI's own: main 46,216)
+    CHECK_EQ(chars_at(r, 1, 60, 12, 2), std::string("Z3"));
+    same("a menu down");
+}
+
+namespace
+{
+    /// (U3's regression, found by review r1's F3) Block 9 with the second window made a child of the dialog by its
+    /// fields before ui_open (at 20,3 in its client area, 12 x 4: cells 41-52, rows 12-15, shown), the dialog not
+    /// modal and its button taking no focus (so showing or hiding it moves no focus, which would draw the player's
+    /// window whole, its title's colour, and hide what is looked for). Then the dialog shown: the child drawn over
+    /// it (its title on its top row) and nothing under it showing through, OOUI's cells as ui_redraw draws them.
+    void open_with_a_child_window(CcpRig &r)
+    {
+        start_ui(r, "uitbar");
+        const uint16_t kid = recv(V_DLG2);
+        r.poke(static_cast<uint16_t>(kid + UW_PARENT), V_DLG);
+        r.poke(static_cast<uint16_t>(kid + 2), 20);
+        r.poke(static_cast<uint16_t>(kid + 3), 3);
+        r.poke(static_cast<uint16_t>(kid + 4), 12);
+        r.poke(static_cast<uint16_t>(kid + 5), 4);
+        r.poke(static_cast<uint16_t>(kid + UW_FLAGS), static_cast<uint8_t>(r.phys(kid + UW_FLAGS) & ~0x01)); // shown
+        r.poke(static_cast<uint16_t>(recv(V_DLG) + UW_FLAGS), static_cast<uint8_t>(r.phys(recv(V_DLG) + UW_FLAGS) & ~UF_MODAL));
+        r.poke(static_cast<uint16_t>(recv(V_OK) + UW_FLAGS), static_cast<uint8_t>(r.phys(recv(V_OK) + UW_FLAGS) | UF_NOFOCUS));
+        CHECK_EQ(ui(r, 'o', BLK_COV).substr(6), std::string("00"));
+        poll(r);
+        point(r, 3, 27);
+        poll(r);
+        CHECK_EQ(ui(r, 's', V_DLG).substr(6), std::string("00"));
+        poll(r);
+        poll(r);
+        const std::string up = chars_at(r, 1, 41, 12, 12), shown = cov_cells(r, 1);
+        std::printf("  the child's top row with its window shown: %s\n", up.c_str());
+        CHECK(up.find("Second") != std::string::npos); // the child's title drawn over the dialog
+        CHECK_EQ(ui(r, 'D').substr(6), std::string("00"));
+        poll(r);
+        CHECK(cov_cells(r, 1) == shown); // nothing under it showing through
+    }
+} // namespace
+
+TEST(cv_a_window_shown_draws_its_child_window)
+{
+    // (The covered repaint: U3's regression, found by review r1's F3) No window inside a record covers it. ui_show
+    // dirties the parent alone, and its child windows, shown, clean and not yet drawn, are drawn because they meet
+    // its damage; taken as covers (shown, clean, later in the table) they kept their place out of it and were never
+    // drawn, what lay under showing through the dialog. Block 9, the second window made the dialog's child.
+    CcpRig r;
+    REQUIRE(r.ok);
+    open_with_a_child_window(r);
+}
+
+TEST(cv_a_sibling_window_shown_over_a_covered_label_is_drawn)
+{
+    // (The covered repaint, review r1, F3's sibling) A window shown over a label already covered is no cover till
+    // it is drawn: ui_show dirties it, and a dirty window is not trusted. Block 9, the backdrop and the dialog up;
+    // the second window (the dialog's sibling, not its child) shown, and V_L9 (under the dialog and it) changed in
+    // the same poll: the second window drawn ("Second" on its top row), nothing under it showing through; OOUI's
+    // cells as ui_redraw draws them.
+    CcpRig r;
+    REQUIRE(r.ok);
+    open_cov(r);
+    CHECK_EQ(ui(r, 's', V_BACK).substr(6), std::string("00"));
+    CHECK_EQ(ui(r, 's', V_DLG).substr(6), std::string("00"));
+    poll(r);
+    poll(r);
+    CHECK_EQ(ui(r, 's', V_DLG2).substr(6), std::string("00"));
+    cov_text(r, V_L9, "Changed as it came");
+    poll(r);
+    CHECK(chars_at(r, 1, 50, 14, 20).find("Second") != std::string::npos);
+    const std::string drawn = cov_cells(r, 1);
+    CHECK_EQ(ui(r, 'D').substr(6), std::string("00"));
+    poll(r);
+    CHECK(cov_cells(r, 1) == drawn);
+}
+
+TEST(cv_a_window_hidden_takes_its_child_window_with_it)
+{
+    // (The covered repaint, review r1, F3) TRIM takes from a hidden record's place the windows over it, but none
+    // inside the record: DAMAGE runs before the record is hidden, so a child window's entry still shows, and taken
+    // as a cover it would keep its cells out of the damage, left on screen after its window went. Block 9, the
+    // second window made the dialog's child (cv_a_window_shown_draws_its_child_window's), the dialog hidden: the
+    // first DAMAGE since ui_open; nothing of the child left, OOUI's cells as ui_redraw draws them.
+    CcpRig r;
+    REQUIRE(r.ok);
+    open_with_a_child_window(r);
+    CHECK_EQ(ui(r, 'h', V_DLG).substr(6), std::string("00"));
+    poll(r);
+    const std::string drawn = cov_cells(r, 1), gone = chars_at(r, 1, 41, 12, 12);
+    std::printf("  the child's top row once its window was hidden: %s\n", gone.c_str());
+    CHECK(gone.find("Second") == std::string::npos);
+    CHECK_EQ(ui(r, 'D').substr(6), std::string("00"));
+    poll(r);
+    CHECK(cov_cells(r, 1) == drawn);
+}
+
+TEST(cv_a_repaint_s_figure_is_ooui_s_own)
+{
+    // (The covered repaint, review r1, F1) The cv_ cases' cycle ceilings hold watched_poll's figure, OOUI's own
+    // cycles: the interrupts taken inside its ui_polls are taken out, so where a tick lands moves it by nothing. Block
+    // 9, the backdrop and the dialog up, V_L1 under both given a new text, 8 times, each poll begun a different
+    // number of cycles after the last (0 to 7 x 1,013, about a tick's period, 7,160, all told): OOUI's own figure
+    // the same within 2 cycles each time; the span with the interrupts printed beside it.
+    CcpRig r;
+    REQUIRE(r.ok);
+    open_cov(r);
+    CHECK_EQ(ui(r, 's', V_BACK).substr(6), std::string("00"));
+    CHECK_EQ(ui(r, 's', V_DLG).substr(6), std::string("00"));
+    poll(r);
+    poll(r);
+    unsigned long lo = ~0ul, hi = 0, rlo = ~0ul, rhi = 0;
+    for (unsigned k = 0; k < 8; ++k)
+    {
+        r.run(k * 1013u);
+        cov_text(r, V_L1, k % 2 ? "Phase, odd!" : "Phase, even"); // (the same length: the same work)
+        const Watched w = watched_poll(r, 1, {});
+        std::printf("  begun %u cycles later: OOUI's own %lu cycles, %lu with %lu interrupts\n", k * 1013u, w.cycles, w.raw, w.irqs);
+        lo = std::min(lo, w.cycles);
+        hi = std::max(hi, w.cycles);
+        rlo = std::min(rlo, w.raw);
+        rhi = std::max(rhi, w.raw);
+    }
+    std::printf("  OOUI's own: %lu to %lu; with the interrupts: %lu to %lu\n", lo, hi, rlo, rhi);
+    CHECK(hi - lo <= 2);
+}

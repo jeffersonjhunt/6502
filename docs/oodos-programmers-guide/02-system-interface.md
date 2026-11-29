@@ -53,18 +53,18 @@ is the image after them. One module of a program writes them with `OODOS_HEADER`
 | Offset | Size | oodos.inc | What |
 |---|---|---|---|
 | 0 | 4 | `OODOS_MAGIC` | the magic number, `$4F $4F $44 $1A`: "OOD", then ^Z, so TYPE shows `OOD` and stops |
-| 4 | 1 | `OH_FLAGS` | flags: bit 0 (`OF_RELOC`) a `.PRL`, its bitmaps after the image; bit 1 (`OF_RSX`) an RSX; bit 7 (`OF_NOT816`) breaks the 65C816 rules, never set by OODOS's tools. The others are 0 |
+| 4 | 1 | `OH_FLAGS` | flags: bit 0 (`OF_RELOC`) a `.PRL`, its bitmaps after the image; bit 1 (`OF_RSX`) an RSX; bit 7 (`OF_NOT816`) breaks the 65C816 rules, never set by OODOS's tools, and accepted. The others are 0: a header with one set is refused |
 | 5 | 1 | `OH_PAGE` | the link page: the image runs at this page × 256, `$03` for a `.COM` |
 | 6 | 2 | `OH_SIZE` | the image's size, in bytes |
 | 8 | 2 | `OH_BSS` | BSS: the bytes the program needs above its image, not in the file and not cleared |
 | 10 | 1 | `OH_ZPBASE` | where the image's zero page segment starts |
-| 11 | 1 | `OH_ZPSIZE` | that segment's size, at most `$F0` for a program |
+| 11 | 1 | `OH_ZPSIZE` | that segment's size, at most `$F0` (`OH_ZPMAX`) for a program: more is refused |
 | 12 | 1 | `OH_RSXCOUNT` | the attached RSX table's entries, 0 for none |
-| 13 | 1 | | reserved, 0 |
+| 13 | 1 | `OH_RESERVED` | reserved, 0: a header with anything else is refused |
 | 14 | 2 | `OH_RSXREC` | the record of the attached RSX table, 0 for none |
 
-**The CCP loads a `.COM`** only if the magic number is there (else `NO PROGRAM`), no flag is set, the link page is
-`$03` (else `BAD PROGRAM HEADER`), and the image and its BSS end by the TPA's top, `$BFFC` or below the lowest RSX
+**The CCP loads a `.COM`** only if the magic number is there (else `NO PROGRAM`), no flag is set but `OF_NOT816`,
+byte 13 is 0, the zero page size is at most `$F0` and the link page is `$03` (else `BAD PROGRAM HEADER`), and the image and its BSS end by the TPA's top, `$BFFC` or below the lowest RSX
 (else `Insufficient Memory`).
 It loads it by function 59, its attached RSXs first, then exactly the image's size to `$0300`: nothing past the image
 changes, and the BSS isn't cleared. A `.PRL` loads only as an overlay, by 59, and an RSX only attached
