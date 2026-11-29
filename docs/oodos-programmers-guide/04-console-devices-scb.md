@@ -87,17 +87,18 @@ CON: reads the keyboard and COM1 both; a vector with no device that has input (n
 TTY is in CON: and AUX: alike: function 3 and the console read the same line, and a character goes to whichever asks
 first. Status is "a character waits" for input from any of the devices, and "ready" for output when all of them are:
 CRT, TTY and TTY2 always say ready (TTY and TTY2 wait in the output itself while their transmit FIFO is full, or
-while flow control holds them), and LPT says ready while the printer isn't busy, and once it has given up on a busy
-one (below).
+while flow control holds them), and LPT says ready unless a printer that can take a byte is busy and it hasn't given
+up on it: ready too with no serial card, or no printer that can take a byte (below).
 
 - **TTY** sends the screen's VT52 codes as ANSI ([appendix E](appendix-e-control-characters.md)), so a terminal on
   COM1 shows what the screen does. With flow control on (the default for COM1) it sends a byte only while CTS is
   asserted, when DSR says a far end is connected; with DSR low (no cable, or a 3-wire one) CTS isn't waited for.
 - **TTY2** is raw: what a program writes goes out as it is. Flow control is off for COM2 by default; function 85
   turns it on.
-- **LPT** writes a byte to the printer port and strobes it. While the printer says it is busy LPT waits, at most
-  about a second; then it drops the byte, and drops the next ones at once while the printer stays busy, until one
-  finds it ready. It has no input.
+- **LPT** writes a byte to the printer port and strobes it. With no serial card, or no printer that can take a byte
+  (off line, out of paper or in error, or a cable with nothing at its end), the byte is dropped at once. While the
+  printer says it is busy LPT waits, at most about a second; then it drops the byte, and drops the next ones at
+  once while the printer stays busy, until one finds it ready. So no printer hangs a program. It has no input.
 - The line of TTY and TTY2 is 8 data bits, no parity and 1 stop bit, at the rate their DEVTBL entries give.
   `DEVICE TTY [9600]` (or `TTY2`) sets a rate, one of CP/M 3's codes, 1 for 50 baud to 15 for 19,200; the BIOS's
   DEVINI programs it, and each warm boot puts the line back as DEVTBL has it. [Function
@@ -108,9 +109,11 @@ the vectors with function 49, and read DEVTBL by function 50: the BIOS's DEVTBL 
 system's memory, where the program copies it from with MOVE (XMOVE from bank 0 to bank 1, below). The table is CP/M
 3's: an entry of 8 bytes for each device, in the order above, the name (6 characters, blank-padded), the mode (bit 0
 input, bit 1 output, bit 2 the rate can be set, bit 3 serial: CRT `$03`, TTY and TTY2 `$0F`, LPT `$02`) and the baud
-rate's code (15 for 19,200; 0 for none); then a 0 byte, where the next name would start, ends it. Four entries and
-the 0 are 33 bytes; DEVICE copies the 32 of the entries. The table's layout, and each device's number and bit, keep
-their meaning from OODOS 1.0 on.
+rate's code (15 for 19,200; 0 for none); then a 0 byte, where the next name would start, ends it. A program walks
+the entries to that 0 and doesn't assume four: a later OODOS may add a device at the end, with the next vector bit
+down (bit 11). Today's four and the 0 are 33 bytes. The layout, the 0 that ends it, and each device's number and
+bit keep their meaning from OODOS 1.0 on. (DEVICE copies 32 bytes and shows four devices at most: a limit of the
+utility, not of the table.)
 
 ## The serial line's receive buffer
 
