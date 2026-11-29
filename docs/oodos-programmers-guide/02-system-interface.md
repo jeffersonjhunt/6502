@@ -199,7 +199,8 @@ each program.
 ## How the interface grows
 
 Before OODOS 1.0 the interface may still change; from 1.0 it only grows. A later OODOS adds functions, operations,
-flags and fields, and keeps every call as its entry says. The rules a program can count on:
+flags and fields, and keeps every call as its entry says ([hw/oodos.md, "OODOS 0.25: the interface audit before
+1.0"](../../hw/oodos.md#oodos-025-the-interface-audit-before-10), for the reasons). The rules a program can count on:
 
 - **A block keeps its length.** A parameter block OODOS reads, or one it fills, has the length its entry gives at
   1.0, and a later OODOS never reads or writes past it. An answer that needs more room is a new operation, not a
