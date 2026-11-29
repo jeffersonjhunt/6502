@@ -637,10 +637,8 @@ COVER:  lda     ph
         bcs     @r
         stz     cpi
         lda     cpn
-        beq     @e
-        sec                             ; (U3: only a record wholly covered)
-        rts
-@e:     ldx     #3                      ; wholly covered: an empty piece
+        bne     @p
+        ldx     #3                      ; wholly covered: an empty piece
 @z:     stz     cpc,x
         dex
         bpl     @z

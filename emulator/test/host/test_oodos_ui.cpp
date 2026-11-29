@@ -6305,11 +6305,16 @@ namespace
             v.push_back(r.phys(lab("GX_SPR") + n * 8u + i));
         return v;
     }
-    /// Label h given text `t` (TEXTBUF, ui_settext).
+    /// Label h (V_L1-V_L9) given text `t` (at most 39 characters) by ui_settext, each label's in its own 40 bytes
+    /// from S3TEXT.
     void cov_text(CcpRig &r, uint8_t h, const std::string &t)
     {
-        put_text(r, t);
-        CHECK_EQ(ui(r, 'x', 0, 0, h).substr(6), std::string("00"));
+        CHECK(h >= V_L1 && h <= V_L9 && t.size() < 40);
+        const uint16_t a = static_cast<uint16_t>(S3TEXT + (h - V_L1) * 40u);
+        std::string z = t;
+        z.push_back('\0');
+        r.poke(a, bytes(z));
+        CHECK_EQ(ui(r, 'T', static_cast<uint8_t>(a), static_cast<uint8_t>(a >> 8), h).substr(6), std::string("00"));
     }
 } // namespace
 
@@ -6394,4 +6399,73 @@ TEST(cv_a_widget_under_a_window_draws_no_cell_of_it)
     CHECK_EQ(ui(r, 'D').substr(6), std::string("00"));
     poll(r);
     CHECK(base_cells(r, 1) == drawn);
+}
+
+TEST(cv_a_widget_partly_under_windows_draws_only_what_shows)
+{
+    // (The covered repaint, U4) A dirty record partly under later windows is drawn in the pieces of it they leave,
+    // up to 4, each clipped to its piece and only it added to the damage; more than 4, it is drawn whole as before.
+    // Block 9, the dialog shown. V_L7 across the dialog's left edge: one piece, the dialog not drawn again (no
+    // damage over it). V_L8 across the dialog, its middle covered: two pieces, the dialog drawn again only for its
+    // shadow's strip over V_L8's right piece. With the second window shown too, V_L9 under the two together: no
+    // piece. The player's window's title given again (dirty, the cache not stale) under both: seven pieces, so drawn
+    // whole. No cell of the dialog (or the second window) changes at any instruction of the first three polls;
+    // OOUI's cells after each as ui_redraw draws them.
+    CcpRig r;
+    REQUIRE(r.ok);
+    open_cov(r);
+    CHECK_EQ(ui(r, 's', V_DLG).substr(6), std::string("00"));
+    poll(r);
+    poll(r);
+    const auto same = [&](const char *what) {
+        const std::string drawn = base_cells(r, 1);
+        CHECK_EQ(ui(r, 'D').substr(6), std::string("00"));
+        poll(r);
+        const std::string want = base_cells(r, 1);
+        const bool ok = want == drawn;
+        if (!ok)
+        {
+            std::printf("  %s: the cells aren't ui_redraw's:", what);
+            for (size_t i = 0, n = 0; i < want.size() && n < 8; ++i)
+                if (want[i] != drawn[i])
+                {
+                    ++n;
+                    std::printf(" %zu,%zu%s %02x/%02x", (i % 134) / 2 + 13, i / 134, i % 2 ? "a" : "", drawn[i] & 0xFF, want[i] & 0xFF);
+                }
+            std::printf("\n");
+        }
+        CHECK(ok);
+    };
+    cov_text(r, V_L7, "Edge, cut by it");
+    Watched w = watched_poll(r, 1, DLG_ALL);
+    std::printf("  V_L7 across the dialog's left edge: %lu cycles, %lu ONE, %lu cells changed\n", w.cycles, w.ones, w.changed);
+    CHECK_EQ(w.changed, 0ul);
+    CHECK_EQ(w.differ, 0ul);
+    CHECK_EQ(w.ones, 1ul); // its piece; the dialog not drawn again
+    CHECK_EQ(chars_at(r, 1, 14, 13, 6), std::string("Edge, "));
+    same("V_L7");
+    cov_text(r, V_L8, "Across the dialog, its middle covered!");
+    w = watched_poll(r, 1, DLG_ONLY);
+    std::printf("  V_L8 across the dialog: %lu cycles, %lu ONE, %lu cells changed\n", w.cycles, w.ones, w.changed);
+    CHECK_EQ(w.changed, 0ul);
+    CHECK_EQ(w.ones, 3ul); // its two pieces, and the dialog for its shadow over the right one
+    CHECK_EQ(chars_at(r, 1, 10, 15, 10), std::string("Across the"));
+    same("V_L8");
+    CHECK_EQ(ui(r, 's', V_DLG2).substr(6), std::string("00"));
+    poll(r);
+    std::vector<Area> both = DLG_ALL;
+    both.insert(both.end(), DLG2_ALL.begin(), DLG2_ALL.end());
+    cov_text(r, V_L9, "Under both, unseen");
+    w = watched_poll(r, 1, both);
+    std::printf("  V_L9 under both windows: %lu cycles, %lu ONE, %lu cells changed\n", w.cycles, w.ones, w.changed);
+    CHECK_EQ(w.changed, 0ul);
+    CHECK_EQ(w.differ, 0ul);
+    CHECK_EQ(w.ones, 1ul);
+    same("V_L9");
+    // More than 4 pieces: the player's window's title again (ui_settext: dirty, the cache kept) with both shown.
+    const unsigned title = word_at(r, recv(V_WIN) + UW_TEXT);
+    CHECK_EQ(ui(r, 'T', static_cast<uint8_t>(title), static_cast<uint8_t>(title >> 8), V_WIN).substr(6), std::string("00"));
+    w = watched_poll(r, 1, {});
+    std::printf("  the player's window under both: %lu cycles, %lu ONE\n", w.cycles, w.ones);
+    same("the player's window");
 }
