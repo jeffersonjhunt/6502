@@ -261,8 +261,8 @@ IN_FLUSH        = 1                    ; the queue emptied (its tail put at the 
 IN_MAP          = 2                    ; block: +1-4 get the hardware (CH_*) of controllers 1-4
 IN_SWAP         = 3                    ; block: +1, +2 two controllers (1-4) whose hardware is swapped
 IN_MOUSE        = 4                    ; block: +1 the mode (0 relative, 1 absolute), +2-3 X's limit, +4-5 Y's
-IN_LEDS         = 5                    ; block: +1 the keyboard's LEDs (bit 0 Num, 1 Caps, 2 Scroll Lock)
-IN_REPEAT       = 6                    ; block: +1 the console's key repeat: bits 0-3 rate, 4-5 delay (REPEAT)
+IN_LEDS         = 5                    ; block: +1 the keyboard's LEDs (bit 0 Num, 1 Caps, 2 Scroll Lock; 3-7 refused)
+IN_REPEAT       = 6                    ; block: +1 the console's key repeat: bits 0-3 rate, 4-5 delay (REPEAT; 6-7 refused)
 IN_NEXT         = 7                    ; block: +1-8 get the next event, taken; A = its kind, 0 if none waits
 IN_OPS          = 8
 
@@ -336,7 +336,7 @@ SN_VOLUME       = 28                   ; block: +1 left, +2 right, the master vo
 SN_MIX          = 29                   ; block: +1 a source (0 tunes, 1 music, 2 effects, 3 streams, 4 the beep),
                                        ;   +2 its level (255 unity)
 SN_EQ           = 30                   ; block: +1 a band (0 the preamp, 1-10) and +2 its gain; or +1 $FF and
-                                       ;   +2-12 all eleven; or +1 $FE and +2 0 off, else on
+                                       ;   +2-12 all eleven; or +1 $FE and +2 0 off, 1 on (else refused)
 SN_VIS          = 31                   ; block: +1-98 get the vis page
 SN_SIDREGS      = 32                   ; block: +1-50 get both SIDs' registers as last written
 SN_LEVELS       = 33                   ; block: +1-10 get eight bands and the VU pair, for every source
@@ -345,7 +345,7 @@ SN_BUSY         = $FE                  ; A when the card didn't answer, or chann
 SN_REFUSED      = $FD                  ; A when the card refused (X its error)
 SC_TUNE         = $01                  ; the parts: the tune player (the 6510 and the SIDs a tune holds),
 SC_STREAM       = $02                  ;   the streams,
-SC_MUSIC        = $04                  ;   music
+SC_MUSIC        = $04                  ;   music (bits 3-7: no part's yet; SN_CLAIM refuses them)
 
 ; Function 83's operations (L4, DMA and loading; video card revision 2,
 ; interface version 8: hw/oolib.md, "Video card revision 2"), as 80's: X =
@@ -441,9 +441,9 @@ SR_STATUS       = 1                    ; the FIFO's bytes taken first; A = bytes
                                        ;   +8 the transmit FIFO's room
 SR_FLUSH        = 2                    ; the ring emptied, the lost count and errors 0, RTS up; A = X = 0
 SR_SETLINE      = 3                    ; +2-3 the divisor of 115,200 (1: 115,200, 12: 9,600; 0 refused), +4 LCR's
-                                       ;   bits 0-5 (SL_*), +5 flow (SL_NONE, SL_RTSCTS); A = X = 0
+                                       ;   bits 0-5 (SL_*; 6-7 refused), +5 flow (SL_NONE, SL_RTSCTS); A = X = 0
 SR_GETLINE      = 4                    ; the same, read back into +2-5; A = X = 0
-SR_MODEM        = 5                    ; +2 SM_DTR, SM_RTS (RTS by this only with flow off); A = the lines now
+SR_MODEM        = 5                    ; +2 SM_DTR, SM_RTS (RTS by this only with flow off; other bits refused); A = the lines now
                                        ;   (SF_CTS, SF_DSR, SF_RI, SF_DCD), X = 0
 SR_READ         = 6                    ; a byte, no wait: A = it and X = 0, or X = $FF with none waiting
 SR_WRITE        = 7                    ; +2 the byte, no wait: A = 0 sent, 1 not (no room, or CTS low while DSR

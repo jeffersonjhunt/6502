@@ -460,6 +460,11 @@ TEST(info_and_the_claims)
     CHECK_EQ(f82(r, {SN_CLAIM, SC_TUNE | SC_STREAM}), std::string("FF FF")); // one of them held: neither
     CHECK_EQ(f82(r, {SN_CLAIM, 0}), std::string("FF FF"));                   // none asked for
     CHECK_EQ(f82(r, {SN_CLAIM, 0x08}), std::string("FF FF"));                // no such part
+    // OODOS 0.25 (the interface audit, F2, M2): a bit no part has yet refuses the claim whole, so a later part
+    // (SC_MODULE $08) is never taken as claimed. Must fail with the parts masked by SC_ALL again (the stream claimed).
+    CHECK_EQ(f82(r, {SN_CLAIM, SC_STREAM | 0x08}), std::string("FF FF"));
+    // SN_EQ $FE takes 0 or 1 only (F3): "any non-zero is on" left no room. Must fail with any non-zero on again.
+    CHECK_EQ(f82(r, {SN_EQ, 0xFE, 2}), std::string("FF FF"));
     std::snprintf(want, sizeof want, "03 %02X 03%02X06", fw(r).features(), fw(r).features());
     CHECK_EQ(command(r, 'I', "INFO"), std::string(want));
     CHECK_EQ(sys(r, "SCLAIM"), SC_TUNE);

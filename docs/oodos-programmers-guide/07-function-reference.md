@@ -2916,7 +2916,8 @@ OODOS's own: CP/M 3 has no function 73.
 - Y = 74 (`O_MOUNT`).
 - A/X = the address of a block:
   - +0 the drive, numbered as function 14's: 1–6 are B:–G:.
-  - +1 the flags: bit 0 set mounts the image read-only.
+  - +1 the flags: bit 0 set mounts the image read-only. Bits 1-7 are reserved and must be 0: a block with one
+    set is refused, A = X = `$FF`, nothing changed (since OODOS 0.25).
   - +2 the image's path on the card, ended by a 0 byte, as `DRIVES.TXT` writes it: from the root, so it starts
     with `/`; names separated by `/`, none empty, `.` or `..`; no space, tab, `#`, control character or DEL; at most
     509 bytes. An empty path (a 0 at +2) unmounts the drive.
@@ -3050,7 +3051,7 @@ the BDOS. The CCP's WOZMON, APPLE2 and DIAG use it.
 
 - Y = 76 (`O_SECTOR`).
 - A/X = the address of a 6-byte block in the program's memory: the drive (0 A: to 15 P:), the track (0–34), the
-  sector in DOS 3.3's numbering (0–15), 0 to read or 1 to write, and the address of the sector's 256 bytes (a
+  sector in DOS 3.3's numbering (0–15), 0 to read or 1 to write (any other operation is refused, A = 1, below), and the address of the sector's 256 bytes (a
   word) in the program's memory, the CPU's address: the DMA segment isn't used.
 
 #### Exit
@@ -3441,6 +3442,8 @@ isn't the program's (the I/O hole, flash), and:
 
 - `IN_SWAP`: a controller that isn't 1–4.
 - `IN_MOUSE`: a mode past 1. `IN_MOUSE`, `IN_LEDS`, `IN_REPEAT`: no USB card.
+- `IN_LEDS`: a bit past 2; `IN_REPEAT`: a bit past 5 (since OODOS 0.25: they are kept for later meanings, so a
+  value with one set is refused rather than masked). Nothing is written then.
 - `IN_NEXT`: no event area of layout 2 open.
 
 `IN_FLUSH` with no layout-2 area open does nothing, A = 0. [Function 80's](#bdos-80) `FT_INFO` says whether there is
@@ -3533,7 +3536,7 @@ OODOS's own: CP/M 3 has no function 81 (OODOS's range, 72 on). It is OOLIB's sec
   | | **The mix and what it shows** | | | |
   | 28 | `SN_VOLUME` | +1 left, +2 right (0–255, 255 unity) | sets the master volumes | |
   | 29 | `SN_MIX` | +1 a source (0 tunes, 1 music, 2 effects, 3 streams, 4 the beep), +2 its level (255 unity) | sets a source's level | |
-  | 30 | `SN_EQ` | +1 a band (0 the preamp, 1–10) and +2 its gain; or +1 `$FF` and +2–12 all eleven gains; or +1 `$FE` and +2 0 off, anything else on | sets the EQ | |
+  | 30 | `SN_EQ` | +1 a band (0 the preamp, 1–10) and +2 its gain; or +1 `$FF` and +2–12 all eleven gains; or +1 `$FE` and +2 0 off, 1 on | sets the EQ | |
   | 31 | `SN_VIS` | 98 bytes to fill | a snapshot of the vis page | |
   | 32 | `SN_SIDREGS` | 50 bytes to fill | both SIDs' registers as last written | |
   | 33 | `SN_LEVELS` | 10 bytes to fill | eight bands and the VU pair | |
@@ -3585,7 +3588,9 @@ A = X = `$FF`, and nothing done, for an operation past 33, one that needs a bloc
 isn't the program's (the I/O hole, flash), an operation whose part isn't claimed, any operation but `SN_INFO` with
 no revision 3 card OODOS drives, and:
 
-- `SN_CLAIM`: no parts asked for, or a part held already, by this program or an RSX: none is claimed then.
+- `SN_CLAIM`: no parts asked for, a bit no part has yet (bits 3-7: kept for later parts, so a claim that names one
+  is refused whole, since OODOS 0.25), or a part held already, by this program or an RSX: none is claimed then.
+- `SN_EQ`: +1 `$FE` with +2 neither 0 nor 1 (since OODOS 0.25).
 - `SN_TUNE`, `SN_BUFFER`, `SN_SAMPLE`, `SN_EFFECTS`, `SN_MUSIC`, `SN_FIRMWARE`: a length of 0 (but `SN_BUFFER`'s,
   which is 65,536), a source kind that isn't `EP_RAM` or `EP_FILE`, or RAM a DMA segment may not reach ([function
   51](#bdos-51)): OODOS's own blocks, or past `$FFFFF`.
@@ -3926,7 +3931,9 @@ OODOS's own: CP/M 3 has no function 83 (OODOS's range, 72 on). It is OOLIB's fou
 #### Errors
 
 A = X = `$FF`, and nothing done, for an operation past 7, a port but 0 or 1, no serial card (any operation but
-`SR_INFO`), an operation past 2 with X = 0, a divisor of 0 or a flow control past 1. [Function 80's](#bdos-80)
+`SR_INFO`), an operation past 2 with X = 0, a divisor of 0, a format with bit 6 or 7 set (the line control's break and divisor
+latch bits, not the format's; since OODOS 0.25), a flow control past 1, or an `SR_MODEM` +2 with a bit but
+`SM_DTR` and `SM_RTS` (since OODOS 0.25). [Function 80's](#bdos-80)
 `FT_INFO` says whether there is a receive buffer (`OA_SERIAL`, `$20`).
 
 #### Side effects

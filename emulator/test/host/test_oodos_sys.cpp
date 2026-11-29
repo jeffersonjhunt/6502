@@ -3294,7 +3294,7 @@ TEST(function_74_mounts_and_unmounts_b_to_g_as_drives_txt_has_paths)
         {"NLONG", "FF 10"}, {"NLEN", "FF 11"}, {"NNF", "FF 11"}, {"NDIR", "FF 11"}, {"NSZ", "FF 12"},
         {"NSZSEL", "FF 04"}, {"NSAME", "FF 13"}, {"NSAMESEL", "FF 04"}, {"NC", "00 00"}, {"NCSEL", "00 00"},
         {"NC17", "FF 00"}, {"NCW", "00 00"}, {"NC2", "00 00"}, {"NCY", "02 00"}, {"NUC", "00 00"},
-        {"NUCSEL", "FF 04"}, {"NUC2", "00 00"}, {"NRO", "00 00"}, {"NROMK", "FF 02"}, {"NC3", "00 00"},
+        {"NUCSEL", "FF 04"}, {"NUC2", "00 00"}, {"NFL", "FF FF"}, {"NRO", "00 00"}, {"NROMK", "FF 02"}, {"NC3", "00 00"},
         {"NWW", "00 00"}, {"NWB", "FF 01"}, {"NWBSEL", "00 00"}, {"NWB2", "00 00"}, {"NC4", "00 00"},
         {"NWBCHK", "Y"}, {"NRS", "FF 01"},
     });

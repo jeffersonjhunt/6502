@@ -948,15 +948,18 @@ IN_MOUSEX:      LDX     PX
 MFF:            JMP     RETFF
 .assert USB_MOUSE_ABS = 1, error, "IN_MOUSE's mode is MCTRL's"
 
-; +1 the LEDs (bits 0-2); +1 the console's repeat (REPEAT's bits 0-5).
+; +1 the LEDs (bits 0-2); +1 the console's repeat (REPEAT's bits 0-5). A
+; bit past those is refused, nothing written (kept for later meanings).
 IN_LEDSX:       JSR     ONEBYTE
                 BCS     INFF2
-                AND     #$07
+                BIT     #<~$07
+                BNE     INFF2
                 STA     USB_LEDS
                 JMP     RET00
 IN_REPEATX:     JSR     ONEBYTE
                 BCS     INFF2
-                AND     #$3F
+                BIT     #<~$3F
+                BNE     INFF2
                 STA     USB_REPEAT
                 JMP     RET00
 ; The block's +1 in A, carry clear; carry set if there is no block or no

@@ -27,7 +27,8 @@
 ;   P   REPEAT aa xx: $25
 ;   B   the refusals: BAD1 aa xx (operation IN_OPS), BAD2 (IN_SWAP 1 and
 ;       5), BAD3 (IN_NEXT with no block), BAD4 (IN_MAP with no block),
-;       BAD5 (IN_MOUSE mode 2)
+;       BAD5 (IN_MOUSE mode 2), BAD6 (IN_LEDS $0D: bit 3), BAD7 (IN_REPEAT
+;       $65: bit 6)
 ;   Q   CLOSE aa xx (FT_CLOSE), then waits on
 ;   W   the warm boot (JMP WBOOT), the area as it is
 ;   D   spins on in a ^C-able function 10 (^C there ends it: console mode
@@ -284,6 +285,10 @@ c_bad:  lda     #IN_OPS
         SAY     "BAD4"
         CALL81  bmouse
         SAY     "BAD5"
+        CALL81  bleds
+        SAY     "BAD6"
+        CALL81  brep
+        SAY     "BAD7"
         rts
 
 c_close:
@@ -329,6 +334,8 @@ sblk:   .byte   IN_SWAP, 1, 3
 bswap:  .byte   IN_SWAP, 1, 5
 bmouse: .byte   IN_MOUSE, 2
         .word   100, 100
+bleds:  .byte   IN_LEDS, $0D
+brep:   .byte   IN_REPEAT, $65
 
         .data
 oblk:   .byte   FT_OPEN

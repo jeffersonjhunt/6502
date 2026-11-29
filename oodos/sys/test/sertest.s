@@ -20,13 +20,14 @@
 ;       8); FL aa xx (SR_FLUSH), ST3 and STB3; then R's reading
 ;   L   busy, then COM2's line (port 1): SL aa xx (SR_SETLINE: divisor 12,
 ;       format $1A, flow 1), GL dddd ff ll (SR_GETLINE's +2-5), SL0 aa xx (the
-;       divisor 0), SLF aa xx (flow 2); then R's reading
+;       divisor 0), SLF aa xx (flow 2), SLB aa xx (format $5A: LCR's bit
+;       6, break); then R's reading
 ;   E   busy, then SR_STATUS on COM2 twice: E1 ee and E2 ee, +7 each time
 ;       (the errors, cleared as told), and EW nn, +2 (waiting); then R's
 ;   W   busy, then SR_WRITE on COM2, the bytes $41 on until one isn't taken
 ;       or 40 are: WN nn (taken) WR aa xx (the last call); then SR_READ on
 ;       COM2 until X = $FF: RN nn (read), RS ssss (their sum); MO aa xx
-;       (SR_MODEM: DTR alone); then R's
+;       (SR_MODEM: DTR alone), MOX aa xx (SR_MODEM's bit 2); then R's
 ;   I   busy, then SR_INFO with no block: INFO aa xx; then R's
 ;   O   busy, then SR_STATUS on COM1 with no block (X = 0), then with one:
 ;       O1 ee, its +7 (the errors the register form left); then R's
@@ -312,6 +313,18 @@ case_l: lda     #12                     ; 9,600
         sty     PTR
         ldy     #>sslf
         sty     PTR + 1
+        jsr     say85
+        lda     #SL_RTSCTS
+        sta     srblk + 5
+        lda     #$5A                    ; the format with LCR's bit 6 (break)
+        sta     srblk + 4
+        lda     #SR_SETLINE
+        ldx     #1
+        jsr     op85
+        ldy     #<sslb
+        sty     PTR
+        ldy     #>sslb
+        sty     PTR + 1
         jmp     say85
 
 ; E: COM2's status twice: the errors at +7, then none.
@@ -426,6 +439,16 @@ case_w: stz     cnt
         ldy     #<smo
         sty     PTR
         ldy     #>smo
+        sty     PTR + 1
+        jsr     say85
+        lda     #SM_DTR | $04           ; a bit SR_MODEM hasn't
+        sta     srblk + 2
+        lda     #SR_MODEM
+        ldx     #1
+        jsr     op85
+        ldy     #<smox
+        sty     PTR
+        ldy     #>smox
         sty     PTR + 1
         jmp     say85
 
@@ -614,6 +637,7 @@ ssl:    .byte   "SL $"
 sgl:    .byte   "GL $"
 ssl0:   .byte   "SL0 $"
 sslf:   .byte   "SLF $"
+sslb:   .byte   "SLB $"
 se1:    .byte   "E1 $"
 so1:    .byte   "O1 $"
 se2:    .byte   "E2 $"
@@ -623,6 +647,7 @@ swr:    .byte   "WR $"
 srn:    .byte   "RN $"
 srs:    .byte   "RS $"
 smo:    .byte   "MO $"
+smox:   .byte   "MOX $"
 sfl:    .byte   "FL $"
 
         .data
