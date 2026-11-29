@@ -6289,6 +6289,7 @@ TEST(cv_a_clipped_repair_skips_its_clipped_rows)
     std::printf("  the second window hidden over the backdrop: %lu cycles, %lu ONE, %lu EMIT\n", w.cycles, w.ones, w.emits);
     // Each record drawn (ONE) its box's 9 rows at most, 80 cells each: 720 EMITs a record. (Every row: 7,912.)
     CHECK(w.emits <= w.ones * 9 * 80);
+    CHECK(w.cycles <= 268907u + 4); // (the covered repaint's ceiling, U7: 268,907 measured, main 467,933)
     const std::string drawn = base_cells(r, 1);
     CHECK_EQ(ui(r, 'D').substr(6), std::string("00"));
     poll(r);
@@ -6353,7 +6354,10 @@ TEST(cv_a_widget_under_a_window_draws_no_cell_of_it)
         frames += w.frames;
         more += w.ones != 1;
         if (i == 0)
+        {
             std::printf("  V_L1 under the backdrop and the dialog: %lu cycles, %lu ONE, %lu EMIT\n", w.cycles, w.ones, w.emits);
+            CHECK(w.cycles <= 14737u + 4); // (U7's ceiling: 14,737 measured, main 161,479)
+        }
     }
     std::printf("  16 polls: %lu instructions with a dialog's cell changed, %lu of %lu frames differing there, %lu polls not one ONE\n",
                 changed, differ, frames, more);
@@ -6442,6 +6446,7 @@ TEST(cv_a_widget_partly_under_windows_draws_only_what_shows)
     CHECK_EQ(w.changed, 0ul);
     CHECK_EQ(w.differ, 0ul);
     CHECK_EQ(w.ones, 1ul); // its piece; the dialog not drawn again
+    CHECK(w.cycles <= 15666u + 4); // (U7's ceiling: 15,666 measured, main 40,719)
     CHECK_EQ(chars_at(r, 1, 14, 13, 6), std::string("Edge, "));
     same("V_L7");
     cov_text(r, V_L8, "Across the dialog, its middle covered!");
@@ -6449,6 +6454,7 @@ TEST(cv_a_widget_partly_under_windows_draws_only_what_shows)
     std::printf("  V_L8 across the dialog: %lu cycles, %lu ONE, %lu cells changed\n", w.cycles, w.ones, w.changed);
     CHECK_EQ(w.changed, 0ul);
     CHECK_EQ(w.ones, 3ul); // its two pieces, and the dialog for its shadow over the right one
+    CHECK(w.cycles <= 40953u + 4); // (U7's ceiling: 40,953 measured, main 53,469)
     CHECK_EQ(chars_at(r, 1, 10, 15, 10), std::string("Across the"));
     same("V_L8");
     CHECK_EQ(ui(r, 's', V_DLG2).substr(6), std::string("00"));
@@ -6461,6 +6467,7 @@ TEST(cv_a_widget_partly_under_windows_draws_only_what_shows)
     CHECK_EQ(w.changed, 0ul);
     CHECK_EQ(w.differ, 0ul);
     CHECK_EQ(w.ones, 1ul);
+    CHECK(w.cycles <= 15341u + 4); // (U7's ceiling: 15,341 measured, main 55,963)
     same("V_L9");
     // More than 4 pieces: the player's window's title again (ui_settext: dirty, the cache kept) with both shown.
     const unsigned title = word_at(r, recv(V_WIN) + UW_TEXT);
@@ -6500,12 +6507,14 @@ TEST(cv_a_widget_hidden_under_a_window_clears_none_of_it)
                 w.ones, w.changed);
     CHECK_EQ(w.changed, 0ul);
     CHECK_EQ(w.differ, 0ul);
+    CHECK(w.cycles <= 14956u + 4); // (U7's ceiling: 14,956 measured, main 256,713)
     same("V_L1 hidden");
     CHECK_EQ(ui(r, 'h', V_L7).substr(6), std::string("00"));
     w = watched_poll(r, 1, DLG_ALL);
     std::printf("  V_L7 hidden across its edge: %lu cycles, %lu ONE, %lu instructions with a cell changed\n", w.cycles,
                 w.ones, w.changed);
     CHECK_EQ(w.changed, 0ul);
+    CHECK(w.cycles <= 47130u + 4); // (U7's ceiling: 47,130 measured, main 255,174)
     CHECK(chars_at(r, 1, 14, 13, 6) != std::string("Left e"));
     same("V_L7 hidden");
     CHECK_EQ(ui(r, 's', V_L1).substr(6), std::string("00"));
@@ -6552,12 +6561,14 @@ TEST(cv_two_layers_a_widget_under_the_dialog_leaves_the_overlay_alone)
                 w.cycles, w.ones, w.changed, w.differ, w.frames);
     CHECK_EQ(w.changed, 0ul);
     CHECK_EQ(w.differ, 0ul);
+    CHECK(w.cycles <= 17676u + 4); // (U7's ceiling: 17,676 measured, main 45,003)
     same("V_L1");
     cov_text(r, V_L4, "Q2 shade");
     w = watched_poll(r, 1, DLG_ONLY);
     std::printf("  two layers, V_L4 under the shadow: %lu cycles, %lu ONE, %lu instructions with a dialog's cell changed\n",
                 w.cycles, w.ones, w.changed);
     CHECK_EQ(w.changed, 0ul);
+    CHECK(w.cycles <= 28163u + 4); // (U7's ceiling: 28,163 measured, main 41,737)
     CHECK_EQ(chars_at(r, 1, 60, 12, 2), std::string("Q2"));
     same("V_L4");
     // A menu down (the dialog made not modal, so the menu can come down): every base box joined, none cleared.
@@ -6572,6 +6583,7 @@ TEST(cv_two_layers_a_widget_under_the_dialog_leaves_the_overlay_alone)
     std::printf("  two layers, a menu down, V_L4 under the shadow: %lu cycles, %lu ONE, %lu instructions with a dialog's cell changed\n",
                 w.cycles, w.ones, w.changed);
     CHECK_EQ(w.changed, 0ul);
+    CHECK(w.cycles <= 33534u + 4); // (U7's ceiling: 33,534 measured, main 48,526)
     CHECK_EQ(chars_at(r, 1, 60, 12, 2), std::string("Z3"));
     same("a menu down");
 }
