@@ -935,8 +935,9 @@ titleB: .asciiz "Confirm"
 ; ui_pick's blocks: 0 every file, several, drives, users, an extra button
 ; and a column; 1 the TXT and BIN files of M:; 2 a name to save on B:; 3
 ; every file of M: into a work buffer of 8; 4 every file of A: into one of
-; 256 (BIGWORK).
-picks:  .word   pickA, pickB, pickC, pickD, pickE, pickF
+; 256 (BIGWORK); 5-7 (U3b, UI_IFACE 2) Add and Add all with and without
+; UP_STAY, and UP_STAY alone.
+picks:  .word   pickA, pickB, pickC, pickD, pickE, pickF, pickG, pickH
 pickA:  .word   ptitleA, 0
         .byte   UP_MULTI | UP_DRIVES | UP_USERS, 0, $FF
         .word   RESULT
@@ -968,12 +969,26 @@ pickE:  .word   ptitleA, 0
         .word   0, 0, BIGWORK, 256 * UP_ELEN
         .byte   0
 ; (U3b) OO-Amp's Load Files: OK is Add and Add all, each leaving the
-; picker up (UP_KEEP, UP_ALL), the marks kept; the extra button.
+; picker up (UP_ADD, UP_ALL, UP_STAY), the marks kept; the extra button.
 pickF:  .word   ptitleA, 0
-        .byte   UP_MULTI | UP_DRIVES | UP_KEEP | UP_ALL, 13, $FF
+        .byte   UP_MULTI | UP_DRIVES | UP_ADD | UP_STAY | UP_ALL, 13, $FF
         .word   RESULT
         .byte   16, 0
         .word   0, pextra, WORK, WORKLEN
+        .byte   0
+; (UI_IFACE 2) Add and Add all without UP_STAY: each closes the picker.
+pickG:  .word   ptitleA, 0
+        .byte   UP_MULTI | UP_DRIVES | UP_ADD | UP_ALL, 13, $FF
+        .word   RESULT
+        .byte   16, 0
+        .word   0, 0, WORK, WORKLEN
+        .byte   0
+; (UI_IFACE 2) UP_STAY without UP_ADD: OK, and the picker stays up.
+pickH:  .word   ptitleA, 0
+        .byte   UP_MULTI | UP_DRIVES | UP_STAY, 13, $FF
+        .word   RESULT
+        .byte   16, 0
+        .word   0, 0, WORK, WORKLEN
         .byte   0
 .assert pickB - pickA = UP_LEN, error, "a pick block is UP_LEN"
 ptitleA: .asciiz "Load Files"

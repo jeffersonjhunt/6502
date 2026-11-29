@@ -23,9 +23,9 @@
 ; gone; the entries in the result buffer, their count in the block's
 ; UP_CHOSEN): the files marked, or the one selected, or with UP_NEW the name
 ; typed; 1 cancelled (gone); 2 the extra button (still up); 3 (U3b) Add all,
-; with UP_ALL: every file listed given as the chosen are, the picker still
-; up. With UP_KEEP (U3b) OK is Add, and its answer 0 leaves the picker up
-; (the marks kept). OO-Amp: Load
+; with UP_ALL: every file listed given as the chosen are, the picker gone.
+; With UP_ADD OK is Add; with UP_STAY (UI_IFACE 2) answers 0 and 3 leave
+; the picker up (the marks kept). OO-Amp: Load
 ; Files (its gui/ooadlg.s), with its plugins' types and PROBE's titles as
 ; the column routine.
 
@@ -300,8 +300,8 @@ PATCH:  ldx     mk
         rts
 @ext:   cpx     #POK - PFLD
         bne     @ex
-        lda     blk + UP_FLAGS          ; OK: Add with UP_KEEP (U3b)
-        and     #UP_KEEP
+        lda     blk + UP_FLAGS          ; OK: Add with UP_ADD (U3b)
+        and     #UP_ADD
         beq     @r
         lda     #<T_ADD
         ldx     #>T_ADD
@@ -1103,7 +1103,7 @@ FILTER: sta     t2
         lda     #1
         cpx     #PCAN
         beq     @fin
-        lda     #3                      ; Add all (U3b): every file, still up
+        lda     #3                      ; Add all (U3b): every file (up with UP_STAY)
         cpx     #PALL
         beq     @fin
         cpx     #PEXT
@@ -1268,13 +1268,12 @@ FINISH: sta     ans
         ldy     #UP_CHOSEN
         lda     n
         sta     (UIQ),y
-        lda     ans                     ; (U3b) Add all, and with UP_KEEP OK: the picker stays
+        lda     ans                     ; OK and Add all: the picker stays with UP_STAY
+        beq     @k
         cmp     #3
-        beq     @up
-        cmp     #0
         bne     @hide
-        lda     blk + UP_FLAGS
-        and     #UP_KEEP
+@k:     lda     blk + UP_FLAGS
+        and     #UP_STAY
         bne     @up
 @hide:  lda     #PW
         jsr     DLGH
@@ -1492,5 +1491,5 @@ BADS:   .byte   "*?.,:;=<>|[]"
 BADS_N = * - BADS
 T_OK:   .asciiz "&OK"
 T_CANCEL: .asciiz "Cancel"
-T_ADD:  .asciiz "&Add"                  ; (U3b) OK's text with UP_KEEP
+T_ADD:  .asciiz "&Add"                  ; (U3b) OK's text with UP_ADD
 T_ALL:  .asciiz "Add a&ll"              ; (U3b) UP_ALL's button

@@ -202,7 +202,7 @@ UM_YESNO        = 2
 ; ui_pick's block (U2)
 UP_TITLE        = 0
 UP_TYPES        = 2                    ; three-letter types one after another, ended by 0; 0 every file
-UP_FLAGS        = 4                    ; UP_MULTI, UP_NEW, UP_DRIVES, UP_USERS; (U3b) UP_KEEP, UP_ALL
+UP_FLAGS        = 4                    ; UP_MULTI, UP_NEW, UP_DRIVES, UP_USERS; (U3b) UP_ADD, UP_ALL, UP_STAY
 UP_DRIVE        = 5                    ; the drive to start on (0 the current, 1 A:)
 UP_USER         = 6                    ; the user to start on ($FF the current)
 UP_RESULT       = 7                    ; the result buffer: UP_ELEN bytes an entry
@@ -217,8 +217,9 @@ UP_MULTI        = $01
 UP_NEW          = $02
 UP_DRIVES       = $04
 UP_USERS        = $08
-UP_KEEP         = $10                  ; (U3b) OK is "Add": UE_PICK 0 gives the chosen and the picker stays up
-UP_ALL          = $20                  ; (U3b) an "Add all" button: UE_PICK 3, every file listed given, still up
+UP_ADD          = $10                  ; (U3b) OK is "Add"; nothing else (UI_IFACE 2)
+UP_ALL          = $20                  ; (U3b) an "Add all" button: UE_PICK 3, every file listed given
+UP_STAY         = $40                  ; (UI_IFACE 2) after UE_PICK 0 and 3 the picker stays up, its marks kept
 UP_EDRIVE       = 0                    ; an entry: the drive (1 A:)
 UP_EUSER        = 1                    ;   the user
 UP_ENAME        = 2                    ;   the name and type, 8 + 3, as an FCB holds them
@@ -242,7 +243,7 @@ UX_LOAD         = 10                   ; ui_load (U3a): no file, a short read, n
 UX_GX           = 11                   ; ui_load: OOLIB refused a block in W1 (GX_INIT not called, or refused)
 UX_STATE        = 12                   ; ui_load: UISTATE not on a page
 
-UI_IFACE        = 1                    ; OOUI.BNK's interface version this program is built for (U3a)
+UI_IFACE        = 2                    ; OOUI.BNK's interface version this program is built for (U3a; 2: UP_ADD, UP_STAY)
 UI_STATE_LEN    = 1536                 ; UISTATE's bytes: whole pages (hw/ooui.md, U3a: answer 5, question 8)
 UI_STUB_LEN     = 7                    ; a call's stub (uiprog/uistub.s)
 

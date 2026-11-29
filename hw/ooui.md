@@ -356,7 +356,7 @@ open, **OOUI is the queue's only reader**, and what it doesn't use reaches the a
 | 8 | `UE_KEY` | the focus | the HID usage | a key pressed that no widget or accelerator took; `UV_MODS`, `UV_CHAR` |
 | 9 | `UE_WHEEL` | under the pointer | 0 | wheel steps no list or scroll bar took, signed (*U3b round 5:* nor a slider with `UF_NOWHEEL`, which is then X) |
 | 10 | `UE_CANVAS` | the canvas | 0 | the pointer on a canvas: `UV_KIND`, `UV_X`, `UV_Y` (wheel steps in `UV_VALUE`) |
-| 11 | `UE_PICK` | `UI_PICKER` | 0 | 0 chosen (the picker closed; *U3b, proposed:* with `UP_KEEP` its OK is "Add", and the picker stays open with its marks), 1 cancelled (closed), 2 its extra button (still open), 3 (*U3b, proposed:* `UP_ALL`'s "Add all") every file listed given, as many as the result buffer holds (still open) |
+| 11 | `UE_PICK` | `UI_PICKER` | 0 | 0 chosen (the picker closed; *U3b:* with `UP_ADD` its OK is "Add"; *`UI_IFACE` 2:* with `UP_STAY` the picker stays open with its marks), 1 cancelled (closed), 2 its extra button (still open), 3 (*U3b:* `UP_ALL`'s "Add all") every file listed given, as many as the result buffer holds (closed; with `UP_STAY` still open) |
 | 12 | `UE_RAW` | `UI_NONE` | the kind (`EK_*`) | an event OOUI doesn't use (sound, controllers, devices), its 8 bytes in `UI_RAW` |
 | 13 | `UE_MODAL` | the window | 0 | 1 the first modal window shown, 0 the last hidden: the app may dim its own layer |
 
@@ -397,7 +397,7 @@ field, OK and Cancel. It takes a block of 20 bytes (`UP_*`):
 | --- | --- |
 | +0-1 | the title |
 | +2-3 | the types shown: three-letter types one after another, ended by 0 (`"MP3SIDWAV", 0`); 0 every file |
-| +4 | `UP_MULTI` `$01` several files; `UP_NEW` `$02` a name typed that isn't there (saving); `UP_DRIVES` `$04` drive buttons; `UP_USERS` `$08` user numbers 0-15; *(U3b, proposed)* `UP_KEEP` `$10` OK is "Add" and the picker stays up; `UP_ALL` `$20` an "Add all" button |
+| +4 | `UP_MULTI` `$01` several files; `UP_NEW` `$02` a name typed that isn't there (saving); `UP_DRIVES` `$04` drive buttons; `UP_USERS` `$08` user numbers 0-15; *(U3b)* `UP_ADD` `$10` OK is "Add"; `UP_ALL` `$20` an "Add all" button; *(`UI_IFACE` 2)* `UP_STAY` `$40` the picker stays up after OK (or Add) and Add all, with its marks |
 | +5 | the drive to start on (0 the current, 1 A:) |
 | +6 | the user to start on (`$FF` the current) |
 | +7-8 | the result buffer |
@@ -902,9 +902,9 @@ the picker stays up: Y3). Types are filtered by `UP_TYPES`. It covers every driv
 `oodos-32m`, and an `apple-do` image mounted as one), M:, and a drive with nothing mounted (an error). A DOS 3.3
 disk is APPLE2's and DOS33's, not a CP/M drive, so not the picker's. The answer is `UE_PICK` X `UI_PICKER`: 0
 chosen (the marked files, else the selected one, else with `UP_NEW` the name typed, in the result buffer, the count
-at `UP_CHOSEN`), 1 cancelled, 2 the extra button (still up), and *(U3b, proposed)* 0 with `UP_KEEP` leaving the
-picker up with its marks (OK is "Add"), 3 `UP_ALL`'s "Add all" (every file listed, as many as the result buffer
-holds; still up); `UX_BUSY` while one is up, `UX_PICK` with no work
+at `UP_CHOSEN`), 1 cancelled, 2 the extra button (still up), and *(U3b)* 3 `UP_ALL`'s "Add all" (every file
+listed, as many as the result buffer holds). With `UP_ADD` OK reads "Add". 0 and 3 close the picker, or *(`UI_IFACE`
+2)* with `UP_STAY` leave it up with its marks; `UX_BUSY` while one is up, `UX_PICK` with no work
 buffer or no room. Each poll's part is a search of its own, so a program's search between polls doesn't disturb
 the listing (Y1); `ui_hide(UI_PICKER)` stops it (Y2); `ui_relist` reads the drive again.
 
@@ -1029,7 +1029,8 @@ binary format. **o65 isn't used.** ld65 2.19's o65 writer leaves out the low byt
 high-byte relocation (the review's probe, and one of this phase's: `lda #>(UISTATE+$1234)` gives the relocation
 with no `$34`, and the stream after it can't be parsed either way). So none of its relocation kinds is relied on.
 
-- **The header** (record 0) holds `'OUB'`, the format (1), the interface version (`UI_IFACE`, 1), the blocks (3),
+- **The header** (record 0) holds `'OUB'`, the format (1), the interface version (`UI_IFACE`, 2 since the picker's
+  `UP_STAY`; the Makefile gives `mkbank.py --version` `ooui.inc`'s), the blocks (3),
   the `UISTATE` size it needs, the imports it expects (a count) and the entry table: for each call, in
   `ooui.inc`'s order, its block and its address. Then come each block's image (at most 12 KB, from `$C800`) and
   its fixups.
@@ -1557,10 +1558,11 @@ its dialogs OOUI's windows). Each is an addition: no U1, U2 or U3a call, record 
 - **`US_HOT`'s colour** (U3's decision): the theme's `TF_HOT` flag (`TH_FLAGS` `$04`). With it, a button under the
   pointer is drawn in `TC_BUTTONFOCUS`'s colours (without the focus's pointers) and drawn again as the pointer comes
   and goes. No new role: the theme stays 64 bytes. OO-Amp's theme leaves it clear (its buttons are its art).
-- **The picker's Add and Add all** (U3's, shaped by the port): `UP_KEEP` (`$10`) makes OK "&Add": its `UE_PICK` 0
-  gives the chosen files and leaves the picker up, with its marks; `UP_ALL` (`$20`) shows an "Add a&ll" button
+- **The picker's Add and Add all** (U3's, shaped by the port): `UP_KEEP` (`$10`) made OK "&Add": its `UE_PICK` 0
+  gave the chosen files and left the picker up, with its marks; `UP_ALL` (`$20`) shows an "Add a&ll" button
   (public handle `$FD`): `UE_PICK` 3, every file listed given in the result buffer, as many as it holds, the picker
-  up. The extra button stays the program's (OO-Amp's MOUNT). "Add all" is drawn leftmost but comes last in the Tab
+  up. *(2026-11-28: `UP_KEEP` is now `UP_ADD` and `UP_STAY`, and Add all closes the picker without `UP_STAY`; see
+  "The picker's close", below.)* The extra button stays the program's (OO-Amp's MOUNT). "Add all" is drawn leftmost but comes last in the Tab
   order, after the extra button, since its record is the dialogs' last (accepted, the review's G8). Its record is the dialogs' 14th: to keep `UISTATE`
   inside its 1,536 bytes, the picker's variables that only block C reads (its scratch record, the program's state
   it keeps, the SCB block, a row's text, the walk's skip list: 84 bytes) moved to block C's own memory. `UISTATE`
@@ -1661,7 +1663,7 @@ No golden frame changed.
   checks the word as `ui_open` does, and refuses it with `UX_SPRITE`, the record unchanged. If it takes a new
   sprite, the old one goes out of sight. `SPRCHK` also refuses an own thumb's size byte of 0, in `ui_open` too.
   `u3b_ui_settext_on_a_thumb_is_checked`.
-- **G4-G6.** The tables above (`UE_PICK` 0 with `UP_KEEP` and 3, the label's `UW_VALUE`, the thumbs' `UW_TEXT`, the
+- **G4-G6.** The tables above (`UE_PICK` 0 with `UP_KEEP` (since 2026-11-28 `UP_ADD` and `UP_STAY`) and 3, the label's `UW_VALUE`, the thumbs' `UW_TEXT`, the
   flags, `$FD`), `ooui.inc`'s `UP_FLAGS`, and stale comments in the sources.
 - **G7.** `what_a_call_and_a_crossing_cost` prints a crossing's mean and longest beside the least, which it still
   holds under 500 cycles.
@@ -1745,6 +1747,29 @@ approved with round 3.
   drop-down down over the margin (the press is the menu's item, the slider's value unchanged). It guards what
   `MTEST` does already: without its client-area test the frame cells take the press; without its hidden test
   the hidden window's slider takes it (and `u3b_a_slider_s_margin_takes_a_press` fails too).
+
+**The picker's close (OO-Amp's request, built 2026-11-28; `UI_IFACE` 2).** The owner's report on OO-Amp's Load
+Files: nothing on screen showed how to close it, and it should close on Add or Add all. `UP_KEEP` did two things at
+once, OK's label and staying up, and Add all always stayed up. The owner's answers (2026-11-28, "as recommended"):
+- **`UP_KEEP` split in two.** `UP_ADD` (`$10`, `UP_KEEP`'s bit) labels OK "&Add" and does nothing else. `UP_STAY`
+  (`$40`, free) keeps the picker up, with its marks, after `UE_PICK` 0 (OK or Add, Enter or a double-click on the
+  list) and 3 (Add all). Without it both give their files and close the picker, with `UE_MODAL` 0 after, as OK
+  always did. Today's `UP_KEEP` is `UP_ADD | UP_STAY`. `UP_KEEP` is removed, with no alias: before 1.0 an
+  interface changes freely (AGENTS.md), and OO-Amp, the only program that used it or `UP_ALL`, changes with it.
+- **The change in meaning, named:** Add all, `UE_PICK` 3, closes the picker unless `UP_STAY` is set. The extra
+  button (2) and Cancel (1) are unchanged.
+- **Add all while "Reading..."** (the listing not done) gives the files listed so far and, without `UP_STAY`,
+  closes the picker, which stops the walk. A program that wants every file waits for the listing to end.
+- **`UI_IFACE` 2.** `ooui.inc`'s `UI_IFACE` is 2, and the Makefile passes it to `mkbank.py --version`, so the
+  header's interface version (+4) is `ooui.inc`'s rather than `mkbank.py`'s default of 1.
+- **OO-Amp** changes its own side (its `gui/ooadlg.s`: `UP_ADD` for Load Files and the PL browser, closing its
+  overlay after 0 and 3); its main doesn't assemble against this until it does (`UP_KEEP` undefined).
+- **Tests:** `u3b_the_picker_s_add_and_add_all_close_unless_up_stay` (was `..._keep_it_up`), with uitest.s's
+  block F now `UP_ADD | UP_STAY | UP_ALL` and two blocks more: G (`UP_ADD | UP_ALL`) and H (`UP_STAY`). Add and Add
+  all close G; F stays up with its marks after both; H's OK reads "&OK" and leaves it up; A's reads "&OK". Each
+  guard was seen failing under its mutant: FINISH testing `UP_ADD` for staying up, or skipping the hide for 0
+  (G's Add stays up); Add all always up again (G's Add all stays up); `UP_STAY`'s test removed (F and H close);
+  the label testing `UP_STAY` (G's reads "&OK", H's "&Add"). No golden frame changed.
 
 #### U3b: the repaint (B1-B4) ####
 
@@ -2195,7 +2220,7 @@ the next small phase's question.
   owner 2026-11-13, L6)*: a key that no widget, button letter, Escape, Tab or the accelerator table takes is the
   program's `UE_KEY` while the picker is up, X the focus (one of the picker's handles), as it is outside the
   picker; before, the picker's filter dropped it. A program that acts on every `UE_KEY` sees these too. OO-Amp's
-  U is one. `test_oodos_ui`'s `u3b_the_picker_s_add_and_add_all_keep_it_up` checks it.
+  U is one. `test_oodos_ui`'s `u3b_the_picker_s_add_and_add_all_close_unless_up_stay` checks it.
 - **The layers at the first paint** *(U3b landing; a change to existing behaviour, accepted 2026-11-13, L5)*:
   `ui_open` showed OOUI's layers before anything was painted (OO-Amp's start: its chrome without words for a
   frame, then the console, then the screen). They now show at the end of the first paint
