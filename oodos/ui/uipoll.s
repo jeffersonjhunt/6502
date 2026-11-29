@@ -38,9 +38,7 @@ fh:     .res    1
 um:     .res    1                      ; UCHAR's
 mpx:    .res    2                      ; the pointer from the widget's top left, in pointer units (U2)
 mpy:    .res    2
-evk:    .res    1                      ; UV_KIND, UV_X, UV_Y of the event (a canvas's)
-evx:    .res    2
-evyy:   .res    1
+evk:    .res    1                      ; UV_KIND of the event (a canvas's; its UV_X and UV_Y it writes itself)
 upend:  .res    1                      ; an event waiting (a field's last change, U2): its code, 0 none
 upendh: .res    1
 upendv: .res    2
@@ -217,13 +215,7 @@ EVOUT:  sta     UI_EV + UV_CODE
         sta     UI_EV + UV_VALUE
         lda     evv + 1
         sta     UI_EV + UV_VALUE + 1
-        lda     evx
-        sta     UI_EV + UV_X
-        lda     evx + 1
-        sta     UI_EV + UV_X + 1
-        lda     evyy
-        sta     UI_EV + UV_Y
-        lda     evk
+        lda     evk                     ; (UV_X and UV_Y: the canvas's, as it wrote them; UI_IFACE 3)
         sta     UI_EV + UV_KIND
         lda     qev + EQ_MODS
         sta     UI_EV + UV_MODS

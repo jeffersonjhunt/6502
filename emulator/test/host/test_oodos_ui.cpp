@@ -1606,8 +1606,12 @@ TEST(u2_a_canvas_hover_and_a_mouse_plugged_in)
     poll(r);
     point(r, 60, 10);
     button(r, true);
+    // (UI_IFACE 3) UV_Y two bytes, +6-7, both written: UI_EV full of $FF before the press, and uitest.s prints
+    // UV_Y as a word, so a high byte left as it was reads $FF14. UI_EV is 16 bytes, UI_RECT after it.
+    r.poke(lab("UI_EV"), std::vector<uint8_t>(16, 0xFF));
     std::vector<Event> ev = poll(r);
     CHECK(ev.size() == 1 && ev[0].code == UE_CANVAS && ev[0].handle == X_CNV && ev[0].kind == 1 && ev[0].x == 22 && ev[0].py == 20);
+    CHECK_EQ(lab("UI_RECT"), lab("UI_EV") + 16u);
     point(r, 61, 10);
     ev = poll(r);
     CHECK(ev.size() == 1 && ev[0].kind == 3 && ev[0].x == 26);

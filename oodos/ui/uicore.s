@@ -16,12 +16,13 @@
         .include "ui.inc"
 
 ; UISTATE's start (hw/ooui.md, U3a): what the program reads, at fixed places,
-; the program part's uistate.s naming them UISTATE + 0, + 12 and + 16.
+; the program part's uistate.s naming them UISTATE + 0, + 16 and + 20
+; (UI_IFACE 3: UI_EV 16 bytes, UV_LEN of them used, the rest reserved, 0).
         .segment "UIHEAD"
-UI_EV:  .res    UV_LEN
+UI_EV:  .res    16
 UI_RECT: .res   4
 UI_RAW: .res    8
-.assert UV_LEN = 12, error, "UI_RECT is UISTATE + 12"
+.assert UV_LEN <= 16, error, "UI_RECT is UISTATE + 16"
 
         .bss
 ublk:                                  ; ui_open's block, as it gives them (UO_*)

@@ -139,16 +139,20 @@ WHEEL:  lda     wst                     ; the steps, signed
         clc
         rts
 
-; UE_CANVAS of kind A, the pointer (mpx, mpy) where it is on the canvas.
+; UE_CANVAS of kind A, the pointer (mpx, mpy) where it is on the canvas:
+; UV_X and UV_Y written into UI_EV here, not copied by every ui_poll's EVOUT
+; (UI_IFACE 3: another event leaves them as the last canvas event put them).
 EVENT:  sta     evk
         lda     dh
         sta     evh
         lda     mpx
-        sta     evx
+        sta     UI_EV + UV_X
         lda     mpx + 1
-        sta     evx + 1
+        sta     UI_EV + UV_X + 1
         lda     mpy
-        sta     evyy
+        sta     UI_EV + UV_Y
+        lda     mpy + 1
+        sta     UI_EV + UV_Y + 1
         lda     #UE_CANVAS
         clc
         rts

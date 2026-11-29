@@ -360,10 +360,14 @@ open, **OOUI is the queue's only reader**, and what it doesn't use reaches the a
 | 12 | `UE_RAW` | `UI_NONE` | the kind (`EK_*`) | an event OOUI doesn't use (sound, controllers, devices), its 8 bytes in `UI_RAW` |
 | 13 | `UE_MODAL` | the window | 0 | 1 the first modal window shown, 0 the last hidden: the app may dim its own layer |
 
-`UI_EV` (12 bytes, `UV_*`): +0 `UV_CODE`, +1 `UV_HANDLE`, +2-3 `UV_VALUE`, +4-5 `UV_X` and +6 `UV_Y` (the
-pointer, in pointer units from the widget's top left), +7 `UV_KIND` (a canvas's: `UC_PRESS` 1, `UC_RELEASE` 2,
-`UC_MOVE` 3 while a button is held, `UC_WHEEL` 4), +8 `UV_MODS` (`EV_MODS`'s then), +9 `UV_USAGE`, +10 `UV_CHAR`
-(ASCII, 0 none), +11 `UV_FLAGS` (`UV_LIVE` `$01`, `UV_DOUBLE` `$02`, `UV_KEYED` `$04`: by the keyboard). *(U3b landing, review GG3:)* `UV_USAGE` and `UV_MODS` hold the last key
+`UI_EV` (16 bytes, `UV_*`; *`UI_IFACE` 3:* `UV_Y` two bytes, for a bitmap backend's 480 rows, and the fields after
+it one on): +0 `UV_CODE`, +1 `UV_HANDLE`, +2-3 `UV_VALUE`, +4-5 `UV_X` and +6-7 `UV_Y` (the pointer, in pointer
+units from the widget's top left), +8 `UV_KIND` (a canvas's: `UC_PRESS` 1, `UC_RELEASE` 2, `UC_MOVE` 3 while a
+button is held, `UC_WHEEL` 4), +9 `UV_MODS` (`EV_MODS`'s then), +10 `UV_USAGE`, +11 `UV_CHAR` (ASCII, 0 none), +12
+`UV_FLAGS` (`UV_LIVE` `$01`, `UV_DOUBLE` `$02`, `UV_KEYED` `$04`: by the keyboard); `UV_LEN` 13, +13-15 reserved, 0.
+`UI_RECT` follows at `UISTATE` + 16 and `UI_RAW` at + 20. `UV_X` and `UV_Y` mean something only in a `UE_CANVAS` event:
+the canvas writes them into `UI_EV` itself and `ui_poll` doesn't copy them for any other event (*`UI_IFACE` 3*, the
+owner's approval 2026-11-29), so another event leaves them as the last canvas event put them. *(U3b landing, review GG3:)* `UV_USAGE` and `UV_MODS` hold the last key
 OOUI read: for an event no key made (a field's last `UE_CHANGE` as `ui_hide` moves the focus away, a click's) they
 still hold that earlier key, so a program acting on a key checks `UV_KEYED` too.
 
@@ -1168,7 +1172,8 @@ contract: outside `$4000-$7FFF` while it draws. No pointer is translated. The da
 inside a block means nothing to the program or to another block. So:
 
 - **`UISTATE` holds what the program reads and what more than one block uses.**
-  - What the program reads: `UI_EV`, `UI_RECT` and `UI_RAW`, at `UISTATE`'s +0, +12 and +16, fixed for good.
+  - What the program reads: `UI_EV`, `UI_RECT` and `UI_RAW`, at `UISTATE`'s +0, +16 and +20 (*`UI_IFACE` 3*,
+    `UV_Y` two bytes; +0, +12 and +16 before), fixed for good from OODOS 1.0.
   - What more than one block uses: `uicore`'s state with `uopen`, the dialogs' 13 records, the types' flags, the
     picker's row, name and status texts (drawn by B's list and field and A's label), and what `UICOM`'s code
     touches.

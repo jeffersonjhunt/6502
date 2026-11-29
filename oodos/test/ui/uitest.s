@@ -5,7 +5,7 @@
 ; letter in MBOX and A, X and Y after it. Each command calls a routine with
 ; them and prints "c aa xx cc": A and X as it returned them, cc 01 if the
 ; carry was set. 'p' is ui_poll until UE_NONE: each event "E cc xx yy vvvv
-; kk xxxx yy ff" (its code, its widget, its Y, UV_VALUE, UV_KIND, UV_X,
+; kk xxxx yyyy ff" (its code, its widget, its Y, UV_VALUE, UV_KIND, UV_X,
 ; UV_Y, UV_FLAGS), then "p 00 xx 00". The program is
 ; out of $4000-$7FFF whole, as the W1 contract wants: linked by uitest.cfg,
 ; its tables, data and BSS below $4000, its code (OOUI's and OOLIB's too)
@@ -223,7 +223,8 @@ PRET:                                   ; (test_oodos_ui times a call to here: U
         jsr     HEX4
         jsr     SPACE
         lda     UI_EV + UV_Y
-        jsr     HEX2
+        ldx     UI_EV + UV_Y + 1
+        jsr     HEX4
         jsr     SPACE
         lda     UI_EV + UV_FLAGS
         jsr     HEX2
