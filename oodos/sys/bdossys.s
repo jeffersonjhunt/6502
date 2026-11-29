@@ -845,7 +845,11 @@ F_CHAIN:        LDX     #CCP_CHAIN
 @own:           STX     SCB_CCPFLAGS
                 JMP     WARM
 
-; 49: the SCB parameter block.
+; 49: the SCB parameter block: +1 0 a get, $FF a byte set, $FE a word set;
+; any other operation refused (A = X = $FF), as is a set of a byte SCBSETS
+; doesn't list (the reserved bytes, kept 0 for later meanings, and the ones
+; OODOS keeps: $05, $51, $57, $5D-$5E). Past the SCB a get is 0 and a set
+; does nothing, as before.
 F_SCB:          JSR     PGET           ; T0 the offset, T1 the operation, T2/T3 the value
                 STA     T0
                 JSR     PGET
@@ -862,8 +866,9 @@ F_SCB:          JSR     PGET           ; T0 the offset, T1 the operation, T2/T3 
                 BEQ     @byte
                 CMP     #$FE
                 BEQ     @word
-                LDA     #0             ; a get (or a reserved operation): the word
-                CPX     #SCB_LEN - 1
+                CMP     #0
+                BNE     @ff            ; no such operation
+                CPX     #SCB_LEN - 1   ; a get: the word
                 BEQ     @high
                 LDA     SCB + 1,X
 @high:          PHA
@@ -872,14 +877,47 @@ F_SCB:          JSR     PGET           ; T0 the offset, T1 the operation, T2/T3 
                 RTS
 @word:          CPX     #SCB_LEN - 1
                 BEQ     @byte          ; the SCB's last byte: that byte only
+                INX
+                JSR     SCBOK          ; both bytes settable, or neither is set
+                DEX
+                AND     #$FF       ; Z from SCBOK's A again
+                BEQ     @ff
+                JSR     SCBOK
+                BEQ     @ff
                 LDA     T3
                 STA     SCB + 1,X
-@byte:          LDA     T2
+                BRA     @low
+@byte:          JSR     SCBOK
+                BEQ     @ff
+@low:           LDA     T2
                 STA     SCB,X
                 LDA     SCB_USER       ; the user 0-15, as function 32 sets it
                 AND     #$0F
                 STA     SCB_USER
 @none:          JMP     CZERO
+@ff:            JMP     RETFF
+
+; Z clear if a program may set SCB byte X (SCBSETS's bit X): X kept, A, Y
+; and T1 changed.
+SCBOK:          TXA
+                AND     #7
+                TAY
+                LDA     BIT8,Y
+                STA     T1
+                TXA
+                LSR     A
+                LSR     A
+                LSR     A
+                TAY
+                LDA     SCBSETS,Y
+                AND     T1
+                RTS
+; The bytes a program sets, bit n of byte k SCB offset 8k + n (appendix C):
+; $06-$09, $10-$11, $17-$1C, $22-$2C, $2E-$2F, $33-$34, $37-$38, $3C-$3E,
+; $44, $4A-$50, $58-$5C.
+SCBSETS:        .byte   $C0, $03, $83, $1F, $FC, $DF, $98, $71, $10, $FC, $01, $1F, $00
+.assert * - SCBSETS = (SCB_LEN + 7) / 8, error, "a bit for each SCB byte"
+BIT8:           .byte   $01, $02, $04, $08, $10, $20, $40, $80
 
 ; 107: OODOS's serial number.
 F_SERIAL:       LDX     #0

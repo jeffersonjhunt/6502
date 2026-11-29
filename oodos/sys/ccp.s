@@ -2031,11 +2031,17 @@ CHECKHDR:       LDX     #3
                 BNE     @none
                 DEX
                 BPL     @magic
-                LDA     BP_DMA + OH_FLAGS
+                LDA     BP_DMA + OH_RESERVED ; reserved: 0
+                BNE     @bad
+                LDA     BP_DMA + OH_FLAGS ; OF_NOT816 accepted (a 65C02 runs it)
+                AND     #<~OF_NOT816
                 BNE     @bad           ; a .PRL, an RSX or unknown flags
                 LDA     BP_DMA + OH_PAGE
                 CMP     #>BP_TPA
                 BNE     @bad
+                LDA     BP_DMA + OH_ZPSIZE ; its zero page within $00-$EF's size
+                CMP     #OH_ZPMAX + 1
+                BCS     @bad
                 CLC                    ; $0300 + size + BSS <= the TPA's top + 1
                 LDA     BP_DMA + OH_SIZE
                 ADC     BP_DMA + OH_BSS

@@ -369,6 +369,15 @@
   "status": "built"
  },
  {
+  "number": 41,
+  "name": "F_TESTWRITE",
+  "documented": true,
+  "anchor": "bdos-41",
+  "file": "oodos-programmers-guide/07-function-reference.md",
+  "since": "OODOS 0.3",
+  "status": "built"
+ },
+ {
   "number": 42,
   "name": "F_LOCK",
   "documented": true,

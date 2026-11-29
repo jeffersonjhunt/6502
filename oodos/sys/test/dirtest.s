@@ -11,6 +11,7 @@
 ;   SYSOPEN aa xx         once A1 is SYS (t2'): opened,
 ;   F8 hh                 f8' set
 ;   SYSREAD aa xx / SYSWRITE aa xx   read it; write it: FF 03, File R/O
+;   SYSSIZE aa xx rrrrrr  35 on it finds it in user 0 (f8'): 00 00 000001
 ;   SEARCH3 aa xx         17 doesn't look in user 0: FF
 ;   DELRO / RENRO / WRITERO aa xx    A2 read-only (t1'): FF 03 each
 ;   BYTECOUNT hh          30 with f6' sets A1's byte count, Open with CR $FF
@@ -203,6 +204,18 @@ start:  lda     #$FF                    ; errors come back
         jsr     CRLF
         TRY     "SYSREAD ", F_READ, fcb
         TRY     "SYSWRITE ", F_WRITE, fcb
+        SAY     "SYSSIZE "
+        CALLF   F_SIZE, fcb
+        phx
+        jsr     HEX2
+        jsr     SPACE
+        pla
+        jsr     HEX2
+        jsr     SPACE
+        lda     #<(fcb+33)
+        ldx     #>(fcb+33)
+        jsr     HEX6
+        jsr     CRLF
         NAME    sfcb, "A1      TXT"
         TRY     "SEARCH3 ", F_SFIRST, sfcb
         jsr     user0

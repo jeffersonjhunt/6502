@@ -73,7 +73,7 @@
 ;       SECT? (the test puts Y.DAT in C:'s directory behind OODOS's back);
 ;       NC2 (the same image again: 00 00) NCY (17 of Y.DAT: 0n 00, the
 ;       drive read again); NUC (unmounted: 00 00) NUCSEL (FF 04) NUC2 (00
-;       00: nothing mounted); NRO (read-only: 00 00) NROMK (FF 02); NC3 (00
+;       00: nothing mounted); NFL (flags 3, bit 1 unknown: FF FF); NRO (read-only: 00 00) NROMK (FF 02); NC3 (00
 ;       00) NWW (X.DAT's record 0 written again, not closed); FAULT? (the
 ;       card's writes fail); NWB (FF 01: not written back) NWBSEL (00 00:
 ;       C: is still there); MEND? (they work again); NWB2 (00 00); NC4 (00
@@ -873,6 +873,7 @@ casen:  MOUNT   "NA ", 0, "/OODOS/B.IMG"
         MOUNT   "NUC ", DRV_C, ""
         TRY     "NUCSEL ", DRV_SET, DRV_C
         MOUNT   "NUC2 ", DRV_C, ""
+        MOUNT   "NFL ", DRV_C, "/OODOS/B.IMG", 3
         MOUNT   "NRO ", DRV_C, "/OODOS/B.IMG", 1
         NAME    fcb, "Z       DAT"
         TRY     "NROMK ", F_MAKE, fcb

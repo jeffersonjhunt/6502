@@ -513,7 +513,8 @@ version:
         pla
         jmp     dec8
 
-; "  OOUI.BNK   A:, interface 1, 3 blocks", or "none on A:".
+; "  OOUI.BNK   A:, interface N, B blocks" (the bank's +4, UI_IFACE, and
+; +5), or "none on A:".
 ooui:   lda     #<sooui
         ldx     #>sooui
         jsr     puts

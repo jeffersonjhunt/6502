@@ -633,6 +633,29 @@ TEST(a_program_is_found_on_its_drive_in_the_user_then_user_0s_sys_files)
     same(r.cmd("a=b"), "a=b\r\nA=B?\r\nA>");
 }
 
+TEST(the_loader_takes_of_not816_and_refuses_the_headers_reserved_byte_and_too_much_zero_page)
+{
+    // OODOS 0.25 (the interface audit, A3 and F3): function 59, as the CCP loads a .COM by it, accepts header flag
+    // bit 7 (OF_NOT816: a 65C02 runs the program), and refuses a reserved byte 13 not 0 and a zero page size past
+    // $F0, as BAD PROGRAM HEADER. Must fail with each check taken out.
+    Ccp r;
+    REQUIRE(r.ok);
+    std::vector<uint8_t> not816 = args("M816"), res = args("MRES"), zp = args("MZP "), zpmax = args("MZPF");
+    not816[4] = 0x80;
+    res[13] = 0x01;
+    zp[11] = 0xF1;
+    zpmax[11] = 0xF0;
+    r.put_m({{0, "NOT816  COM", not816}, {0, "RES     COM", res}, {0, "ZP      COM", zp}, {0, "ZPMAX   COM", zpmax}});
+    CHECK_EQ(field(r.cmd("m:not816"), "ARGS"), std::string("M816"));
+    std::string o = r.cmd("m:res");
+    CHECK(o.find("BAD PROGRAM HEADER") != std::string::npos);
+    CHECK(o.find("ARGS MRES") == std::string::npos);
+    o = r.cmd("m:zp");
+    CHECK(o.find("BAD PROGRAM HEADER") != std::string::npos);
+    CHECK(o.find("ARGS MZP") == std::string::npos);
+    CHECK_EQ(field(r.cmd("m:zpmax"), "ARGS"), std::string("MZPF")); // $F0 exactly: the program's whole zero page
+}
+
 TEST(a_program_without_a_drive_is_looked_for_along_the_search_chain)
 {
     Ccp r;

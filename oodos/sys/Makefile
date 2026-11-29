@@ -40,7 +40,7 @@ PARTS = 0xF0000:$(BUILD)/oodos.bdos 0xF4000:$(BUILD)/oodos.bios \
 LD65 = @echo ld65 $(1); ld65 $(1) 2>$(2).ld; s=$$?; w=$$(cat $(2).ld); rm -f $(2).ld; \
 	[ -z "$$w" ] || echo "$$w" >&2; [ $$s = 0 ] && [ -z "$$w" ]
 
-INCS = sys.inc bdos.inc disk2.inc ../include/cmd.inc ../include/oodos.inc ../include/system.inc ../../backplane/bios/backplane.inc
+INCS = sys.inc bdos.inc disk2.inc ../include/cmd.inc ../include/oodos.inc ../include/biosfn.inc ../include/system.inc ../../backplane/bios/backplane.inc
 
 all: $(BUILD)/OODOS.SYS $(PROGRAMS:%=$(BUILD)/%.com) $(RSXS:%=$(BUILD)/%.rsx) $(OVLS:%=$(BUILD)/%.prl) \
      $(GENCOMS:%=$(BUILD)/%.com) $(IMAGES:%=$(BUILD)/%.img)
@@ -51,14 +51,14 @@ $(BUILD):
 $(BUILD)/%.o: %.s $(INCS) | $(BUILD)
 	ca65 $(AFLAGS) $< -o $@
 
-$(BUILD)/OODOS.SYS: $(SYSOBJS:%=$(BUILD)/%.o) sys.cfg mksys.py ../include/system.inc
+$(BUILD)/OODOS.SYS: $(SYSOBJS:%=$(BUILD)/%.o) sys.cfg mksys.py ../include/system.inc ../include/biosfn.inc
 	$(call LD65,-C sys.cfg $(SYSOBJS:%=$(BUILD)/%.o) -o $(BUILD)/oodos -m $(BUILD)/oodos.map -Ln $(BUILD)/oodos.lbl,$@)
 	$(PYTHON) mksys.py -o $@ --entry COLD0 --labels $(BUILD)/oodos.lbl $(PARTS)
 
-$(BUILD)/hello.p.o: ../examples/hello.s ../include/oodos.inc | $(BUILD)
+$(BUILD)/hello.p.o: ../examples/hello.s ../include/oodos.inc ../include/biosfn.inc | $(BUILD)
 	ca65 $(PFLAGS) $< -o $@
 
-$(BUILD)/%.p.o: test/%.s test/print.inc test/printzp.inc test/fs.inc test/fszp.inc test/trsx.inc ../include/oodos.inc ../include/system.inc ../include/cmd.inc ../include/util.inc | $(BUILD)
+$(BUILD)/%.p.o: test/%.s test/print.inc test/printzp.inc test/fs.inc test/fszp.inc test/trsx.inc ../include/oodos.inc ../include/biosfn.inc ../include/system.inc ../include/cmd.inc ../include/util.inc | $(BUILD)
 	ca65 $(PFLAGS) $< -o $@
 
 $(BUILD)/%.com: $(BUILD)/%.p.o ../cfg/com.cfg ../tools/rules.py

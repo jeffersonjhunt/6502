@@ -22,7 +22,7 @@ all: $(BUILD)/driver.com
 $(BUILD):
 	mkdir -p $@
 
-$(BUILD)/driver.o: driver.s ../../include/oodos.inc | $(BUILD)
+$(BUILD)/driver.o: driver.s ../../include/oodos.inc ../../include/biosfn.inc | $(BUILD)
 	ca65 $(AFLAGS) $< -o $@
 
 $(BUILD)/driver.com: $(BUILD)/driver.o ../../cfg/com.cfg ../../tools/rules.py

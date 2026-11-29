@@ -18,9 +18,8 @@
 ;               error (SE_*)
 ;   SID_PLAN    A/X the song, 1-based, up to 256 (0: the file's start
 ;               song): checked against the header, kept in SID_SONG (a
-;               word); SID_CTRL bit 0 SID_FLAGS' NTSC (bits 2-3 10). SID_STUB and
-;               SID_STUBLEN are 0 (the card needs no stub of the program's).
-;               Carry set and A an error
+;               word); SID_CTRL bit 0 SID_FLAGS' NTSC (bits 2-3 10). Carry
+;               set and A an error
 ;   SID_PLAY    the tune player claimed (SC_TUNE, function 82), the file
 ;               loaded into tune slot 0 and SID_SONG played at SID_FLAGS'
 ;               clock (bits 2-3: 01 PAL, 10 NTSC; else the file's; a caller
@@ -38,11 +37,11 @@ OOLIB_INC = 1
 
 .global SID_PARSE, SID_PLAN, SID_PLAY, SID_STOP
 .global SID_LEN, SID_VERSION, SID_LOAD, SID_INIT, SID_PLAYA, SID_SONGS, SID_START, SID_FLAGS
-.global SID_SONG, SID_STUB, SID_STUBLEN, SID_CTRL, SID_NAME, SID_AUTHOR, SID_DATA, SID_DLEN
+.global SID_SONG, SID_CTRL, SID_NAME, SID_AUTHOR, SID_DATA, SID_DLEN
 
 ; The errors (A, carry set)
 SE_NOTSID       = 1                    ; no PSID or RSID header
-SE_RSID         = 2                    ; (retired: an RSID plays now)
+                                       ; 2: unassigned (once an RSID's, which plays now)
 SE_VERSION      = 3                    ; a version other than 1-4
 SE_OFFSET       = 4                    ; the data's offset isn't its version's
 SE_NOCODE       = 5                    ; no code after the header
@@ -50,8 +49,8 @@ SE_PASTEND      = 6                    ; the code runs past $FFFF
 SE_SONGS        = 7                    ; a song count of 0 or over 256
 SE_SONG         = 8                    ; no such song
 SE_MUS          = 9                    ; a Compute! MUS file: it needs a player of its own
-SE_VECTORS      = 10                   ; (retired: the card's player decides)
-SE_NOPAGE       = 11                   ; (retired: no stub of the program's)
+                                       ; 10, 11: unassigned (once a stub's, which the card's player
+                                       ;   doesn't need)
 SE_CLAIM        = 12                   ; the tune player claimed already, or no sound card OODOS drives
 SE_LOAD         = 13                   ; the file's load or its play refused (the card's check)
 

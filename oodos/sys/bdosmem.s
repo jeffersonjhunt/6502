@@ -27,7 +27,7 @@
 ;                   (+0-1, 0-15) and the paragraph (+2-3) of its physical
 ;                   address, through the program's windows. A = X = 0
 ;   74  O_MOUNT     A/X = the drive (+0, 1-6: B:-G:), the flags (+1, bit 0
-;                   read-only) and the path (+2, to its NUL, as DRIVES.TXT
+;                   read-only; bits 1-7 refused, A = X = $FF) and the path (+2, to its NUL, as DRIVES.TXT
 ;                   has it; empty: unmount). A = 0, or A = $FF and X: 1 the
 ;                   card or a write-back failed, 4 not B:-G:, $10 the path,
 ;                   $11 not found, $12 the image's size (16,384, 65,536 or
@@ -627,9 +627,12 @@ F_MOUNT:        JSR     PGET           ; the drive: B:-G:
 @drive:         LDA     MDRV           ; MOUNT's sector: the unit, the flags, the path
                 INC     A
                 STA     SECBUF
-                JSR     PGET
-                AND     #1
-                STA     SECBUF + 1
+                JSR     PGET           ; the flags: bit 0 read-only; the rest refused
+                CMP     #2
+                BCC     @flags
+                LDX     #$FF
+                BRA     MERROR
+@flags:         STA     SECBUF + 1
                 LDA     #<(SECBUF + 2)
                 STA     MP
                 LDA     #>(SECBUF + 2)

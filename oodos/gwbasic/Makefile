@@ -31,7 +31,7 @@ BLOCKS      = $(sort $(patsubst %/,%,$(dir $(wildcard p[1-8]/*.s))))
 # en_US.UTF-8 builds (oodos/Makefile's UISRC and LIBSRC the same; tools/gwgen.py's sorted() is byte order too).
 RES_SRC     = $(sort $(wildcard res/*.s))
 RES_OBJ     = $(RES_SRC:res/%.s=$(BUILD)/res/%.o)
-INCS        = gwbasic.inc ../include/oodos.inc $(BUILD)/entries.inc $(BUILD)/homent.inc $(sort $(wildcard p5/*.inc p6/*.inc))
+INCS        = gwbasic.inc ../include/oodos.inc ../include/biosfn.inc $(BUILD)/entries.inc $(BUILD)/homent.inc $(sort $(wildcard p5/*.inc p6/*.inc))
 FARMISS     = $$(awk '/\.FARMISS$$/ {print "0x" $$2; exit}' $(BUILD)/gwbasic.lbl)
 
 LD65 = @echo ld65 $(1); ld65 $(1) 2>$(2).ld; s=$$?; w=$$(cat $(2).ld); rm -f $(2).ld; \
@@ -87,16 +87,16 @@ $(foreach b,$(BLOCKS),$(eval $(call BLOCK,$(b))))
 
 # Block P5 also links OOLIB's gxmem.s (7c's tail: P5's seed, p5/seed.s) and gxmode.s (7d1's TXMODE), assembled as the library's own
 # modules are (../Makefile's lib rule), its zero page gwbasic.inc's (p5/seed.s exports GXP, GXQ, GXT).
-$(BUILD)/p5/gxmem.o: ../lib/gxmem.s $(sort $(wildcard ../lib/*.inc)) ../include/oodos.inc ../include/oolib.inc | $(BUILD)/p5
+$(BUILD)/p5/gxmem.o: ../lib/gxmem.s $(sort $(wildcard ../lib/*.inc)) ../include/oodos.inc ../include/biosfn.inc ../include/oolib.inc | $(BUILD)/p5
 	ca65 $(AFLAGS) -I ../lib $< -o $@
-$(BUILD)/p5/gxmode.o: ../lib/gxmode.s $(sort $(wildcard ../lib/*.inc)) ../include/oodos.inc ../include/oolib.inc | $(BUILD)/p5
+$(BUILD)/p5/gxmode.o: ../lib/gxmode.s $(sort $(wildcard ../lib/*.inc)) ../include/oodos.inc ../include/biosfn.inc ../include/oolib.inc | $(BUILD)/p5
 	ca65 $(AFLAGS) -I ../lib $< -o $@
 
 # Block P7 (7f) links OOLIB's music: mu.s (MU_INIT, MU_BLOCK, MU_COUNT, MU_THRESH, MU_STOP, MU_QUIT, on
 # the sound card's music sequencer: revision 3) and physof.s, assembled as the library's own modules are,
 # MUP gwbasic.inc's (p7/sound.s exports it). P7 builds its own note blocks (one a statement, the tone
 # generator's voice), so neither munote.s nor mutone.s is linked (branch C of the sound device).
-$(BUILD)/p7/mu.o $(BUILD)/p7/physof.o: $(BUILD)/p7/%.o: ../lib/%.s $(sort $(wildcard ../lib/*.inc)) ../include/oodos.inc ../include/oolib.inc | $(BUILD)/p7
+$(BUILD)/p7/mu.o $(BUILD)/p7/physof.o: $(BUILD)/p7/%.o: ../lib/%.s $(sort $(wildcard ../lib/*.inc)) ../include/oodos.inc ../include/biosfn.inc ../include/oolib.inc | $(BUILD)/p7
 	ca65 $(AFLAGS) -I ../lib $< -o $@
 
 $(BUILD)/GWBASIC.COM: $(BUILD)/gwbasic.res $(BLOCKS:%=$(BUILD)/%.bin) tools/mkgw.py tools/gwsize.py
