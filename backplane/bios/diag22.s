@@ -2885,7 +2885,7 @@ S6:
                 jsr     TZERO
 @wait:          jsr     TTICK
                 lda     T_ACC + 2
-                cmp     #$1C
+                cmp     #SND_250MS     ; SND_250MS units of 65,536 cycles: PCMREF's window
                 bcc     @wait
                 jsr     SSTAT
                 bcs     @bad

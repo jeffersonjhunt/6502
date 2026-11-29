@@ -941,7 +941,8 @@ TEST(a_function_key_types_its_text)
     CHECK(until_row(r, "]") >= 0);
     CHECK_EQ(line(r, 0), std::string("[LIST]"));
     enter(r, "NEW");
-    enter(r, "10 FOR I=1 TO 5000:NEXT:PRINT CHR$(91);");
+    // The loop outlasts the typing: 5,000 did at 7.16 MHz, not at 8.18 (a test-method change at the switch).
+    enter(r, "10 FOR I=1 TO 8000:NEXT:PRINT CHR$(91);");
     enter(r, "20 K$=\"\":FOR I=1 TO 40:K$=K$+INKEY$:NEXT:PRINT LEN(K$);K$;CHR$(93)");
     enter(r, "CLS:RUN", ms(50));
     keys(r, "ABCDEFGHIJKLMNOPQRST");

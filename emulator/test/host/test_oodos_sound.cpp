@@ -1486,7 +1486,7 @@ TEST(the_stream_s_cost_to_the_host)
     std::printf("  %u pieces over %.2f s; a piece: 4,096 DMA cycles + a handler of %u = %.0f cycles; a frame, the "
                 "stream claimed, %.0f more than a frame alone\n",
                 pieces, secs, handler, per_piece, frame_extra);
-    std::printf("  a second of 44.1 kHz stereo: about %.0f cycles of the host, %.1f%% of 7.16 MHz\n", per_second,
+    std::printf("  a second of 44.1 kHz stereo: about %.0f cycles of the host, %.1f%% of the native clock\n", per_second,
                 per_second / clock::NATIVE_HZ * 100);
     CHECK(pieces >= 30); // premise: 256 KB went, in pieces of 8 KB (4 KB before OODOS 0.21)
 }

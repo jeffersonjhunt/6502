@@ -126,7 +126,7 @@ SDIDLE:
                 bpl     @ok
                 jsr     TTICK
                 lda     T_ACC + 2
-                cmp     #$6D
+                cmp     #DG_1S         ; about a second
                 bcc     @w
                 sec
                 rts
@@ -191,7 +191,7 @@ SD1:
                 beq     @ready
                 jsr     TTICK
                 lda     T_ACC + 2
-                cmp     #$6D
+                cmp     #DG_1S         ; about a second
                 bcc     @w
                 lda     SD_STATUS
                 and     #SD_PRESENT
@@ -293,7 +293,7 @@ SD3GO:          lda     #1
                 beq     @fail
                 jsr     TTICK
                 lda     T_ACC + 2
-                cmp     #$6D
+                cmp     #DG_1S         ; about a second
                 bcc     @data
 @fail:          TD      "THE READ ENDED WITH NO SECTOR"
                 rts
@@ -442,7 +442,7 @@ SD4GO:          jsr     FOUR
                 bit     SD_STATUS
                 bpl     @done
                 lda     T_ACC + 3
-                cmp     #4             ; about 9 s
+                cmp     #DG_9S         ; about 9 s
                 bcc     @busy
                 jmp     SDSTUCK
 @done:          stz     SD_CTRL
@@ -1082,7 +1082,7 @@ U3:
                 bcs     @r
 @t:             jsr     TTICK
                 lda     T_ACC + 3
-                cmp     #13
+                cmp     #DG_30S        ; 30 s
                 bcc     @w
                 TD      "NO KEY IN 30 S"
 @r:             rts
@@ -1123,7 +1123,7 @@ SEEALL:
                 bcs     @r
 @t:             jsr     TTICK
                 lda     T_ACC + 3
-                cmp     #13
+                cmp     #DG_30S        ; 30 s
                 bcc     @w
                 TD      "NOT EVERYTHING IN 30 S"
                 sec

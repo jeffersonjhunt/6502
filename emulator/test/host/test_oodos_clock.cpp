@@ -27,7 +27,7 @@ using namespace oodos_rig::ccp;
 
 namespace
 {
-    constexpr double TICK = 78750.0 / 11;                    ///< cycles a millisecond: the bridge's tick (N10)
+    constexpr double TICK = 157500.0 * clock::NATIVE_OSC_DEN / clock::NATIVE_OSC_NUM / 11; ///< cycles a millisecond: the bridge's tick (N10)
     constexpr double FRAME = double{clock::NATIVE_HZ} * 800 * 525 / 25175000; ///< cycles a frame: 640x480 at 59.94 Hz
     constexpr uint32_t HOOKS = 5 * BLOCK;                    ///< L1TEST's hook records, block 5
     constexpr uint16_t VIA_IER = 0xC34E, VIDEO_IEN = 0xC484, VIA_T1LL = 0xC346, VIA_T1LH = 0xC347, VIA_ACR = 0xC34B;
@@ -468,7 +468,7 @@ TEST(timer_1_is_the_program_s)
     const std::string o = r.go("t1test.com", "", ms(12'000));
     CHECK_EQ(field(o, "ONE"), std::string("40"));
     const unsigned freed = hx(field(o, "FREE")), msd = hx(field(o, "MS"));
-    const double want = msd * (78'750.0 / 11) / 65'536;
+    const double want = msd * TICK / 65'536;
     std::printf("  free-running: %u flags in %u ms (%.1f by the cycles a ms)\n", freed, msd, want);
     CHECK(msd >= 10'000 && msd <= 10'010);
     CHECK(std::abs(static_cast<double>(freed) - want) <= 2);
