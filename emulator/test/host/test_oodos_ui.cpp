@@ -6196,9 +6196,62 @@ namespace
         poll(r);
         poll(r);
     }
+    /// Every interrupt taken while `on`, measured by the CPU's own bus cycles (Cpu6502::set_observer), and every
+    /// cycle a bus master stole outside them (Decoder::stolen()). An interrupt (or a BRK) runs from the cycle before
+    /// the first access of its sequence, the 5th before its first vector read (VPB), to the last of the 6 accesses
+    /// of the RTI that brings S back to what it was before the sequence's 3 pushes; one taken inside another's handler
+    /// (an NMI) is inside its span, the nesting kept by S (an RTI that doesn't bring it back is counted, `unmatched`). A steal held on an access of an interrupt's is
+    /// the interrupt's; any other in the span is the bus master's, not the CPU's: both come out of OOUI's figure.
+    /// (The measure fixed, 2026-11-29: the old allowance, 7 cycles before OODOS's IRQ, missed the ms mirror's DMA
+    /// steal, 5 cycles, which the bridge's tick raises with its IRQ and so holds the entry's first access.)
+    struct IrqMeter : CycleObserver
+    {
+        const Cpu6502 *cpu = nullptr;
+        const Decoder *dec = nullptr;
+        bool on = false;
+        uint64_t taken = 0, stolen = 0, count = 0, unmatched = 0; ///< interrupts' cycles; steals outside them
+        void on_cycle(const BusCycle &c) override
+        {
+            const unsigned slot = n++ % 6;
+            before[slot] = prev;
+            counted[slot] = on && open.empty() ? dec->stolen() : 0;
+            stolen += counted[slot];
+            if (on && c.vector_pull && !vp) // the 6th access of an interrupt's sequence: the first was 5 back
+            {
+                if (open.empty())
+                {
+                    entry = before[n % 6];
+                    for (const uint64_t st : counted)
+                        stolen -= st; // the sequence's own steals are the interrupt's
+                    counted.fill(0);
+                    ++count;
+                }
+                open.push_back(static_cast<uint8_t>(cpu->regs().s + 3)); // S before its 3 pushes
+            }
+            vp = c.vector_pull;
+            if (!open.empty() && c.sync && c.data == 0x40) // an RTI: its opcode and 5 more
+                rti = 6;
+            if (rti && --rti == 0)
+            {
+                if (cpu->regs().s != open.back())
+                    ++unmatched;
+                open.pop_back();
+                if (open.empty())
+                    taken += c.cycle - entry;
+            }
+            prev = c.cycle;
+        }
+
+    private:
+        uint64_t prev = 0, entry = 0;
+        std::array<uint64_t, 6> before{}, counted{}; ///< the last 6 accesses: the count before each, its steal counted
+        unsigned n = 0, rti = 0;
+        bool vp = false;
+        std::vector<uint8_t> open; ///< each interrupt under way, outermost first: its S to come back to
+    };
     /// A 'p' watched (the covered repaint's guards): OOUI's own cycles in its ui_polls (as polls_cost's, but (review
-    /// r1, F1) less every interrupt taken inside them, from its first cycle, 7 before OODOS's IRQ, to its RTI's
-    /// last, 6 after: `raw` the span with them, `irqs` how many), ONE entered
+    /// r1, F1) less every interrupt taken inside them and every cycle a bus master stole, IrqMeter's: `raw` the span
+    /// with them, `irqs` how many interrupts, `stolen` the steals outside them), ONE entered
     /// (a record drawn whole, clipped to boxes, or a piece of it: COVER's, ONE's piece mode), EMIT entered (in any
     /// block); and, at every
     /// instruction of the ui_polls, `areas`' cells in layer `layer`'s map against what they were at the start:
@@ -6208,8 +6261,8 @@ namespace
     /// transparent, character 0 and attribute 0.
     struct Watched
     {
-        unsigned long cycles = 0, raw = 0, irqs = 0, ones = 0, emits = 0, changed = 0, frames = 0, differ = 0,
-                      cleared = 0;
+        unsigned long cycles = 0, raw = 0, irqs = 0, stolen = 0, ones = 0, emits = 0, changed = 0, frames = 0,
+                      differ = 0, cleared = 0;
         std::array<unsigned long, 256> oneby{}; ///< (review r1, F5) ONE entered for each record (A, its handle)
         std::vector<Event> ev;
     };
@@ -6221,30 +6274,27 @@ namespace
         const std::vector<uint32_t> px0 = area_pixels(r, areas);
         uint64_t f0 = vid(r).frames();
         Watched w;
-        uint64_t start = 0, i0 = 0, in_irqs = 0;
-        bool in_irq = false;
-        const uint16_t irq = sym("IRQ");
+        uint64_t start = 0;
+        IrqMeter meter;
+        meter.cpu = r.cpu.get();
+        meter.dec = &r.machine->bus();
+        r.cpu->set_observer(&meter);
         r.watch = [&](uint16_t pc) {
             const unsigned w3 = r.nb(3) & 0x3F;
-            if (start && !in_irq && pc == irq)
-            {
-                in_irq = true;
-                i0 = r.cpu->cycles() - 7;
-                ++w.irqs;
-            }
-            else if (in_irq && r.machine->bus().peek(pc) == 0x40) // its RTI
-            {
-                in_irqs += r.cpu->cycles() + 6 - i0;
-                in_irq = false;
-            }
             if (pc == stub && !start)
+            {
                 start = r.cpu->cycles();
+                meter.on = true;
+            }
             else if (pc == back && start)
             {
+                meter.on = false;
                 const uint64_t span = r.cpu->cycles() - start;
                 w.raw += static_cast<unsigned long>(span);
-                w.cycles += static_cast<unsigned long>(span - in_irqs);
-                in_irqs = 0;
+                w.cycles += static_cast<unsigned long>(span - meter.taken - meter.stolen);
+                w.irqs += static_cast<unsigned long>(meter.count);
+                w.stolen += static_cast<unsigned long>(meter.stolen);
+                meter.taken = meter.stolen = meter.count = 0;
                 start = 0;
             }
             if (w3 == blka && pc == one)
@@ -6276,6 +6326,8 @@ namespace
         };
         w.ev = poll(r);
         r.watch = nullptr;
+        r.cpu->set_observer(nullptr);
+        CHECK_EQ(meter.unmatched, uint64_t{0}); // every RTI brought S back to its interrupt's
         return w;
     }
 } // namespace
@@ -6725,29 +6777,51 @@ TEST(cv_a_window_hidden_takes_its_child_window_with_it)
 TEST(cv_a_repaint_s_figure_is_ooui_s_own)
 {
     // (The covered repaint, review r1, F1) The cv_ cases' cycle ceilings hold watched_poll's figure, OOUI's own
-    // cycles: the interrupts taken inside its ui_polls are taken out, so where a tick lands moves it by nothing. Block
-    // 9, the backdrop and the dialog up, V_L1 under both given a new text, 8 times, each poll begun a different
-    // number of cycles after the last (0 to 7 x 1,013, about a tick's period, 7,160, all told): OOUI's own figure
-    // the same within 2 cycles each time; the span with the interrupts printed beside it.
-    CcpRig r;
-    REQUIRE(r.ok);
-    open_cov(r);
-    CHECK_EQ(ui(r, 's', V_BACK).substr(6), std::string("00"));
-    CHECK_EQ(ui(r, 's', V_DLG).substr(6), std::string("00"));
-    poll(r);
-    poll(r);
-    unsigned long lo = ~0ul, hi = 0, rlo = ~0ul, rhi = 0;
-    for (unsigned k = 0; k < 8; ++k)
+    // cycles: the interrupts taken inside its ui_polls are taken out, and the cycles a bus master stole, so where a
+    // tick lands, and how many land, moves it by nothing. Block 9, the backdrop and the dialog up, V_L1 under both
+    // given a new text, 8 times, each poll begun a different number of cycles after the last (0 to 7 steps of a
+    // seventh of a tick, hz / 7,000, a tick's period all told); at three CPU clocks (Machine::set_cpu_hz: the
+    // bridge's tick and the cards keep real time): HZ, the 8,181,818 Hz crystal's, and 6 MHz, whose ticks come
+    // closer than the poll is long, so the polls between them take 1, 2 and 3 interrupts. OOUI's own figure the
+    // same within 2 cycles every time, at every clock and every count (the measure fixed, 2026-11-29: the old
+    // allowance read 5 more for each tick's interrupt, the ms mirror's steal on its entry); the span with the
+    // interrupts printed beside it.
+    unsigned long lo = ~0ul, hi = 0;
+    std::map<unsigned long, std::pair<unsigned long, unsigned long>> by_irqs; // interrupts: OOUI's own, lowest, highest
+    std::vector<uint32_t> clocks{static_cast<uint32_t>(HZ)};
+    const auto fast = static_cast<uint32_t>(clock::OSC_NUM * 4 / (clock::OSC_DEN * 7)); // the crystal's 4/7 of OSC
+    for (const uint32_t hz : {fast, 6'000'000u})
+        if (hz != HZ)
+            clocks.push_back(hz);
+    for (const uint32_t hz : clocks)
     {
-        r.run(k * 1013u);
-        cov_text(r, V_L1, k % 2 ? "Phase, odd!" : "Phase, even"); // (the same length: the same work)
-        const Watched w = watched_poll(r, 1, {});
-        std::printf("  begun %u cycles later: OOUI's own %lu cycles, %lu with %lu interrupts\n", k * 1013u, w.cycles, w.raw, w.irqs);
-        lo = std::min(lo, w.cycles);
-        hi = std::max(hi, w.cycles);
-        rlo = std::min(rlo, w.raw);
-        rhi = std::max(rhi, w.raw);
+        CcpRig r;
+        REQUIRE(r.ok);
+        r.machine->set_cpu_hz(hz);
+        open_cov(r);
+        CHECK_EQ(ui(r, 's', V_BACK).substr(6), std::string("00"));
+        CHECK_EQ(ui(r, 's', V_DLG).substr(6), std::string("00"));
+        poll(r);
+        poll(r);
+        const unsigned step = hz / 7000; // a seventh of a tick
+        for (unsigned k = 0; k < 8; ++k)
+        {
+            r.run(k * step);
+            cov_text(r, V_L1, k % 2 ? "Phase, odd!" : "Phase, even"); // (the same length: the same work)
+            const Watched w = watched_poll(r, 1, {});
+            std::printf("  %u Hz, begun %u cycles later: OOUI's own %lu cycles, %lu with %lu interrupts (%lu stolen besides)\n",
+                        hz, k * step, w.cycles, w.raw, w.irqs, w.stolen);
+            lo = std::min(lo, w.cycles);
+            hi = std::max(hi, w.cycles);
+            auto it = by_irqs.try_emplace(w.irqs, w.cycles, w.cycles).first;
+            it->second.first = std::min(it->second.first, w.cycles);
+            it->second.second = std::max(it->second.second, w.cycles);
+        }
     }
-    std::printf("  OOUI's own: %lu to %lu; with the interrupts: %lu to %lu\n", lo, hi, rlo, rhi);
+    for (const auto &[n, range] : by_irqs)
+        std::printf("  %lu interrupts: OOUI's own %lu to %lu\n", n, range.first, range.second);
+    std::printf("  OOUI's own: %lu to %lu\n", lo, hi);
+    for (const unsigned long n : {1ul, 2ul, 3ul})
+        CHECK(by_irqs.count(n) == 1); // each count met
     CHECK(hi - lo <= 2);
 }
