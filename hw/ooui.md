@@ -2432,19 +2432,24 @@ unchanged.
   entry, held to the screen) every window that is drawn after it (on its layer, later in the table; on one layer,
   any on the overlay over a base record; on two layers the overlay's map is another), shows, and draws every cell of
   its place (no frame, or a frame of 2 x 2 or more, as `BOXD` draws it; read from the window's flags and its cached
-  cells, so the cache's entries are as they were), and meets it. A record left with nothing is drawn once with an
+  cells, so the cache's entries are as they were), meets it, and isn't inside the record (*review r1, F3:* a
+  record's own child windows aren't drawn yet when it is shown, since `ui_show` dirties it alone; they are drawn
+  again over it as its damage meets them, as before the branch). A record left with nothing is drawn once with an
   empty clip: `ONE`'s piece mode (`odn` `$80`, set by `COVER` before `XA_ONE`) draws inside `clip` and adds `clip` to
   the damage, so no cell and no damage, but the drawing's own work is done (a field's scroll, a thumb's mark:
   `SPRDRAWN`). The windows are a list of handles (`wl`, `UI_WINS` 16, the table's order; `WLIST` after each whole
   refill of the cache, as a record's type changes only with `ui_open` or `ui_redraw`). **Not trusted**, and the
   record drawn whole as before: a dirty window (its fields may have moved it, which S2's comparison finds only when
-  the walk reaches it), more than 16 windows, the cache stale.
+  the walk reaches it), more than 16 windows, the cache stale. *(Review r1, F8, noted:)* a window whose
+  ancestor the program moved by its fields and only dirtied is still trusted, at its old place, until the walk
+  reaches the ancestor (S1's rule: such a move is followed by `ui_redraw`).
 - **U4, pieces.** A record partly covered is drawn in the pieces the windows leave (each window cut from each piece:
   above it, below it, left and right of it), up to 4, each by `ONE`'s piece mode, the record placed again (`RECT`)
   before each piece after the first. More than 4: drawn whole, as before.
 - **U5, hiding.** `DAMAGE` (hiding, `ui_flags`' old place) crosses to block C's `TRIM` (`XC_TRIM`): the place less
   the windows over it (`CUT`, but no window inside the record, which goes with it), each piece added by `BOXADD`
-  (`XA_BOXADD`), none if it is wholly covered; whole when `CUT` can't be trusted, and for a menu's records (a
+  (`XA_BOXADD`), none if it is wholly covered (`cv_a_window_hidden_takes_its_child_window_with_it`: a child window
+  goes with its window); whole when `CUT` can't be trusted, and for a menu's records (a
   drop-down is drawn last, over every window). So hiding a widget under a window clears none of the window.
 - **U6, two layers.** The overlay's pass joined every base box to its own and then cleared them all, so a change on
   the base under an overlay dialog cleared the dialog's cells. The join is for the overlay's shadows, whose cells are
