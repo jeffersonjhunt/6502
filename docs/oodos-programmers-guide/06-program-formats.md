@@ -16,14 +16,14 @@ program says `OODOS_HEADER` once, in one module, and never fills in the header b
 | Offset | Size | What |
 |---|---|---|
 | 0 | 4 | the magic number, `$4F $4F $44 $1A`: "OOD" and a ^Z, so TYPE shows `OOD` and stops |
-| 4 | 1 | flags: bit 0 a `.PRL`, bit 1 an RSX, bit 7 breaks the 65C816 rules; 0 for a `.COM` |
+| 4 | 1 | flags: bit 0 a `.PRL`, bit 1 an RSX, bit 7 breaks the 65C816 rules; 0 for a `.COM` (bit 7 aside); the other bits 0 |
 | 5 | 1 | the link page: `$03` for a `.COM` |
 | 6 | 2 | the image's size, in bytes |
 | 8 | 2 | BSS: the bytes the program needs above its image, not in the file |
 | 10 | 1 | the zero page base: where the program's `ZEROPAGE` segment is linked |
-| 11 | 1 | the zero page size: that segment's bytes |
+| 11 | 1 | the zero page size: that segment's bytes, at most `$F0` for a `.COM` |
 | 12 | 1 | the number of attached RSX table entries (gencom.py, GENCOM): 0 for none ([RSXs](#rsxs)) |
-| 13 | 1 | reserved, 0 |
+| 13 | 1 | reserved, 0: the loader refuses anything else, in a program's, an overlay's or an RSX's header |
 | 14 | 2 | the record of the attached RSX table: 0 for none |
 
 **Loading.** The CCP finds `NAME.COM` (the User's Guide,
@@ -33,7 +33,8 @@ header before it writes anything to the TPA:
 
 - bytes 0-3 must be the magic number, or the CCP says `NO PROGRAM`; an empty file, or one whose image is empty
   with nothing attached, says the same;
-- the flags must be 0 and the link page `$03`, and `$0300` + the size + BSS must end at or below the TPA's top +
+- the flags must be 0 (bit 7, `OF_NOT816`, aside), byte 13 0, the zero page size at most `$F0` and the link page
+  `$03`, and `$0300` + the size + BSS must end at or below the TPA's top +
   1: the lowest RSX's first byte, or `$BFFD`, the BDOS's entry, with none; otherwise `BAD PROGRAM HEADER`, or for
   no room (too big, or the RSXs' table full) `Insufficient Memory` (ours).
 
@@ -109,8 +110,10 @@ pointers, in any segment, but only those to the program's own `ZEROPAGE` segment
 its links. What the tools can't see is the author's to keep: code placed outside `CODE`, and pointers to fixed zero
 page addresses.
 
-Header flag bit 7 marks a program that breaks the rules. OODOS's tools never set it, and the CCP refuses a program
-with it set, as it refuses any flag.
+Header flag bit 7 marks a program that breaks the rules. OODOS's tools never set it. Since OODOS 0.25 the CCP and
+function 59 accept it, since the OO-1's 65C02 runs such a program as well as any; before, they refused it with
+every other flag. OODOS has no CPU probe and doesn't look for a 65C816. An OODOS for a 65C816 would be a build of
+its own, for that machine, and it may refuse a program with bit 7 set: the bit is there so that it can.
 
 Keeping the rules isn't all: a program also leaves alone what OODOS owns, the interrupts and vectors, the DMA
 channels, the north bridge's windows, the sound card (drive it through function 82 only), and the VIA's ACR, IER and IFR
@@ -159,7 +162,7 @@ header bytes 12 and 14 give the count and the table's record. An entry:
 | Offset | Size | What |
 |---|---|---|
 | 0 | 2 | the record the RSX's file starts at; for an SCB entry, the SCB offset, then the value |
-| 2 | 1 | flags: bit 0 load only in a non-banked system (passed over); bit 1 an SCB entry, not an RSX (ours) |
+| 2 | 1 | flags: bit 0 load only in a non-banked system (passed over); bit 1 an SCB entry, not an RSX (ours); the others 0, or the loader refuses the program |
 | 3 | 8 | the name, space padded (the RSX file's) |
 | 11 | 5 | reserved, 0 |
 

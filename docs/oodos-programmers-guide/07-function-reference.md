@@ -2737,7 +2737,8 @@ CP/M 3 has no memory functions; this is CP/M-86's 58.
 
 - A = `$FE`, refused before anything past the image changes, X why: 0 the address (not a page start for a `.PRL`,
   below `$0300`, a `.COM` anywhere but `$0300`) or no room below the lowest RSX (or `$BFFD`); 1 the header (flags
-  other than a `.COM`'s or a `.PRL`'s, an RSX file, a `.COM` not linked at `$0300`); 2 a `.PRL` with zero page of
+  other than a `.COM`'s or a `.PRL`'s, `OF_NOT816` aside, an RSX file, a `.COM` not linked at `$0300` or with zero
+  page past `$F0`, byte 13 not 0; an attached RSX's header, or its table entry's flags, likewise); 2 a `.PRL` with zero page of
   its own; 3 not a program (no magic number, an empty file, an image of size 0 with nothing attached); 4 RSXs
   attached: only the CCP's loads attach them, so a program's 59 of such a file is refused.
 - A = 1: the file ends inside its image or its bitmaps.

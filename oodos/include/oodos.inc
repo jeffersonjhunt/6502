@@ -17,11 +17,14 @@ OH_BSS          = 8
 OH_ZPBASE       = 10
 OH_ZPSIZE       = 11
 OH_RSXCOUNT     = 12
+OH_RESERVED     = 13                   ; reserved, 0: a header with anything else is refused
 OH_RSXREC       = 14
 OH_LEN          = 16
 OF_RELOC        = $01                  ; flag: a .PRL, with its bitmaps
 OF_RSX          = $02                  ; flag: the image starts with the RSX prefix
-OF_NOT816       = $80                  ; flag: breaks the 65C816 rules (never set by these tools)
+OF_NOT816       = $80                  ; flag: breaks the 65C816 rules (never set by these tools); accepted on
+                                       ;   this machine's 65C02. Any other flag bit is refused
+OH_ZPMAX        = $F0                  ; OH_ZPSIZE's most for a program (.COM): its zero page is $00-$EF
 
 .macro OODOS_HEADER
         .import __OODOS_FLAGS__, __TPA_START__, __BSS_RUN__, __BSS_SIZE__

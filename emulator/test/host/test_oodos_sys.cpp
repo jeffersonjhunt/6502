@@ -710,6 +710,12 @@ TEST(the_ccp_refuses_what_it_cant_run)
     refused(c, "BAD PROGRAM HEADER");
     c = com, c[4] = 0x40;                                    // a flag nobody knows
     refused(c, "BAD PROGRAM HEADER");
+    c = com, c[4] = 0xC0;                                    // and with OF_NOT816
+    refused(c, "BAD PROGRAM HEADER");
+    c = com, c[13] = 0x01;                                   // the reserved byte not 0 (OODOS 0.25)
+    refused(c, "BAD PROGRAM HEADER");
+    c = com, c[11] = 0xF1;                                   // zero page past $00-$EF's size (OODOS 0.25)
+    refused(c, "BAD PROGRAM HEADER");
     c = com, c[5] = 0x04;                                    // not linked at $0300
     refused(c, "BAD PROGRAM HEADER");
     c = com, c[6] = 0, c[7] = 0, c[8] = 0xFE, c[9] = 0xBC;  // image and BSS to $BFFE: a byte too many
@@ -719,6 +725,14 @@ TEST(the_ccp_refuses_what_it_cant_run)
     // To $BFFD exactly fits: HELLO with BSS to there runs, as the real one does.
     c = com, c[8] = static_cast<uint8_t>(0xBFFD - 0x0300 - (com[6] | com[7] << 8)),
     c[9] = static_cast<uint8_t>((0xBFFD - 0x0300 - (com[6] | com[7] << 8)) >> 8);
+    r.poke_com(c);
+    from = r.out.size();
+    r.type("GO\r");
+    CHECK(r.until("Hello from OODOS", ms(2000), from));
+    CHECK(r.until("\r\nA>", ms(2000), from));
+    // OF_NOT816 alone is accepted (OODOS 0.25, the owner's answer 12): a 65C02 runs a program that breaks the
+    // 65C816's rules. Must fail with the flags tested whole again.
+    c = com, c[4] = 0x80;
     r.poke_com(c);
     from = r.out.size();
     r.type("GO\r");
