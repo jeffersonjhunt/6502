@@ -6727,8 +6727,8 @@ TEST(cv_a_repaint_s_figure_is_ooui_s_own)
     // (The covered repaint, review r1, F1) The cv_ cases' cycle ceilings hold watched_poll's figure, OOUI's own
     // cycles: the interrupts taken inside its ui_polls are taken out, so where a tick lands moves it by nothing. Block
     // 9, the backdrop and the dialog up, V_L1 under both given a new text, 8 times, each poll begun a different
-    // number of cycles after the last (0 to 7 x 1,013, about a tick's period, 7,160, all told): OOUI's own figure
-    // the same within 2 cycles each time; the span with the interrupts printed beside it.
+    // number of cycles after the last (0 to 7 steps of a seventh of a tick, HZ / 7,000, a tick's period all told):
+    // OOUI's own figure the same within 2 cycles each time; the span with the interrupts printed beside it.
     CcpRig r;
     REQUIRE(r.ok);
     open_cov(r);
@@ -6737,12 +6737,13 @@ TEST(cv_a_repaint_s_figure_is_ooui_s_own)
     poll(r);
     poll(r);
     unsigned long lo = ~0ul, hi = 0, rlo = ~0ul, rhi = 0;
+    const unsigned step = static_cast<unsigned>(HZ / 7000); // a seventh of a tick (oo1_clock.h's)
     for (unsigned k = 0; k < 8; ++k)
     {
-        r.run(k * 1013u);
+        r.run(k * step);
         cov_text(r, V_L1, k % 2 ? "Phase, odd!" : "Phase, even"); // (the same length: the same work)
         const Watched w = watched_poll(r, 1, {});
-        std::printf("  begun %u cycles later: OOUI's own %lu cycles, %lu with %lu interrupts\n", k * 1013u, w.cycles, w.raw, w.irqs);
+        std::printf("  begun %u cycles later: OOUI's own %lu cycles, %lu with %lu interrupts\n", k * step, w.cycles, w.raw, w.irqs);
         lo = std::min(lo, w.cycles);
         hi = std::max(hi, w.cycles);
         rlo = std::min(rlo, w.raw);
