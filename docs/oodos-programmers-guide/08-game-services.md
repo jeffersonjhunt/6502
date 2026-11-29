@@ -42,9 +42,10 @@ bridge's, and always runs; `FC_T1` says the serial card's VIA is there, its time
 
 ### Interface versions
 
-**The current interface version is 24** (OODOS 0.25). A program that uses an addition tests A against the version
-that brought it, `>=`, never `=`, or calls and takes the A = X = `$FF` of an operation OODOS doesn't have; OODOS
-refuses no program for its version ([chapter 2](02-system-interface.md#how-the-interface-grows)).
+**The current interface version is 24** (OODOS 0.25). Before OODOS 1.0 a program ships with the OODOS it was built
+for and checks no version: `FT_INFO` reports it. From OODOS 1.0 a program that uses an addition tests A against the
+version that brought it, `>=`, never `=`, or calls and takes the A = X = `$FF` of an operation OODOS doesn't have;
+OODOS refuses no program for its version ([chapter 2](02-system-interface.md#how-the-interface-grows)).
 
 | Version | From | What it added |
 |---|---|---|
@@ -380,8 +381,9 @@ Function 82 is laid out as interface 18 (OODOS 0.17) numbered it afresh, for the
 keeps its operations, and its loads, like function 51's segments, no longer reach blocks 58–63; 20 changes nothing
 here (the event area's counter is the north bridge's mirror); 21 adds function 83's `DM_MOVE`, the transfer
 framework, and the loads from a source endpoint; 22 and 23 change nothing here; 24 refuses a claim of a part the
-card hasn't and an `SN_EQ` switch but 0 or 1 ([the table](#interface-versions)). `FT_INFO` reports the interface: a
-program tests it, `>=`, to use an addition, and OODOS refuses no program for its version.
+card hasn't and an `SN_EQ` switch but 0 or 1 ([the table](#interface-versions)). Before OODOS 1.0 a program ships with
+the OODOS it was built for and checks no version: `FT_INFO` reports the interface, it isn't a gate. From 1.0 a
+program may test it, `>=`, to use an addition, and OODOS refuses no program for its version.
 
 **The parts.** Three things on the card are taken by one program at a time: **the tune player** (`SC_TUNE`, `$01`:
 a `.sid` tune on the 6510 and the SIDs it holds), **the stream** (`SC_STREAM`, `$02`) and **music** (`SC_MUSIC`,
