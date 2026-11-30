@@ -347,6 +347,8 @@ sec = ''.join(l + '\r\n' for l in (
     "  FRACTAL, FRACTALG  the Mandelbrot set, in digits or in graphics",
     "  FIB, SUPERFIB, ADDBIG, PI, MONTEPI, CPI, INTEREST  more to run",
     "TYPE LICENSE.TXT at A> shows GW-BASIC's licence (MIT).",
+    "GW-BASIC's source is Microsoft's, under the MIT notice in LICENSE.TXT;",
+    "the OO-1 port's own code is under the OO-1's MIT License, (c) Jefferson J. Hunt.",
     ""))
 mark = "START, on the front panel"
 assert mark in old
