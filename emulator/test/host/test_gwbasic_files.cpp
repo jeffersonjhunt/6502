@@ -2740,6 +2740,22 @@ TEST(usr_runs_where_def_seg_names_the_cpu_s_own)
 }
 
 
+// G3d (7g; phase 7's question 13, the OEM table): WAIT, OUT and INP are Illegal function call, typed and in a program
+// (the OO-1's ports are its cards' registers, OODOS's to drive: AGENTS.md), where they were Advanced feature (INP
+// already Illegal function call). Guards a program's OUT reported as a feature still to come. Seen failing with OUT's
+// STMDSP entry ADVERR again.
+TEST(wait_out_and_inp_are_illegal_function_call)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    start(r);
+    CHECK_EQ(command(r, "WAIT 1,2"), std::string("Illegal function call\r\n"));
+    CHECK_EQ(command(r, "OUT 1,2"), std::string("Illegal function call\r\n"));
+    CHECK_EQ(command(r, "PRINT INP(1)"), std::string("Illegal function call\r\n"));
+    enter(r, {"10 PRINT 1", "20 OUT &H3F8,65", "30 PRINT 2"});
+    CHECK_EQ(command(r, "RUN"), std::string(" 1 \r\nIllegal function call in 20\r\n"));
+}
+
 // PEEK's cost on each route (7c's tail, measured for hw/oodos.md): the cycles from FUNDSP's F_PEEK to LABBCK (the
 // function's return), the argument already evaluated: segment 0 below $C000 (one far call, to P1), bank 9 through
 // GX_BLOCK and GX_W1BACK (a second, to P5), and bank E by a 1-byte DM_COPY (a BDOS call besides). Each the least of

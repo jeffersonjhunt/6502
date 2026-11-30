@@ -236,13 +236,13 @@ STMDSP:         S       ENDST          ; END
                 S       LIST           ; LIST
                 S       SCRATH         ; NEW
                 S       ONGOTO         ; ON
-                S       ADVERR         ; WAIT (refused, 7g)
+                S       FCERR          ; WAIT: refused, Illegal function call (7g, question 13)
                 S       DEF            ; DEF
                 S       POKE           ; POKE (p8/far3.s)
                 S       CONT           ; CONT
                 S       SNERR          ; (padding)
                 S       SNERR          ; (padding)
-                S       ADVERR         ; OUT (refused, 7g)
+                S       FCERR          ; OUT: refused, Illegal function call (7g, question 13)
                 S       LPRINT         ; LPRINT
                 S       LLIST          ; LLIST
                 S       SNERR          ; (padding)
