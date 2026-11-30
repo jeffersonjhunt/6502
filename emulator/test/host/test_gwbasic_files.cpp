@@ -34,8 +34,8 @@
  * - CHAIN and COMMON (7c's CHAIN step): COMMON's variables, ALL, a line, MERGE with DELETE, the DEF types, a file
  *   open across it, the errors; LIST and LLIST to a file; VARPTR(#n), by hand: the FDB's place in P4's table.
  * - The devices as files (7c's devices step), by hand from the source: LPT1: to LST: as LPRINT goes, and LPOS;
- *   COM1: on AUX:, polled, its options parsed and kept (the speed not set: the line stays 19,200), the bytes sent
- *   and received watched at the BDOS's entry; SCRN:, KYBD: and CONS:; the COM statement with G10's guard (TRPTBL's
+ *   COM files' OPEN in console mode (their options parsed; COM1 Device unavailable there since 7g: the bytes and
+ *   the line are test_gwbasic_com's); SCRN:, KYBD: and CONS:; the COM statement with G10's guard (TRPTBL's
  *   range), LCOPY, ERDEV and IOCTL.
  * - The 7c fidelity review's findings (the owner, 2026-11-15), by hand, each failing without its fix: LOC and LOF
  *   inside a PRINT # (W1), CHKFOP and a device's slot (W2) and attribute bits (W3), RUN of a file ending in a bare LF
@@ -1752,109 +1752,29 @@ TEST(width_of_the_screen_s_devices_changes_nothing_in_console_mode)
     CHECK_EQ(command(r, "WIDTH \"LPT1:\",80"), std::string());
 }
 
-// COM1: as a file (GIOCOM.ASM's COMOPN, PCOMOP, COMSIN, COMSOT, COMEOF, COMLOC, COMLOF, COMCLS), by hand from the
-// source (PC-BASIC's port isn't the oracle's), on AUX: (OO-1, decision 12: polled; the OEM's routines, p4/oem.s):
-// a byte sent goes by function 4 (watched at the BDOS's entry), one received is read by function 3 when function 7
-// says it waits. The test makes TTY AUX:'s alone while the program runs (the SCB's CONIN: vector CRT only, as DEVICE
-// CONIN:=CRT does; RUN typed on the USB keyboard), so GW-BASIC's look at the keys (POLKEY, which COMSIN calls while
-// it waits) can't take the line's bytes, which come by the console's key(). The options: the speed, parity, data
-// and stop bits parsed, checked and kept in the DCB (CM1DCB, read while P4 is in W3) as PCOMOP and INICOM give them,
-// and not set (the owner, 2026-11-14: the line stays 19,200); each wrong one Bad file name; COM2: Device
-// Unavailable; COM1: one file at a time. A file is binary unless ASC is given: no ^Z at its CLOSE, and EOF true
-// while no byte waits; but its CR LF and width rules still apply (COMSOT: BIN not given), with no LF after a CR
-// unless LF is given. ASCII: a ^Z at CLOSE, and a ^Z received is its end.
-TEST(com1_files_go_to_and_from_aux_by_hand)
+// COM files' OPEN in console mode (GIOCOM.ASM's COMOPN, PCOMOP; INICOM the OEM's, p7/com.s), by hand from the source
+// and 7g's plan: each wrong option Bad file name (the parse's, and INICOM's speed, before anything else is looked
+// at); COM2: Device unavailable (no driver yet: G1c's). OPEN "COM1:" takes TTY out of CON:'s input and output while
+// the file is open (7g's plan, question 3 (c)), and is Device unavailable when that would leave CON: with no device:
+// so in console mode, whose CON: output is TTY alone, COM1 never opens (7g's review r1, R14). The bytes sent and
+// received, and the options reaching the chip, are test_gwbasic_com's, in screen mode (the expectation changes of
+// 7g's plan: the console-mode COM1 lines moved). Guards the console's terminal cut off by a program's OPEN, with no
+// device left to type or read on. Seen failing with INICOM's CON: test left out (the OPEN went on, and CON:'s output
+// was left with no device).
+TEST(com_files_open_in_console_mode)
 {
     CcpRig r;
     REQUIRE(r.ok);
     start(r);
-    const std::map<std::string, uint16_t> p4 = link_labels("p4.lbl");
-    REQUIRE(p4.count("CMBAUD") == 1 && p4.count("CMSTOPB") == 1 && p4.count("CMROUT") == 1);
     for (const char *bad : {"COM1:1234", "COM1:0", "COM1:123456", "COM1:300,X", "COM1:300,N,9", "COM1:300,N,3",
                             "COM1:300,N,8,3", "COM1:300,N,8,1.6", "COM1:300,N,8,1,XY", "COM1:,,,,ASC,BIN", "COM1:,,,,LX",
                             "COM1:300 N", "COM1:,,,,BIX"})
         CHECK_EQ(command(r, std::string("OPEN \"") + bad + "\" AS #1"), std::string("Bad file name\r\n"));
     CHECK_EQ(command(r, "OPEN \"COM2:\" AS #1"), std::string("Device unavailable\r\n"));
-    CHECK_EQ(command(r, "OPEN \"COM1:\" AS #1:OPEN \"COM1:\" AS #2"), std::string("File already open\r\n"));
-    CHECK_EQ(command(r, "CLOSE"), std::string());
-    // The DCB as PCOMOP leaves it, read at the file's first byte out, as P4's CMROUT starts (W3 then P4's: since
-    // 7g's M7 the BDOS's AUX: call is made from P7, so the DCB is read before CMROUT far calls SNDCOM).
-    struct Dcb
-    {
-        unsigned baud, data, parity, stop;
-    } dcb{};
-    auto peek = [&](const char *l, unsigned k = 0) { return r.machine->bus().peek(static_cast<uint16_t>(p4.at(l) + k)); };
-    const std::vector<uint8_t> image = file("p4.bin");
-    REQUIRE(image.size() > 4 + 3 * 8);
-    auto in_p4 = [&] { // W3 holds P4: its jump table's first 8 entries are P4's image's
-        for (uint16_t a = 4; a < 4 + 3 * 8; ++a)
-            if (r.machine->bus().peek(static_cast<uint16_t>(0xC800 + a)) != image[a])
-                return false;
-        return true;
-    };
-    auto aux = [&](const std::string &line) {
-        std::string got;
-        dcb = {};
-        bool first = true;
-        r.watch = [&](uint16_t pc) {
-            const Registers g = r.cpu->regs();
-            if (pc == p4.at("CMROUT") && first && in_p4())
-            {
-                first = false;
-                dcb = {static_cast<unsigned>(peek("CMBAUD") | peek("CMBAUD", 1) << 8), peek("CMBYTSZ"), peek("CMPARIT"),
-                       peek("CMSTOPB")};
-            }
-            if (pc != 0x0203 || g.y != 4)
-                return;
-            got += static_cast<char>(g.a);
-        };
-        const std::string printed = command(r, line);
-        r.watch = nullptr;
-        CHECK_EQ(vis(printed), vis(got)); // AUX: is TTY, the serial line the rig reads the console's output on
-        return vis(got);
-    };
-    CHECK_EQ(aux("OPEN \"COM1:\" AS #1:PRINT #1,\"HI\";CHR$(13);CHR$(10);\"X\":CLOSE"), vis("HI\rX\r"));
-    CHECK(dcb.baud == 300 && dcb.data == 7 && dcb.parity == 2 && dcb.stop == 0); // the defaults; 300: 1 stop bit
-    CHECK_EQ(aux("OPEN \"COM1:9600,N,8,1.5,LF,ASC\" AS #1:PRINT #1,\"A\":CLOSE"), vis("A\r\n\x1a"));
-    CHECK(dcb.baud == 9600 && dcb.data == 8 && dcb.parity == 0 && dcb.stop == 1);
-    CHECK_EQ(aux("OPEN \"COM1:110,O,5\" FOR OUTPUT AS #1:PRINT #1,\"B\":CLOSE"), vis("B\r"));
-    CHECK(dcb.baud == 110 && dcb.data == 5 && dcb.parity == 1 && dcb.stop == 1); // 110 and 5 bits: 1.5
-    CHECK_EQ(aux("OPEN \"COM1:75,M,6\" AS #1:PRINT #1,\"C\";:CLOSE"), vis("C"));
-    CHECK(dcb.baud == 75 && dcb.data == 6 && dcb.parity == 3 && dcb.stop == 2); // 75 and 6 bits: 2
-    CHECK_EQ(aux("OPEN \"COM1:19200,S,8,2,RS,CS,DS2,CD5,BIN\" AS #1:PRINT #1,\"D\";CHR$(13);:CLOSE"), vis("D\r"));
-    CHECK(dcb.baud == 19200 && dcb.data == 8 && dcb.parity == 4 && dcb.stop == 2);
-    CHECK_EQ(aux("OPEN \"COM1:1 2 0 0,,7\" AS #1:PRINT #1,STRING$(3,\"e\"):CLOSE"), vis("eee\r"));
-    CHECK(dcb.baud == 1200 && dcb.data == 7 && dcb.parity == 2);
-    // Input: a program run with CONIN: the USB keyboard's alone, the line's bytes fed as the console's keys.
-    enter(r, {"NEW", "10 OPEN \"COM1:300,N,8,1\" AS #1", "20 PRINT #1,\"HI\"", "30 PRINT \"a\";:A$=INPUT$(1,#1)",
-              "40 PRINT \"<\";A$;\">\";LOC(1);LOF(1)", "50 PRINT \"b\";:LINE INPUT #1,B$:PRINT \"[\";B$;\"]\";LOC(1);INPUT$(1,#1);EOF(1)",
-              "55 CLOSE:OPEN \"COM1:,,,,ASC\" AS #2:PRINT \"c\";:PRINT EOF(2);EOF(2):CLOSE"});
-    std::string sent;
-    r.watch = [&](uint16_t pc) {
-        const Registers g = r.cpu->regs();
-        if (pc == 0x0203 && g.y == 4)
-            sent += static_cast<char>(g.a);
-    };
-    r.scb(0x22, 0x00); // CONIN: CRT alone
-    r.scb(0x23, 0x80);
-    const size_t from = r.out.size();
-    r.type_usb("RUN\r");
-    CHECK(r.until("a", ms(4000), from + 3)); // each byte sent once the program waits for it
-    r.type("Q");
-    CHECK(r.until("b", ms(4000), from + 3));
-    r.type("hello\rx"); // the byte after the CR read and backed up (the console sends no LF: it makes one a CR)
-    CHECK(r.until("c", ms(4000), from + 3));
-    r.type("\x1a");
-    CHECK(r.until("Ok\r\n", ms(8000), from));
-    r.watch = nullptr;
-    r.scb(0x23, 0xC0); // CONIN: CRT and TTY again, from the next line typed (function 10 reads the vector at its start)
-    r.type_usb("\r");
-    CHECK_EQ(vis(sent), vis("HI\r\x1a"));
-    const std::string ran = r.out.substr(from);
-    const std::string want = "a<Q> 0  1 \r\nb[hello] 1 x-1 \r\nc-1 -1 \r\n\x1aOk\r\n"; // (AUX:'s ^Z on the line too)
-    CHECK(ran.find(want) != std::string::npos);
-    if (ran.find(want) == std::string::npos)
-        std::printf("  ran: '%s'\n", vis(ran).c_str());
+    const uint8_t in = r.phys(SCB_PHYS + 0x23), out = r.phys(SCB_PHYS + 0x25);
+    CHECK_EQ(command(r, "OPEN \"COM1:\" AS #1"), std::string("Device unavailable\r\n"));
+    CHECK_EQ(r.phys(SCB_PHYS + 0x23), in); // nothing set
+    CHECK_EQ(r.phys(SCB_PHYS + 0x25), out);
     CHECK_EQ(command(r, "PRINT 2"), std::string(" 2 \r\n"));
 }
 
