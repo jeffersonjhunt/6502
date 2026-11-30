@@ -6470,6 +6470,15 @@ from the spike's measured ratios: math 1.16, interpreter 1.27, text scanning 1.3
       `tools/check.sh changed main` all passed in 1,123 s (the CMake change chose every suite, the sanitizers' share,
       gwlocale, interop, the web build, vitest and the e2e set: 90 and WebKit's 13), and `make -C docs check`; the
       test cards not stale, so not restamped.
+    - **Review C** (the owner, 2026-11-30, "as recommended"): C-R1, `test_gwbasic_demos`' new case compares a card
+      `make_card.sh --gwbasic --out DIR` made (GWBASIC_DEMO_CARD) with its own byte for byte: run once on a fresh
+      card, all 16 files the same (the container's cc65 build is the build tree's), no name more or less; a script
+      that skipped TUNE.BAS failed it. C-R2, the comments that said CLEAR keeps DEF SEG. C-R3, the README's renumu2
+      line. C-R4, `--gwbasic` refused without `--out` until phase 5. C-R5, LICENSE.TXT verbatim, and the 1.0 card's
+      README.TXT names both licences (Microsoft's MIT notice in LICENSE.TXT; the port's own code the OO-1's MIT
+      License). With TIMER's base (above) and these, the gate again (main `edb72184`, not moved):
+      `tools/check.sh changed main` all passed in 1,034 s, and `make -C docs check`. P7 5,533 free (TIMER's base,
+      213 bytes); the rest as above.
     - **7g is complete** but for phase 5's switch of the committed demo card to `make_card.sh --gwbasic`'s (with the
       User's Guide's demo card paragraph and `test_oodos_boot`'s demo card case).
     - **TIMER's base** (C1's finding; the owner, 2026-11-30, "as recommended": it supersedes 7f's answer 7). Answer
