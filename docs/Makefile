@@ -3,6 +3,7 @@
 #   make check      # tools/check_docs.py, then tools/test_check_docs.py
 #   make coverage   # what is written, and what isn't yet
 #   make index      # regenerate index/*.json from the entries
+#   make prune      # take what is written now off tools/unwritten.txt
 #
 # The examples are built and run by the emulator's test_docs_examples
 # (examples/Makefile builds them on their own).
@@ -19,4 +20,7 @@ coverage:
 index:
 	$(PYTHON) tools/check_docs.py --write-index
 
-.PHONY: check coverage index
+prune:
+	$(PYTHON) tools/check_docs.py --prune
+
+.PHONY: check coverage index prune

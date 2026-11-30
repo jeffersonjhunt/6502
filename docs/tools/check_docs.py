@@ -4,6 +4,7 @@
     python3 -I -B docs/tools/check_docs.py              # check; exit 1 on any failure
     python3 -I -B docs/tools/check_docs.py --coverage   # and list what isn't written yet
     python3 -I -B docs/tools/check_docs.py --write-index  # regenerate docs/index/*.json
+    python3 -I -B docs/tools/check_docs.py --prune     # and take what is written now off unwritten.txt
 
 Checks, against the sources the books describe:
 
@@ -39,7 +40,15 @@ Checks, against the sources the books describe:
     row 79 and 84, its unassigned rows the rest of 0-152 (the interface
     audit's guard D1);
   - chapter 8's line "The current interface version is N" says sys.inc's
-    OOLIB_IFACE, and so does the last row of its table of versions (guard D2).
+    OOLIB_IFACE, and so does the last row of its table of versions (guard D2);
+  - every ui_ call on ooui.inc's .global lines has a ui- entry in chapter 9,
+    and every ui- entry is one of them (guard D3);
+  - every name oodos.inc, oolib.inc and ooui.inc define is in the
+    Programmer's Guide as a code span, ooui.inc's in chapter 9, or listed in
+    unwritten.txt as name-NAME, and a listed one that is there now (or names
+    nothing) fails (guard D4); a line of theirs it can't read fails;
+  - chapter 9's line "The current `UI_IFACE` is N" says ooui.inc's UI_IFACE
+    (guard D5).
 
 It says how many of each it examined, and fails if it examined none of the
 sources, files or entries. Python 3's standard library only.
@@ -62,7 +71,8 @@ MODULES = {0x6: "serial", 0x7: "storage", 0x8: "DMA", 0x9: "video", 0xA: "sound"
 
 ANCHOR_LINE = re.compile(r'^<a id="([^"]+)"></a>\s*$')
 ANCHOR_ANY = re.compile(r'<a\s+(?:id|name)="([^"]+)"')
-ENTRY_ID = re.compile(r"^(bdos-\d+|reg-[0-9a-f]{4}|util-[a-z0-9]+)$")
+ENTRY_ID = re.compile(r"^(bdos-\d+|reg-[0-9a-f]{4}|util-[a-z0-9]+|ui-[a-z0-9]+)$")
+NAME_ID = re.compile(r"^name-([A-Za-z_]\w*(?:::[A-Za-z_]\w*)?)$")  # guard D4's lines in unwritten.txt
 HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 LINK = re.compile(r"(?<!!)\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)|!\[[^\]]*\]\(([^)\s]+)\)")
 LISTING = re.compile(r"^<!--\s*listing:\s*(\S+?)(?::(\d+)-(\d+))?\s*-->\s*$")
@@ -71,6 +81,7 @@ STATUS_LINE = re.compile(r"^Status: \*\*(\w+)\*\*")
 FN_HEAD = re.compile(r"^### (\d+) ([A-Z][A-Z0-9_]*): \S.*$")
 REG_HEAD = re.compile(r"^### \$([0-9A-F]{4}) ([A-Z][A-Z0-9_]*): \S.*$")
 UTIL_HEAD = re.compile(r"^### ([A-Z][A-Z0-9]*): \S.*$")
+UI_HEAD = re.compile(r"^### (ui_[a-z0-9]+): \S.*$")
 # Function numbers with no function that the books call reserved, not unassigned (chapter 5, "Function numbers"):
 # 84 for the OO-AP, with FT_INFO's bit 4, and 79. The rest of 0-152 that oodos.inc doesn't name is unassigned.
 RESERVED_FNS = frozenset({79, 84})
@@ -78,6 +89,10 @@ UNASSIGNED_LINE = re.compile(r"returns A = X = `\$FF`: the unassigned ([0-9–, 
                              r"and 153 on")
 NUMS = re.compile(r"(\d+)(?:[–-](\d+))?")
 IFACE_LINE = re.compile(r"\*\*The current interface version is (\d+)\*\*")
+UI_IFACE_LINE = re.compile(r"\*\*The current `UI_IFACE` is (\d+)\*\*")
+# Guard D4's includes, each with the Programmer's Guide's file that must name its names (None: any of its files).
+NAME_INCS = (("oodos.inc", None), ("oolib.inc", None), ("ooui.inc", "09-user-interface.md"))
+PG9 = "09-user-interface.md"
 
 
 class Check:
@@ -86,6 +101,8 @@ class Check:
         self.docs = os.path.join(root, "docs")
         self.failures = []
         self.counts = {}
+        self.prune = False
+        self.pruned = set()  # unwritten.txt's lines written now, for --prune to take off
 
     def fail(self, where, what):
         self.failures.append(f"{where}: {what}")
@@ -194,6 +211,109 @@ class Check:
                                                f"or the '.byte 0' that ends it")
         return out
 
+    def inc_names(self, name, seen=None):
+        """Guard D4's names in oodos/include/<name> and the files it includes, in order: {name: (file, line,
+        kind)}. The rule: a name the file defines or declares for a program, outside a macro's body, as
+          NAME = value, NAME := value, NAME .set value   an equate ("equate"),
+          NAME:                                          a label ("label"),
+          .define NAME ..., .define NAME(args) ...       ("define"),
+          .macro NAME ... to .endmacro or .endmac         ("macro"),
+          .global / .globalzp a, b, ...                  the library's names ("global"),
+          .enum NAME, its members to .endenum            NAME ("enum"), and each member as NAME::MEMBER ("member"),
+        less its include guard (the name its first .ifndef tests) and a name starting with _, which is the file's
+        own (_UI_REC, _UI_N). An .include of another file in oodos/include is read the same way, its names under
+        the including file's rule (oolib.inc's vmem.inc, oodos.inc's biosfn.inc); one from anywhere else fails.
+        .ifndef, .endif and .assert are passed over; any other line that isn't blank or a comment fails, so nothing
+        is passed over unread."""
+        incdir = os.path.join(self.root, "oodos", "include")
+        path = os.path.join(incdir, name)
+        seen = set() if seen is None else seen
+        out, guard, macro, enum = {}, None, False, None
+        if not os.path.isfile(path):
+            self.fail(self.rel(path), "missing")
+            return out
+        seen.add(os.path.normpath(path))
+
+        def add(nm, n, kind):
+            if nm == guard or nm.startswith("_"):
+                return
+            if nm in out:
+                self.fail(f"{self.rel(path)}:{n}", f"{nm} twice ({out[nm][0]}:{out[nm][1]})")
+                return
+            out[nm] = (self.rel(path), n, kind)
+
+        for n, line in enumerate(self.read(path).splitlines(), 1):
+            body = line.split(";", 1)[0].rstrip()
+            where = f"{self.rel(path)}:{n}"
+            m = re.match(r"^\s*\.macro\s+([A-Za-z_]\w*)", body)
+            if m:
+                if macro:
+                    self.fail(where, ".macro inside a macro")
+                macro = n
+                found = [(m.group(1), "macro")]
+            elif re.match(r"^\s*\.endmac(ro)?\b", body):  # ca65 takes either, indented or not
+                macro = False
+                continue
+            elif macro or not body.strip():
+                continue
+            elif enum is not None:
+                if re.match(r"^\s*\.endenum\s*$", body):
+                    enum = None
+                    continue
+                m = re.match(r"^\s+([A-Za-z_]\w*)\s*(=.*)?$", body)
+                if not m:
+                    self.fail(where, f"can't read '{body.strip()}' in .enum {enum} (guard D4)")
+                    continue
+                found = [(f"{enum}::{m.group(1)}", "member")]
+            elif re.match(r"^\.enum\s+[A-Za-z_]\w*\s*$", body):
+                enum = body.split()[1]
+                found = [(enum, "enum")]
+            elif re.match(r"^\.ifndef\s+\w+\s*$", body):
+                guard = guard or body.split()[1]
+                continue
+            elif re.match(r"^\.endif\s*$", body) or re.match(r"^\s*\.assert\b", body):
+                continue
+            elif re.match(r'^\.include\s+"[^"]+"\s*$', body):
+                file = body.split('"')[1]
+                sub = os.path.normpath(os.path.join(incdir, file))
+                if os.path.dirname(sub) != os.path.normpath(incdir) or not os.path.isfile(sub):
+                    self.fail(where, f".include \"{file}\": not a file in oodos/include, whose names guard D4 "
+                                     f"reads (guard D4)")
+                    continue
+                if sub in seen:
+                    continue
+                for nm, (f, k, kind) in self.inc_names(os.path.basename(sub), seen).items():
+                    if nm in out:
+                        self.fail(f"{f}:{k}", f"{nm} twice ({out[nm][0]}:{out[nm][1]})")
+                    else:
+                        out[nm] = (f, k, kind)
+                continue
+            elif re.match(r"^\.global(zp)?\s", body):
+                found = []
+                for t in body.split(None, 1)[1].split(","):
+                    t = t.strip()
+                    if not re.match(r"^[A-Za-z_]\w*$", t):
+                        self.fail(where, f"can't read '{t}' on a .global line (guard D4)")
+                        continue
+                    found.append((t, "global"))
+            elif re.match(r"^\.define\s+[A-Za-z_]\w*", body):
+                found = [(re.match(r"^\.define\s+([A-Za-z_]\w*)", body).group(1), "define")]
+            elif re.match(r"^[A-Za-z_]\w*\s*(=|:=|\.set\b)", body):
+                found = [(re.match(r"^\w+", body).group(0), "equate")]
+            elif re.match(r"^[A-Za-z_]\w*:(\s|$)", body):
+                found = [(body.split(":", 1)[0], "label")]
+            else:
+                self.fail(where, f"can't read '{body.strip()}': not a name's definition, a .global line, a macro, "
+                                 f"an .enum, .ifndef, .endif, .assert or .include (guard D4)")
+                continue
+            for nm, kind in found:
+                add(nm, n, kind)
+        if enum is not None:
+            self.fail(self.rel(path), f".enum {enum} with no .endenum (guard D4)")
+        if macro:
+            self.fail(f"{self.rel(path)}:{macro}", ".macro with no .endmacro: the rest of the file unread (guard D4)")
+        return out
+
     # ---- the books --------------------------------------------------------------------------
 
     def md_files(self):
@@ -261,8 +381,9 @@ class Check:
         """Each kind's headings: [(heading, optional)], the #### lines of docs/templates/<kind>.md's skeleton
         (its fenced block)."""
         out = {}
-        for kind in ("function", "register", "utility"):
-            path = os.path.join(self.docs, "templates", f"{kind}.md")
+        for kind, file in (("function", "function"), ("register", "register"), ("utility", "utility"),
+                           ("call", "ooui-call")):
+            path = os.path.join(self.docs, "templates", f"{file}.md")
             heads = []
             for _, line, code in self.lines_outside_code(self.read(path)):
                 m = re.match(r"^#### (.+?)\s*(<!--\s*optional\s*-->)?\s*$", line)
@@ -330,12 +451,20 @@ class Check:
         for p in PLANNED:
             commands.setdefault(f"util-{p}", "planned")
         self.commands = commands
+        self.names = {inc: self.inc_names(inc) for inc, _ in NAME_INCS}
+        self.ui_iface = self.ui_iface_value()
+        # Guard D3: OOUI's calls, the ui_ names on ooui.inc's .global lines
+        self.calls = {f"ui-{n[3:]}": n for n, (_, _, kind) in self.names["ooui.inc"].items()
+                      if kind == "global" and n.startswith("ui_")}
         templates = self.templates()
         files = self.md_files()
         self.counts.update(functions=len(fns), equates=len(regs), addresses=len(addrs), files=len(files),
-                           utilities=len(self.utils), builtins=len(builtins))
+                           utilities=len(self.utils), builtins=len(builtins), calls=len(self.calls),
+                           names=sum(len(v) for v in self.names.values()))
         for what, n in (("function numbers in oodos.inc", len(fns)), ("I/O equates in backplane.inc", len(regs)),
                         ("utilities in oodos/utils", len(self.utils)), ("built-ins in ccp.s", len(builtins)),
+                        ("ui_ calls on ooui.inc's .global lines", len(self.calls)),
+                        *((f"names in {inc}", len(self.names[inc])) for inc, _ in NAME_INCS),
                         ("Markdown files", len(files))):
             if n == 0:
                 self.fail("check_docs", f"examined no {what}")
@@ -359,27 +488,40 @@ class Check:
             self.fail("check_docs", "examined no entries")
 
         # What should exist, what is allowlisted
-        expected = {f"bdos-{n}" for n in fns} | {f"reg-{a:04x}" for a in addrs} | set(commands)
-        unwritten = self.unwritten()
+        expected = {f"bdos-{n}" for n in fns} | {f"reg-{a:04x}" for a in addrs} | set(commands) | set(self.calls)
+        unwritten, unnamed = self.unwritten()
         for anchor in sorted(expected - set(written), key=sort_key):
             if anchor not in unwritten:
                 self.fail("coverage", f"no entry {anchor} ({self.describe(anchor, fns, addrs)}), and it isn't in "
                                       f"docs/tools/unwritten.txt")
         for anchor, n in sorted(unwritten.items(), key=lambda kv: sort_key(kv[0])):
-            if anchor in written:
+            if anchor in written and self.prune:
+                self.pruned.add(n)
+            elif anchor in written:
                 self.fail(f"docs/tools/unwritten.txt:{n}", f"{anchor} is written now: take it off the list")
             elif anchor not in expected:
                 self.fail(f"docs/tools/unwritten.txt:{n}", f"{anchor} names nothing in the sources")
         self.counts["unwritten"] = len(unwritten)
+        self.d4 = self.names_in_books(files, unnamed)
+        if self.pruned:
+            path = os.path.join(self.docs, "tools", "unwritten.txt")
+            lines = self.read(path).splitlines(keepends=True)
+            with open(path, "w", encoding="utf-8") as f:
+                f.writelines(l for k, l in enumerate(lines, 1) if k not in self.pruned)
+            print(f"pruned {len(self.pruned)} written entries and names from docs/tools/unwritten.txt")
+            self.counts["unwritten"] -= sum(1 for k in unwritten.values() if k in self.pruned)
+        self.counts["unnamed"] = sum(1 for k in unnamed.values() if k not in self.pruned)
 
         self.links_and_listings(files)
         self.status_tags()
         self.unassigned(fns)
         self.iface_version()
+        self.ui_iface_version()
         self.index(fns, regs, written, write_index)
 
         if coverage:
-            for kind, prefix in (("functions", "bdos-"), ("registers", "reg-"), ("utilities", "util-")):
+            for kind, prefix in (("functions", "bdos-"), ("registers", "reg-"), ("utilities", "util-"),
+                                 ("OOUI calls", "ui-")):
                 done = sorted((a for a in written if a.startswith(prefix)), key=sort_key)
                 todo = sorted((a for a in unwritten if a.startswith(prefix)), key=sort_key)
                 print(f"{kind}: {len(done)} written, {len(todo)} to write")
@@ -387,7 +529,82 @@ class Check:
                     print("  written: " + " ".join(done))
                 if todo:
                     print("  to write: " + " ".join(todo))
+            # Guard D4's names by the file that defines them; ooui.inc's ui_ calls are D3's, counted above
+            by_file = {}
+            for nm, (_, _, there, file) in self.d4.items():
+                by_file.setdefault(file, []).append((nm, there))
+            for file, names in by_file.items():
+                todo = [nm for nm, there in names if not there]
+                print(f"{os.path.basename(file)}'s names: {len(names) - len(todo)} in the books, {len(todo)} to write")
+                if todo:
+                    print("  to write: " + " ".join(todo))
         return self.report()
+
+    def code_names(self, path):
+        """The names in a file's code spans, outside its fenced blocks and its HTML comments: each word of each span
+        (`UI_BEGIN name` names UI_BEGIN). A listing, in a fenced block, names nothing: it shows a name, it doesn't
+        say what it is; nor does a comment, which the reader doesn't see."""
+        out = set()
+        prose = "\n".join("" if code else line for _, line, code in self.lines_outside_code(self.read(path)))
+        prose = re.sub(r"<!--.*?-->", "", prose, flags=re.S)
+        for line in prose.splitlines():
+            for span in re.findall(r"`([^`]+)`", line):
+                out |= set(re.findall(r"[A-Za-z_]\w*", span))
+                out |= set(re.findall(r"[A-Za-z_]\w*::[A-Za-z_]\w*", span))  # an .enum's member, BIOS::SELDSK
+        return out
+
+    def names_in_books(self, files, unnamed):
+        """Guard D4: every name of NAME_INCS is in the Programmer's Guide (or, for ooui.inc's, its chapter 9) as a
+        code span, or listed in unwritten.txt as name-NAME; and a listed name that is there now, or that the
+        includes don't define, fails. ooui.inc's ui_ calls are guard D3's, held by their entries' headings, and
+        aren't asked again here."""
+        pg = os.path.join(self.docs, BOOKS[0])
+        spans = {}
+        for path in files:
+            if os.path.dirname(path) == pg:
+                spans[os.path.basename(path)] = self.code_names(path)
+        everywhere = set().union(*spans.values()) if spans else set()
+        names = {}
+        for inc, where in NAME_INCS:
+            have = spans.get(where, set()) if where else everywhere
+            book = f"the Programmer's Guide's {where}" if where else "the Programmer's Guide"
+            for nm, (file, n, _) in self.names[inc].items():
+                if inc == "ooui.inc" and self.calls.get(f"ui-{nm[3:]}") == nm:
+                    continue
+                names.setdefault(nm, (f"{file}:{n}", book, nm in have, file))
+        for nm, (where, book, there, _) in names.items():
+            if not there and nm not in unnamed:
+                self.fail(where, f"{nm} isn't in {book} as a code span, and name-{nm} isn't in "
+                                 f"docs/tools/unwritten.txt (guard D4)")
+        for nm, n in sorted(unnamed.items(), key=lambda kv: kv[1]):
+            if nm not in names:
+                self.fail(f"docs/tools/unwritten.txt:{n}", f"name-{nm} names nothing in oodos.inc, oolib.inc, "
+                                                           f"ooui.inc or the files they include (guard D4)")
+            elif names[nm][2] and self.prune:
+                self.pruned.add(n)
+            elif names[nm][2]:
+                self.fail(f"docs/tools/unwritten.txt:{n}", f"name-{nm} is in {names[nm][1]} now: take it off the "
+                                                           f"list (guard D4)")
+        return names
+
+    def ui_iface_value(self):
+        """ooui.inc's UI_IFACE, or None."""
+        inc = os.path.join(self.root, "oodos", "include", "ooui.inc")
+        m = re.search(r"^UI_IFACE\s*=\s*(\d+)", self.read(inc), re.M) if os.path.isfile(inc) else None
+        return int(m.group(1)) if m else None
+
+    def ui_iface_version(self):
+        """Guard D5: chapter 9's line "The current `UI_IFACE` is N" says ooui.inc's UI_IFACE."""
+        if self.ui_iface is None:
+            self.fail("oodos/include/ooui.inc", "no UI_IFACE = n (guard D5)")
+            return
+        path = os.path.join(self.docs, BOOKS[0], PG9)
+        lines = UI_IFACE_LINE.findall(self.read(path)) if os.path.isfile(path) else []
+        if len(lines) != 1:
+            self.fail(self.rel(path), "no one line '**The current `UI_IFACE` is N**' (guard D5)")
+        elif int(lines[0]) != self.ui_iface:
+            self.fail(self.rel(path), f"says the current UI_IFACE is {lines[0]}; ooui.inc's is {self.ui_iface} "
+                                      f"(guard D5)")
 
     @staticmethod
     def numbers(text):
@@ -479,27 +696,38 @@ class Check:
             return fns.get(int(anchor[5:]), "?")
         if anchor.startswith("util-"):
             return self.commands.get(anchor, "?")
+        if anchor.startswith("ui-"):
+            return f"ooui.inc's {self.calls.get(anchor, '?')}"
         return ", ".join(addrs.get(int(anchor[4:], 16), ["?"]))
 
     def unwritten(self):
+        """unwritten.txt's entries ({anchor: line}) and guard D4's names ({NAME: line}, from name-NAME)."""
         path = os.path.join(self.docs, "tools", "unwritten.txt")
-        out = {}
+        out, names = {}, {}
         for n, line in enumerate(self.read(path).splitlines(), 1):
             line = line.split("#", 1)[0].strip()
             if not line:
                 continue
+            m = NAME_ID.match(line)
+            if m:
+                if m.group(1) in names:
+                    self.fail(f"docs/tools/unwritten.txt:{n}", f"{line} twice")
+                names[m.group(1)] = n
+                continue
             if not ENTRY_ID.match(line):
-                self.fail(f"docs/tools/unwritten.txt:{n}", f"{line} isn't an entry's anchor")
+                self.fail(f"docs/tools/unwritten.txt:{n}", f"{line} isn't an entry's anchor or a name-NAME")
             elif line in out:
                 self.fail(f"docs/tools/unwritten.txt:{n}", f"{line} twice")
             out[line] = n
-        return out
+        return out, names
 
     def entry(self, e, where, book, templates, fns, regs, addrs):
-        kind = {"bdos": "function", "reg": "register", "util": "utility"}[e["id"].split("-")[0]]
-        home = {"function": BOOKS[0], "register": BOOKS[1], "utility": BOOKS[2]}[kind]
+        kind = {"bdos": "function", "reg": "register", "util": "utility", "ui": "call"}[e["id"].split("-")[0]]
+        home = {"function": BOOKS[0], "register": BOOKS[1], "utility": BOOKS[2], "call": BOOKS[0]}[kind]
         if book != home:
             self.fail(where, f"{e['id']}: a {kind} entry belongs in {home}")
+        elif kind == "call" and os.path.basename(e["file"]) != PG9:
+            self.fail(where, f"{e['id']}: an OOUI call's entry belongs in {home}'s {PG9}")
         if e["heading"] is None:
             self.fail(where, f"{e['id']}: no ### heading after the anchor")
             return
@@ -573,6 +801,24 @@ class Check:
                 self.fail(where, f"{e['id']}: module {mod:X} is the {MODULES[mod]} card; its Module says "
                                  f"'{module[:30]}'")
             e["module"] = f"{mod:X}"
+        elif kind == "call":
+            m = UI_HEAD.match(e["heading"])
+            if not m:
+                self.fail(where, f"{e['id']}: the heading isn't '### ui_name: what'")
+                return
+            e["name"] = m.group(1)
+            if e["id"] != f"ui-{m.group(1)[3:]}":
+                self.fail(where, f"{e['id']}: the heading says {m.group(1)}")
+            if e["id"] not in self.calls:
+                self.fail(where, f"{e['id']}: ooui.inc's .global lines have no {m.group(1)}")
+            since = e["fields"].get("Since", "")
+            m = re.match(r"^`?UI_IFACE`? (\d+)\b", since)
+            if status == "built" and not m:
+                self.fail(where, f"{e['id']}: a built call's Since is 'UI_IFACE n'")
+            elif m and not 1 <= int(m.group(1)) <= (self.ui_iface or 0):
+                self.fail(where, f"{e['id']}: its Since is UI_IFACE {m.group(1)}, and ooui.inc's UI_IFACE is "
+                                 f"{self.ui_iface}")
+            e["since"] = since.split("\n")[0] if since else None
         else:
             m = UTIL_HEAD.match(e["heading"])
             if not m:
@@ -758,7 +1004,13 @@ class Check:
             registers.append({"equate": name, "address": f"${addr:04X}", "module": f"{(addr - 0xC000) >> 7:X}",
                               "documented": e is not None, "anchor": e["id"] if e else None, "file": where(e),
                               "status": e.get("status") if e else None})
-        for fname, data in (("functions.json", functions), ("registers.json", registers)):
+        calls = []
+        for anchor, name in sorted(self.calls.items(), key=lambda kv: self.names["ooui.inc"][kv[1]][1]):
+            e = written.get(anchor)
+            calls.append({"name": name, "documented": e is not None, "anchor": e["id"] if e else None,
+                          "file": where(e), "since": e.get("since") if e else None,
+                          "status": e.get("status") if e else None})
+        for fname, data in (("functions.json", functions), ("registers.json", registers), ("ooui.json", calls)):
             path = os.path.join(self.docs, "index", fname)
             text = json.dumps(data, indent=1) + "\n"
             if write:
@@ -785,9 +1037,11 @@ class Check:
     def report(self):
         c = self.counts
         print(f"check_docs: {c.get('functions', 0)} function numbers, {c.get('equates', 0)} I/O equates at "
-              f"{c.get('addresses', 0)} addresses, {c.get('utilities', 0)} utilities, {c.get('builtins', 0)} built-ins; "
+              f"{c.get('addresses', 0)} addresses, {c.get('utilities', 0)} utilities, {c.get('builtins', 0)} built-ins, "
+              f"{c.get('calls', 0)} OOUI calls, {c.get('names', 0)} include names; "
               f"{c.get('files', 0)} Markdown files, {c.get('entries', 0)} "
-              f"entries, {c.get('unwritten', 0)} unwritten, {c.get('links', 0)} links, {c.get('listings', 0)} "
+              f"entries, {c.get('unwritten', 0)} unwritten, {c.get('unnamed', 0)} names unwritten, {c.get('links', 0)} "
+              f"links, {c.get('listings', 0)} "
               f"listings, {c.get('sections', 0)} Technical Reference sections")
         for f in self.failures:
             print(f"FAIL {f}")
@@ -806,8 +1060,12 @@ def main():
                     help="the repository (default: this script's)")
     ap.add_argument("--coverage", action="store_true", help="list what is written and what isn't yet")
     ap.add_argument("--write-index", action="store_true", help="regenerate docs/index/*.json from the entries")
+    ap.add_argument("--prune", action="store_true",
+                    help="take the entries and names written now off docs/tools/unwritten.txt, then check")
     args = ap.parse_args()
-    return Check(os.path.abspath(args.root)).run(coverage=args.coverage, write_index=args.write_index)
+    check = Check(os.path.abspath(args.root))
+    check.prune = args.prune
+    return check.run(coverage=args.coverage, write_index=args.write_index)
 
 
 if __name__ == "__main__":
