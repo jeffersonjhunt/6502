@@ -3,7 +3,8 @@
 The record of 7g's G6 (2026-11-30): every entry of the IBM Personal Computer BASIC Reference, third edition (May
 1984, BASIC 3.0), GW-BASIC's specification ([hw/oodos.md, "GW-BASIC"](oodos.md#gw-basic)), set against the port as
 it stood on main `edb72184` (7g's branches A and B merged). Kept here, out of the session it was made in, as the
-source of the User's Guide's list of the OO-1's differences (its chapter 7, GW-BASIC). What branch C then did
+source of the User's Guide's list of the OO-1's differences
+([its chapter 7, GW-BASIC](../docs/oodos-users-guide/07-gwbasic.md)). What branch C then did
 with each finding is in [hw/oodos.md's 7g branch C](oodos.md#the-sub-phases) ("As built, branch C") and, row by
 row, in the tables' last column below.
 
