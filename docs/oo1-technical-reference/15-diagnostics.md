@@ -81,14 +81,14 @@ after the run sets MAP back by the BIOS's rule ([chapter 11](11-north-bridge-and
 
 | Stage | Block | What it tests |
 |---|---|---|
-| 0 | 23 | nothing: SEI and CLD; every card made quiet as the BIOS's Break does (every DMA channel aborted, all eight, each CARD put back to its reset value, the SD card's command abandoned, every card's interrupt enable off, the sound card's every sound stopped by CTRL's RESET, the VIA's and both UARTs' IER off, the clock's TIE off); W3 on flash block 31 and VEC on block 23, the core's own vectors, so Break is the core's; the lamps on; COM1 at 19,200 baud; the text screen, if the video card is revision 2 |
+| 0 | 23 | nothing: SEI and CLD; every card made quiet as the BIOS's Break does (every DMA channel aborted, all eight, each CARD put back to its reset value, the SD card's command abandoned, every card's interrupt enable off, the sound card's every sound stopped by CTRL's RESET, the VIA's and both UARTs' IER off, the clock's TIE off; the north bridge's tick off (TBCTL `$C0`), its mirror off (MIRCTL `$40`), its divider 1 and its window shadow off (SHCTL 0)); W3 on flash block 31 and VEC on block 23, the core's own vectors, so Break is the core's; the lamps on; COM1 at 19,200 baud; the text screen, if the video card is revision 2 |
 | 1 | 23 | the flash: the sums of blocks 21–31, each against the sum recorded when the ROM was built |
 | 2 | 23 | zero page and stack: a march over the first 512 bytes of a RAM block for W0, from block 0 up, the block also proved to have no other address landing on them; a block that fails is passed over |
 | 3 | 23 | the CPU (it must not answer the 65C816's XBA: the design's W65C02S); the data lines, walking 1s and 0s at each RAM module's first block (0, 16, 36, 48). A module whose two reads of a written 0 are both `$FF`, or differ, is `NOT ANSWERING`, and its blocks are left out of stages 4–6 |
 | 4 | 23 | the address lines and the blocks: every block tagged, then all read back. A wrong tag names a line (`ADDRESS LINE A5`), two lines, two blocks as one, or a block answering as W0's |
 | 5 | 23 | address in address over all of RAM |
 | 6 | 23 | March C− over all of RAM, background `$00` (a full run: `$00`, `$55`, `$33`, `$0F`); W0's own first 512 bytes last, from another block that passed |
-| 7 | 22 | the north bridge and the clock: NB1 its ID and revision (`$D3`, revision 3, with STATUS's bits 4–7 the same revision: another ID is `NOT KNOWN TO THIS BUILD` and the stage says `SKIP`); NB2 W0's window bits, each block as itself; NB3 IRQL and IRQH, and DMA's line; NB4 the clock chip (BUSY, SEC stepping a second); NB5 the CPU's clock by the DS3231 and NB6 by 60 video frames; NB7 WAIT0–3 and VEC read back; NB8 a read-only window keeping its RAM; NB9 the random number chip (a locked chip, its pool not one value nor one 4-byte group repeated, a fresh draw within 150 ms), NB10 the timebase (MSF and IRQH bit 5, the counter across a second, MSS at three second changes, SYNC) and NB12 the common hole (a tested block's top 2 KB at `$F800–$FFFF`, RO, and W3's again with HOLE 0). NB11 is kept for the deferred WINnH and MAP readback |
+| 7 | 22 | the north bridge and the clock: NB1 its ID and revision (`$D4`, revision 4, with STATUS's bits 4–7 the same revision: another ID is `NOT KNOWN TO THIS BUILD` and the stage says `SKIP`); NB2 W0's window bits, each block as itself; NB3 IRQL and IRQH, and DMA's line; NB4 the clock chip (BUSY, SEC stepping a second); NB5 the CPU's clock by the DS3231 and NB6 by 60 video frames; NB7 WAIT0–3 and VEC read back; NB8 a read-only window keeping its RAM; NB9 the random number chip (a locked chip, its pool not one value nor one 4-byte group repeated, a fresh draw within 150 ms), NB10 the timebase (MSF and IRQH bit 5, the counter across a second, MSS at three second changes, SYNC); NB12 the common hole (a tested block's top 2 KB at `$F800–$FFFF`, RO, and W3's again with HOLE 0); NB13 the divider and the mirror (TBDIV 1 as reset leaves it, 10 ± 1 MSF in 30 ms at n = 3 and none in 5 ms at 0; channel 7 writing MS0–MS3 into a tested block with MIRE on, MLATE clear, and nothing with MIRE off); and NB14 the window shadow (SHBLK, SHW0 and SHW1H read back, SHE set and cleared, and SHEXIT putting SHW0 in W0 and SHW1H in WIN1H; the vector fetch itself is left to the bench). NB11 is kept for the deferred WINnH and MAP readback |
 | 8 | 22 | DMA, revision 3 (ID `$83`; another ID is skipped): D1 the ID, and each channel's block of registers, 7 down to 0, CARD among them (its `$nD–$nF` left alone: the shared registers are there), then each CARD put back to its reset value; then the blocks apart (every channel's ADDR its number, all eight before any is read back), and CONTROL's BURST bits (bits 1–3 and 7 read 0); a channel whose block reads `$FF` and drops a pattern counts as not fitted, and the count is on D1's line; D2–D5 on channel 3's block; D2 a fill of all of RAM, checked by the CPU; D3 a copy between two blocks, up and down; D4 a 2 KB fill's time; D5 the terminal count and an abort part way |
 | 9 | 22 | the video card: V1 its ID and MEMSIZE; V2 every register that reads back; V3 the beam's lines and a frame's cycles; V4 all of card memory, address in address (a full run adds the march); V5 past MEMSIZE; V6 the data port against the aperture; V7 DMA channel 1 to the card and back |
 | 10 | 22 | the sound card, revision 3 (`$A3`; another revision is `NOT KNOWN TO THIS BUILD`), driven only by its command records, the card reset first by CTRL's RESET and its store emptied after (FREEALL): S1 its ID and the firmware READY within 250 ms (S2–S6 skip if it isn't); S2 IDENTIFY, its card type, MEMSIZE, FEATURES and version as the registers say; S3 SELFTEST of the store, wave RAM, the SIDs and the codec's loop, each part that fails named; S4 DMA channel 2, 4 KB of a pattern into DATA as a sample's load, then CHECKSUM: the card's CRC-32 of what came against the host's of what was sent; S5 the event path: with IEN's EVT on, a NOP's REPLY pulls IRQH bit 2 low, and reading it lets the line go; S6 a raw PCM stream at 8,000 Hz, its frames played counting 8,000 a second within 0.5% |
@@ -138,21 +138,22 @@ Status: **emulated**
 **The serial line** (19,200 baud, 8 bits, no parity, as the BIOS sets it) has the whole report: the title, a line
 for each stage with its result at column 60, and under each card stage a line for each test, `PASS`, `FAIL`, `SKIP`
 with why on the line under it, or `INFO` for a measurement, each failure's detail under it. A card stage's tests come
-before its own line. The run's form follows stage 2: `BIOS 0.20`, the pass, and `QUICK` or `FULL`, with `LOOP` and
+before its own line. The run's form follows stage 2: `BIOS 0.26`, the pass, and `QUICK` or `FULL`, with `LOOP` and
 `ASK` as asked. Then `TESTS: n PASSED, n FAILED, n SKIPPED, n MEASURED`, the `RESULT` line (`ALL PASSED`, or the
 stages failed, and the lamps' code) and the keys:
 
 ```
  6  MARCH, ALL RAM, BACKGROUND 00 ......................... PASS
-    NB1  ID $D3; STATUS'S REVISION 3 ...................... PASS
+    NB1  ID $D4; STATUS'S REVISION 4 ...................... PASS
     ...
-    NB10 THE TIMEBASE ..................................... PASS
     NB12 THE COMMON HOLE .................................. PASS
+    NB13 THE MIRROR AND THE DIVIDER ....................... PASS
+    NB14 THE WINDOW SHADOW AND SHEXIT ..................... PASS
  7  NORTH BRIDGE AND CLOCK ................................ PASS
     ...
 13  INTERACTIVE ........................................... SKIP
       SWITCH 16, OR DIAG [ASK] AT A>
-TESTS: 32 PASSED, 0 FAILED, 2 SKIPPED, 4 MEASURED
+TESTS: 36 PASSED, 0 FAILED, 0 SKIPPED, 4 MEASURED
 RESULT: ALL PASSED                                      LIGHTS FF
 CONT OR RETURN: BOOT        EXAM OR ESC: MONITOR
 ```
@@ -188,8 +189,11 @@ and boots. With switch 19 still up, the next hard reset asks again.
 
 Status: **emulated**
 
-Measured on the emulator at 7,159,090 Hz (before OODOS 0.24's 8.18 MHz: the runs' cycles are the same at 8,181,818 Hz,
-an eighth less time), from CONT (or `$C815`) to the keys' line, on `backplane.machine` with
+**Measured at 7.16 MHz, not since.** These times were measured on the emulator at 7,159,090 Hz, before OODOS 0.24
+and ROM BIOS 0.26 moved native mode to 8.18 MHz, and haven't been measured again: at 8.18 MHz the parts counted in
+CPU cycles (the RAM and card memory tests) take about an eighth less, and the parts that wait on a clock (the
+prompt's 5 s, NB5 and NB6, the serial line) take the same; BIOS 0.23's NB13 and NB14, BIOS 0.24's stage 8 rewritten for DMA revision 3, and BIOS 0.25's SR4
+came after them. From CONT (or `$C815`) to the keys' line, on `backplane.machine` with
 every card: **a quick run 60.3 s and a full run 171.6 s with BIOS 0.21** (stage 10 on sound card revision 3; BIOS
 0.20 on north bridge revision 3 took 61.6 s for a quick run, BIOS 0.19 58.7 s, and BIOS 0.19's full run 171.8 s).
 The prompt, unanswered, waits 5.97 s. Both were measured

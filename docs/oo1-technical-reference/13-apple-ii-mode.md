@@ -431,9 +431,9 @@ memory; the mode works as this chapter describes:
 
 Status: **emulated**
 
-The mode's clock is the 14.31818 MHz crystal divided by 14, with every 65th cycle stretched to 16 crystal periods:
-65 cycles in 912 periods, a scan line, 1,020,484 Hz on average ([chapter 1](01-overview.md#clocks)). The north
-bridge picks it with APPLE.
+The mode's clock is the 57.2727 MHz master divided by 56, with every 65th cycle stretched to 64 master periods:
+65 cycles in 3,648 periods, a scan line, the Apple's 912 periods of 14.31818 MHz, 1,020,484 Hz on average
+([chapter 1](01-overview.md#clocks)). The north bridge picks it with APPLE.
 
 **In the emulator** the mode fixes the clock at 1,020,484 Hz (`APPLE_HZ`), whatever the app was set to, and the
 cards are told it, so the paddle timers, the speaker, the Disk II's sequencer and the real-time clock keep real
@@ -444,9 +444,11 @@ is overridden, `--clock 0` too: the mode always runs at the Apple's pace.
 
 Status: **proposed**
 
-hw/design.md's divider makes every 65th cycle long, so that each line is 65 cycles in 912 crystal periods
-([`hw/design.md:55`](../../hw/design.md#cpu-and-clocks)). The emulator spaces its cycles evenly at the average
-rate instead (`emulator/components/devices/include/backplane_bridge.h:163`). Code that counts cycles sees the same
+The north bridge's divider makes every 65th cycle long, ÷64 of the master where the rest are ÷56, so that each
+line is 65 cycles in 3,648 master periods ([chapter 1](01-overview.md#clocks);
+[hw/clock-8mhz.md](../../hw/clock-8mhz.md#the-clock)). The emulator spaces its cycles evenly at the average rate
+instead, `APPLE_HZ` in `emulator/components/devices/include/oo1_clock.h`, which the bridge gives as the CPU's clock
+while APPLE is set (`backplane_bridge.h`'s `clock_hz()`). Code that counts cycles sees the same
 65 a line and 17,030 a frame; only timing finer than a cycle could tell. The Disk II's sequencer is 0.2% off for
 it, well inside a drive's tolerance ([chapter 10](10-storage.md#the-sequencer-and-the-drives)).
 
