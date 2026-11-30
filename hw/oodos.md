@@ -6271,19 +6271,19 @@ from the spike's measured ratios: math 1.16, interpreter 1.27, text scanning 1.3
       C set). HPOLL (`p8/home.s`): the test trigger first, then each port: afresh after OPEN or COM(n) OFF to ON
       (not from STOP: R13), kept in step with no file open, else on a change P3's EVTRP. Console mode opens a
       16-byte layout 1 area (question 2, R6). SYSTEM's SNDINI puts back an OPEN that ^C broke off (P7's COMRST, R3).
-    - **Room** (none crossed): free for BASIC 34,774 (resident 11,459 bytes of code and tables, fixed RAM 2,140,
-      LOWRAM 436; the line 34,768), P1 3,133, P2 6,404, P3 3,109, P4 1,238, P5 986, P6 623, P7 5,669, P8 4,338
+    - **Room** (none crossed): free for BASIC 34,773 (resident 11,460 bytes of code and tables, fixed RAM 2,140,
+      LOWRAM 436; the line 34,768), P1 3,133, P2 6,404, P3 3,109, P4 1,233, P5 986, P6 623, P7 5,648, P8 4,337
       (HOMTAB 7 of 9: HPOLL).
     - **Cycles:** NEWSTT 5.01 with no trap on, 22.02 with one on and no COM file, 22.02 with ON TIMER armed (the
-      gate 15-24 kept; 18.00 on main); with a COM file open and ON COM(1) armed, nothing coming, 40.03 (a new gate,
-      80). Every earlier figure re-measured held: the whole-window scroll 9,947 without its handlers (14,000), PRINT
+      gate 15-24 kept; 18.00 on main); with a COM file open and ON COM(1) armed, nothing coming, 42.02 (a new gate,
+      80; 40.03 before review A1's CLC). Every earlier figure re-measured held: the whole-window scroll 9,947 without its handlers (14,000), PRINT
       80 20,663 (30,000), a key A 297 and F1 354 (310, 370). Records, no gate (`com_costs_are_recorded`, less the
       interrupts): a COM byte read, P4's COMSIN, 1,198 cycles (the far call to P7, SR_READ, the status every 16th
       byte); a byte written, P4's CMROUT, 1,175 with CS0 and DS0 (SR_WRITE alone) and 2,975 with CS and DS watched
-      (SR_STATUS first); HPOLL as a byte comes in with ON COM(1) armed, its far call to P3's EVTRP included, 551 (the
+      (SR_STATUS first); HPOLL as a byte comes in with ON COM(1) armed, its far call to P3's EVTRP included, 513 (the
       resident gate's far call to it, about 284, on top).
     - **Tests:** test_gwbasic_com (new; labels gwbasic, oodos, bios, sd, backplane, serial, usb, video; screen mode,
-      programs run from M:), 25 cases, each change's mutant seen failing on its case (the commits list them);
+      programs run from M:), 28 cases, each change's mutant seen failing on its case (the commits list them);
       test_gwbasic_files' console-mode COM case cut to the parse's refusals and COM1's Device unavailable, its COM1
       send and receive lines moved to test_gwbasic_com (the approved expectation changes; R10's `9600,N,8,1.5`
       now Illegal function call).
@@ -6298,9 +6298,20 @@ from the spike's measured ratios: math 1.16, interpreter 1.27, text scanning 1.3
       isn't seen, as OODOS gives GW-BASIC no modem-status interrupt; a line down at a write is waited for, then Device
       timeout. The R13 mutant (the count taken afresh on STOP to ON) changes nothing a program can see, since the poll
       runs on under STOP and keeps the count: it has no case.
+    - **Review round of branch A** (the owner, 2026-11-30, "as recommended"): A1, the poll's sum carried between its
+      adds, so COM1's count going 255 to 0 left it as it was and ON COM(1) missed every 256th byte: a CLC before the
+      second add, in the resident gate and in HPOLL (1 resident byte, 2 cycles). A2, CLOSE sets COMARM's look bit, as
+      OPEN and COM(n) ON do (an open bit's fall could meet the other port's count's rise in one statement). A3, COM2
+      takes TTY2 out of CON: while open as COM1 takes TTY, Device unavailable where CON: would be left with no device,
+      put back at CLOSE, at a failed OPEN and by COMRST. A4, accepted and recorded (beside R18): with a trap armed
+      before the OPEN, bytes that come between INICOM's flush and the first poll after the OPEN are taken as already
+      seen (the count is taken afresh at that poll, not at the flush), so a device's greeting at line-up (as DSR or DCD
+      rises and the OPEN's wait ends) isn't trapped until it sends again.
     - **For the User's Guide's chapter** (phase 4): COM's options reach the line (a plain OPEN "COM1:" is 300
-      7-E-1); COM1 leaves CON: while open, and can't be opened where CON: has only TTY; ON COM traps when bytes come
-      in (the edge), not while bytes wait, and a burst of exactly 256 between two statements is missed; an error
+      7-E-1); COM1 leaves CON: while open, and COM2 likewise TTY2, neither opened where CON: would have no device
+      left; ON COM traps when bytes come in (the edge), not while bytes wait, and a burst of exactly 256 between two
+      statements is missed; with the trap armed before the OPEN, bytes at line-up (between the OPEN's flush and its
+      first poll) don't trap (A4); an error
       on a byte surfaces within 16 bytes, and the bad byte isn't marked; 4 data bits, and 1.5 stop bits with 6-8,
       are refused; speeds past 19,200 refused; PE refused (after 1.0); a line lost between writes is a timeout at
       the next write, not a Device fault.
