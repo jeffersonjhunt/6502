@@ -167,6 +167,16 @@ make -C docs prune      # take what is written now off tools/unwritten.txt, then
 - the Programmer's Guide's chapter 9 says the current OOUI interface version, on its line "**The current
   `UI_IFACE` is N**", as ooui.inc's `UI_IFACE` (guard D5).
 
+What D3-D5 can't see (review A2 and A10 of roadmap phase 4's branch A, accepted by the owner 2026-11-30):
+
+- D4 checks that a name is **named**, in a code span, not that it is **documented**: one mention in passing
+  counts. A review of a chapter that takes names off the list checks that each has its row or sentence saying
+  what it is. Chapter 9's placeholder names ten of ooui.inc's that way; unwritten.txt's note lists them.
+- D5, like D2, finds its line anywhere in chapter 9, a fenced block too, and a line wrapped in the middle of
+  its bold text isn't found (that fails, loudly).
+- An OOUI call's anchor and heading take `ui_` and letters and digits (`ui-[a-z0-9]+`): a call with a second
+  underscore (`ui_set_font`) needs check_docs.py's `ENTRY_ID` and `UI_HEAD` widened first, and fails until then.
+
 It prints how many function numbers, equates, utilities, built-ins, OOUI calls, include names, files, entries,
 links and listings it examined, and fails if it found no function numbers, equates, utilities, built-ins, OOUI
 calls, names in any of the three includes, Markdown files, links, listings, entries or Technical Reference
