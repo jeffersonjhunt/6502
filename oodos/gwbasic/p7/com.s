@@ -28,16 +28,17 @@
 ;           N, O, E, and M and S as stick parity (PARTAB). RS: flow
 ;           control off and RTS held low; else flow RTS/CTS while CS's
 ;           time isn't 0, off with CS0, RTS up. A port not fitted
-;           (SR_INFO) is Device unavailable; so is COM1 when TTY is all
-;           CON:'s input or output has (the console would be left with no
-;           device). Before anything is set, the port's line as it is
-;           (SR_GETLINE) and, for COM1, CON:'s input and output vectors
-;           (SCB $22, $24) are kept (SAVED) until TRMCOM puts them back:
+;           (SR_INFO) is Device unavailable; so is a port whose device
+;           (COM1's TTY, COM2's TTY2: review A3) is all CON:'s input or
+;           output has (the console would be left with no device). Before
+;           anything is set, the port's line as it is (SR_GETLINE) and
+;           whether its device is in CON:'s input and output vectors (SCB
+;           $22, $24) are kept (SAVED) until TRMCOM puts them back:
 ;           kept once only, so an OPEN tried again never keeps what an
 ;           earlier one set (7g's review r1, R3). Then the line
 ;           (SR_SETLINE), the ring emptied (SR_FLUSH: what came before
 ;           the OPEN dropped, the lost count 0, RTS up: R12), DTR and RTS
-;           (SR_MODEM), and COM1's TTY out of CON:'s input and output while
+;           (SR_MODEM), and the port's device out of CON:'s input and output while
 ;           the file is open (the console's reads and the keys' drain
 ;           would take the line's bytes). Then the watched lines waited
 ;           for (WAITLN: CTS by CS, DSR by DS, DCD by CD, each its ms): one
@@ -61,7 +62,6 @@ ERRDTO          = 24                   ; Device timeout
 P_CBO           = $01                  ; PEND's errors kept: Communication buffer overflow,
 P_DIO           = $02                  ;   Device I/O error,
 P_DFL           = $04                  ;   Device fault
-TTYHI           = $40                  ; TTY's bit in a vector's high byte (bit 14)
 CMRTS           = $02                  ; the DCB's _CMFLG: RS (p4/giocom.s)
 
 ; The DCB as INICOM takes it, in the zero page (p4/giocom.s's CMBAUD on).
@@ -172,30 +172,28 @@ INICOM:         STX     SRPORT
                 INY
                 CPY     #4
                 BNE     :-
-                LDA     SRPORT
-                BNE     @kept
-                LDY     #$22           ; COM1: CON:'s vectors
-                JSR     GETSCB
-                STA     SVCIN
-                STX     SVCIN+1
-                LDY     #$24
-                JSR     GETSCB
-                STA     SVCOUT
-                STX     SVCOUT+1
-@kept:          LDX     SRPORT
-                BNE     @set
-                LDA     SVCIN+1        ; COM1: CON: with TTY out of it, or
-                AND     #$FF - TTYHI   ; with no device: Device unavailable,
-                STA     NCIN           ; nothing set
-                ORA     SVCIN
-                BEQ     @dn2
-                LDA     SVCOUT+1
-                AND     #$FF - TTYHI
-                STA     NCOUT
-                ORA     SVCOUT
-                BNE     @set
-@dn2:           JMP     @dna
-@set:           LDA     #1
+                LDY     #1             ; whether the port's device (TTY, TTY2)
+:               JSR     CONGET         ; is in CON:'s input and output, kept
+                AND     PTTY,X         ; (SVCON: port x 2 + 0 input, + 1
+                PHA                    ; output)
+                TYA
+                ORA     SVPORT2
+                TAX
+                PLA
+                STA     SVCON,X
+                DEY
+                BPL     :-
+@kept:          LDY     #1             ; CON: with the port's device out of it,
+:               JSR     CONGET         ; or with no device: Device unavailable,
+                AND     PNOT,X         ; nothing set (review A3: COM2's TTY2 as
+                STA     NCON,Y         ; COM1's TTY)
+                ORA     VECLO,Y
+                BNE     @ok2
+                JMP     @dna
+@ok2:           DEY
+                BPL     :-
+                LDX     SRPORT
+                LDA     #1
                 STA     SAVED,X
                 LDY     #3             ; the line
 :               LDA     NLINE,Y
@@ -210,16 +208,17 @@ INICOM:         STX     SRPORT
                 STA     SRB+2
                 LDA     #SR_MODEM
                 JSR     SERIAL
-                LDA     SRPORT
-                BNE     @x
-                LDA     SVCIN          ; COM1: TTY out of CON:
-                LDX     NCIN
-                LDY     #$22
+                LDY     #1             ; the port's device out of CON:
+:               PHY
+                LDA     CONOFS,Y
+                PHA
+                LDA     VECLO,Y
+                LDX     NCON,Y
+                PLY
                 JSR     SETSCB
-                LDA     SVCOUT
-                LDX     NCOUT
-                LDY     #$24
-                JSR     SETSCB
+                PLY
+                DEY
+                BPL     :-
 @x:             LDX     SRPORT         ; the flush's: nothing lost, no error
                 STZ     LOSTL,X
                 STZ     LOSTH,X
@@ -235,8 +234,8 @@ INICOM:         STX     SRPORT
                 LDA     #ERRDTO
                 JMP     ERROR
 
-; TRMCOM: port X's line, and COM1's CON: vectors, put back as INICOM kept
-; them, if it did (SAVED); DTR and RTS up. A 0.
+; TRMCOM: port X's line, and its device in CON:'s vectors where it was, put
+; back as INICOM kept them, if it did (SAVED); DTR and RTS up. A 0.
 TRMCOM:         STX     SRPORT
                 LDA     SAVED,X
                 BEQ     TRMX
@@ -258,16 +257,21 @@ TRMCOM:         STX     SRPORT
                 BNE     :-
                 LDA     #SR_SETLINE
                 JSR     SERIAL
-                LDA     SRPORT
-                BNE     TRMX
-                LDA     SVCIN
-                LDX     SVCIN+1
-                LDY     #$22
+                LDY     #1             ; the port's device back in CON:'s
+:               JSR     CONGET         ; input and output if it was there
+                LDX     SVPORT2        ; (SVCON: port x 2 + Y)
+                ORA     SVCON,X
+                TAX                    ; X: the high byte
+                PHY
+                LDA     VECLO,Y        ; A: the low byte
+                PHA
+                LDA     CONOFS,Y
+                TAY
+                PLA
                 JSR     SETSCB
-                LDA     SVCOUT
-                LDX     SVCOUT+1
-                LDY     #$24
-                JSR     SETSCB
+                PLY
+                DEY
+                BPL     :-
 TRMX:           LDA     #0
                 RTS
 
@@ -287,6 +291,25 @@ COMRST:         LDX     #1
                 PLX
 @n:             DEX
                 BPL     @p
+                RTS
+
+; CONGET: CON:'s vector Y (0 input, SCB $22; 1 output, $24): VECLO,Y its
+; low byte, A and X its high byte, after X is SRPORT for the caller's PTTY,X
+; (A the high byte); SVPORT2 SRPORT x 2 + Y (the input's or output's SVCON).
+CONGET:         PHY
+                LDA     CONOFS,Y
+                TAY
+                JSR     GETSCB
+                PLY
+                STA     VECLO,Y
+                LDA     SRPORT
+                ASL     A
+                STA     SVPORT2
+                TYA
+                ORA     SVPORT2
+                STA     SVPORT2
+                TXA
+                LDX     SRPORT
                 RTS
 
 ; SERIAL: function 85's operation A on port SRPORT, by the block SRB (its
@@ -508,6 +531,9 @@ DIVS:           .word   1536, 1047, 768, 384, 192, 96, 64, 48, 24, 12, 6
 PARTAB:         .byte   0, SL_PARITY, SL_PARITY | SL_EVEN, SL_PARITY | SL_STICK
                 .byte   SL_PARITY | SL_EVEN | SL_STICK
 PBIT:           .byte   SR_COM1, SR_COM2 ; SR_INFO's bit for each port
+PTTY:           .byte   $40, $10       ; each port's device in a vector's high byte: TTY (bit 14), TTY2 (12)
+PNOT:           .byte   $FF - $40, $FF - $10
+CONOFS:         .byte   $22, $24       ; CON:'s input and output vectors in the SCB
 HOPENB:         .byte   CA_OPEN, CA_OPEN * 2 ; COMARM's open bit for each port
 ; The watched lines, 0-2: CS's CTS, DS's DSR, CD's DCD (their bits in
 ; SR_STATUS's +6, their ms in the DCB as INICOM takes it).
@@ -523,12 +549,12 @@ SRB:            .res    9              ; function 85's block: +0 the operation, 
 SCBB:           .res    4              ; function 49's: the offset, the operation, the word
 NLINE:          .res    4              ; INICOM's line: the divisor, LCR's bits, the flow control
 NMODEM:         .res    1              ;   SR_MODEM's lines
-NCIN:           .res    1              ;   CON:'s vectors' high bytes, TTY out
-NCOUT:          .res    1
-SAVED:          .res    2              ; each port: nonzero while SVLINE (and COM1's SVCIN, SVCOUT) hold
+NCON:           .res    2              ;   CON:'s vectors' high bytes, the port's device out (input, output)
+VECLO:          .res    2              ; CONGET's: the vectors' low bytes
+SVPORT2:        .res    1              ;   and the port x 2 + Y
+SAVED:          .res    2              ; each port: nonzero while SVLINE and SVCON hold
 SVLINE:         .res    8              ;   its line as INICOM found it, 4 bytes a port (SR_GETLINE's +2-5)
-SVCIN:          .res    2              ;   COM1's: CON:'s input vector, SCB $22
-SVCOUT:         .res    2              ;   and output, $24
+SVCON:          .res    4              ;   its device's bit if it was in CON:'s input (port x 2) and output (+ 1)
 PMASK:          .res    2              ; each port: its watched lines (LBIT's)
 MSL:            .res    6              ;   each line's ms, line x 2 + port
 MSH:            .res    6

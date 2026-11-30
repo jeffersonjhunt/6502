@@ -1145,6 +1145,53 @@ TEST(close_makes_the_poll_look)
     CHECK(until_row(r, "QT 2", ms(500)) >= 0);
 }
 
+// Review A3: COM2's device, TTY2 (a vector's bit 12), comes out of CON: while COM2's file is open, as COM1's TTY does,
+// and goes back at CLOSE and at a failed OPEN's put-back (CS1000 with CTS low: Device timeout), COM1's line untouched
+// throughout. With TTY2 all CON:'s input has, OPEN "COM2:" is Device unavailable and sets nothing. Guards a console
+// on COM2 (DEVICE CON:=CRT,TTY2) reprogrammed to 300 7-E-1 and its keys eaten by the console's reads, and a console
+// left with no input. Seen failing with INICOM's device-out step left out (TTY2 stayed in CON:) and with its check
+// left out (CON: left with no input).
+TEST(com2_takes_tty2_out_of_con_and_close_puts_it_back)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    constexpr uint16_t TTY2 = 0x1000;
+    std::map<std::string, std::vector<std::string>> progs;
+    progs["T"] = {"10 OPEN \"COM2:\" AS #2:PRINT \"QOPEN\"", "20 IF INKEY$=\"\" THEN 20", "30 CLOSE:PRINT \"QCLOSED\""};
+    progs["F"] = {"10 ON ERROR GOTO 100", "20 OPEN \"COM2:9600,N,8\" AS #2:PRINT \"QOPEN\":END",
+                  "100 PRINT \"QE\";ERR:END"};
+    REQUIRE(start(r, "m:gwbasic", progs) >= 0);
+    r.scb(0x23, 0xD0); // CON:'s input and output: CRT, TTY and TTY2 (GW-BASIC reads the USB keyboard here)
+    r.scb(0x25, 0xD0);
+    const unsigned d0 = div(r, 0);
+    keys(r, "RUN \"M:T\"\r");
+    REQUIRE(until_row(r, "QOPEN") >= 0);
+    CHECK_EQ(scb_word(r, 0x22), CRT | TTY);
+    CHECK_EQ(scb_word(r, 0x24), CRT | TTY);
+    CHECK_EQ(div(r, 1), 384u);
+    CHECK_EQ(div(r, 0), d0);
+    press(r, usage('X').first);
+    REQUIRE(until_row(r, "QCLOSED") >= 0);
+    CHECK_EQ(scb_word(r, 0x22), CRT | TTY | TTY2);
+    CHECK_EQ(scb_word(r, 0x24), CRT | TTY | TTY2);
+    r.com(1).set_cts(false);
+    keys(r, "CLS\r");
+    keys(r, "RUN \"M:F\"\r");
+    REQUIRE(until_row(r, "QE 24", ms(3000)) >= 0);
+    CHECK_EQ(scb_word(r, 0x22), CRT | TTY | TTY2); // the timeout's put-back
+    CHECK_EQ(scb_word(r, 0x24), CRT | TTY | TTY2);
+    r.com(1).set_cts(true);
+    r.scb(0x22, 0x00); // CON:'s input TTY2 alone: no device left without it
+    r.scb(0x23, 0x10);
+    const unsigned d1 = div(r, 1);
+    keys(r, "CLS\r");
+    keys(r, "RUN \"M:F\"\r");
+    REQUIRE(until_row(r, "QE", ms(3000)) >= 0);
+    CHECK(screen(r).find("QE 68") != std::string::npos);
+    CHECK_EQ(scb_word(r, 0x22), TTY2); // nothing set
+    CHECK_EQ(div(r, 1), d1);
+}
+
 int main()
 {
     return run_all();
