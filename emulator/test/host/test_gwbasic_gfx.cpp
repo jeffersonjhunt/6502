@@ -3063,6 +3063,84 @@ TEST(screen_13_text_and_width)
     CHECK_EQ(reg16(r, L0 + L_VSCROLL), 440);
 }
 
+// G51 (7g, G2b): GET, PUT and the tiles in SCREEN 13 (gwbasic/gfx47, gfx43's program with an array for a whole row:
+// GET's arrays at 8 bits a pixel in the IBM manual's format, a tile byte one pixel, as SCREEN 10's). GET's header (the
+// width x 8, the rows); whole rows of 640 pixels (5,120 bits: TXBUF's pieces) GET then PUT by PSET, OR, AND, PRESET
+// and XOR on a row of 85's pattern, and from x 1; a small array's bytes, a byte a pixel; PAINT with a 2-byte tile, its
+// pixels by y MOD the length; POINT 0-255. Guards a SCREEN 13 sprite wider than 128 bytes garbled. Seen failing with
+// GOUBT's SCREEN 13 entry left out (PRESET's complement a stray byte: row 130 wrong).
+TEST(screen_13_get_put_and_tiles)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    REQUIRE(start(r, "m:gwbasic m:gfx47", {"gfx47"}, ms(8000)) >= 0);
+    const int mx = 639, mc = 255;
+    REQUIRE(run_fin(r, "SCREEN 13:MX=639:MC=255:T$=CHR$(1)+CHR$(2):GOSUB 1000", ms(120000)));
+    CHECK(until_row(r, "H 80 10 C 20 1 201 403 R 200", ms(500)) >= 0);
+    const unsigned w = 640;
+    const std::vector<int> s = snap(r, w, 210);
+    auto at = [&](int x, int y) { return s[static_cast<size_t>(y) * w + x]; };
+    const int pat = 85 & mc;
+    unsigned bad = 0;
+    for (int x = 0; x <= mx; ++x)
+    {
+        const int v0 = x % (mc + 1), v1 = mc - v0;
+        const int want[][2] = {{v0, v1}, {v0, v1}, {pat | v0, pat | v1}, {pat & v0, pat & v1},
+                               {mc - v0, mc - v1}, {pat ^ v0, pat ^ v1}};
+        const int rows[] = {0, 100, 110, 120, 130, 140};
+        for (int k = 0; k < 6; ++k)
+            for (int j = 0; j < 2; ++j)
+                if (at(x, rows[k] + j) != want[k][j] && ++bad <= 6)
+                    std::printf("  SCREEN 13 row %d x %d: %d, want %d\n", rows[k] + j, x, at(x, rows[k] + j), want[k][j]);
+        for (int j = 0; j < 2; ++j)
+            bad += at(x, 150 + j) != (x == 0 || x == mx ? 0 : (j ? v1 : v0));
+    }
+    for (int y = 161; y <= 199; ++y)
+        for (int x = 11; x <= 59; ++x)
+        {
+            const int want = 1 + y % 2;
+            if (at(x, y) != want && ++bad <= 6)
+                std::printf("  SCREEN 13's tile (%d,%d): %d, want %d\n", x, y, at(x, y), want);
+        }
+    CHECK_EQ(bad, 0u);
+}
+
+// G52 (7g, G2b): DEF SEG's page in SCREEN 13 (question 4: as SCREEN 11's, the layer's own bytes, byte k the page's
+// byte k, 1,024 a row, the 384 unshown bytes of each included, the reach 64 KB: rows 0-63): byte 1,024 is (0,1), byte
+// 640 a pixel past the shown 640 (row 0's unshown bytes: POINT and the shown pixels unchanged), &HFFFF the last in
+// reach (row 63's last unshown byte); POKE then POINT, PSET then PEEK; BSAVE of the whole 65,535 bytes to A: and, after
+// CLS, BLOAD puts them back, the text over the picture not in them. Guards a SCREEN 13 program's PEEK and POKE of the
+// picture meeting the wrong pixel, or a BSAVEd picture that doesn't BLOAD back. Seen failing with (a) DSRCH's SCREEN 13
+// entry 61,440 (SCREEN 10's: &HFFFF refused), (b) MAP13 with rows 512 apart (byte 1,024 not (0,1)).
+TEST(screen_13_def_seg_page)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    REQUIRE(start(r) >= 0);
+    auto lin = [&](uint32_t k) { return card(r, reg16(r, L0 + L_MAP) * 256u + k); };
+    enter(r, "KEY OFF:SCREEN 13:DEF SEG=&H8000:POKE 1024,9:POKE 640,33:POKE 65535,200:PSET (1,0),77:"
+             "LOCATE 5,1:PRINT PEEK(1);POINT(0,1);PEEK(640);POINT(639,0);PEEK(65535)",
+          ms(6000));
+    CHECK_EQ(lin(1024), 9);
+    CHECK_EQ(lin(640), 33);
+    CHECK_EQ(lin(65535), 200);
+    CHECK_EQ(opix(r, 0, 1), 9);
+    CHECK_EQ(line(r, 4), std::string(" 77  9  33  0  200"));
+    enter(r, "CLS:FOR I=0 TO 63:LINE (0,I)-(639,I),I+1:NEXT:CIRCLE (320,32),30,250:LOCATE 2,1:PRINT CHR$(84)+\"XQ\"",
+          ms(20000));
+    std::vector<uint8_t> pic(65535);
+    for (uint32_t k = 0; k < pic.size(); ++k)
+        pic[k] = lin(k);
+    CHECK_EQ(pic[5 * 1024 + 7], 6);
+    enter(r, "BSAVE \"A:PIC13\",0,&HFFFF", ms(8000));
+    enter(r, "CLS:BLOAD \"A:PIC13\",0", ms(8000));
+    unsigned bad = 0;
+    for (uint32_t k = 0; k < pic.size(); ++k)
+        bad += lin(k) != pic[k];
+    CHECK_EQ(bad, 0u);
+    CHECK_EQ(last_row(r, "TXQ"), -1);
+}
+
 int main()
 {
     return run_all();

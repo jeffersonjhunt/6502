@@ -469,7 +469,8 @@ BLKOF:          LDA     DSA+1,X
 ; y; in the OO-1's modes, for DEF SEG's page (the layer's own bytes, by
 ; SCREEN 0's route: the owner's answer 6), T0-T2 the page's card address
 ; and GXT its reach (61,440; 0, the whole 64 KB, SCREEN 11's rows 0-255;
-; 38,400). DSPUT's is a stub, unused.
+; 38,400; 7g: 0, SCREEN 13's rows 0-63, 1,024 bytes each with their 384
+; unshown). DSPUT's is a stub, unused.
 DSINFO:         LDA     GMODEV
                 CMP     #GM_M10
                 BCC     @n
@@ -723,4 +724,4 @@ FTOPN1:         .byte   FT_OPEN, <EVAREA, >EVAREA, EV_LEN ; and console mode's, 
 SCBPB:          .byte   $24, 0, 0, 0   ; function 49: get SCB $24, CON:'s output vector
 D80:            .word   80 * 64, 80 * 32, 80 * 16, 80 * 8, 80 * 4, 80 * 2, 80 ; 7e3: DSGXY's \ 80
 D80N            = * - D80
-DSRCH:          .word   61440, 0, 38400 ; 7e5: DEF SEG's reach in SCREEN 10, 11, 12
+DSRCH:          .word   61440, 0, 38400, 0 ; 7e5: DEF SEG's reach in SCREEN 10, 11, 12 (7g: 13's 64 KB, rows 0-63)
