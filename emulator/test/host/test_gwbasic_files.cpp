@@ -2449,9 +2449,10 @@ TEST(oodos_memory_peeks_0_and_refuses_pokes)
     CHECK_EQ(r.phys(0x60010), s6);
 }
 
-// T11 (the OEM table: CALL and USR, "a 6502 routine in the TPA (segment 0); any other segment refused"): under DEF
-// SEG=&H100, USR is Illegal function call and its routine isn't run (it would INC M%); after DEF SEG, it runs as
-// before. A build whose USRFNP ignores SAVSEG runs it.
+// T11 (the OEM table: CALL and USR, "a 6502 routine in the TPA (segment 0); any other segment refused"; 7g: the
+// 20-bit address below $0C000, CALL's rule): under DEF SEG=&HC00 (the routine's address $0C000 + P, past the CPU's
+// own: 7g's approved change, from &H100, which now names the CPU's $1000 + P), USR is Illegal function call and its
+// routine isn't run (it would INC M%); after DEF SEG, it runs as before. A build whose USRFNP ignores SAVSEG runs it.
 TEST(usr_under_another_segment_is_refused)
 {
     CcpRig r;
@@ -2461,7 +2462,7 @@ TEST(usr_under_another_segment_is_refused)
               "20 POKE P,&HEE:POKE P+1,Q AND 255:POKE P+2,INT(Q/256):POKE P+3,&H60", // INC M% / RTS
               "30 DEF USR=P"});
     CHECK_EQ(command(r, "RUN"), std::string());
-    CHECK_EQ(command(r, "DEF SEG=&H100:X=USR(0)"), std::string("Illegal function call\r\n"));
+    CHECK_EQ(command(r, "DEF SEG=&HC00:X=USR(0)"), std::string("Illegal function call\r\n"));
     CHECK_EQ(command(r, "PRINT M%"), std::string(" 0 \r\n"));
     CHECK_EQ(command(r, "DEF SEG:X=USR(0):PRINT M%"), std::string(" 1 \r\n"));
 }
@@ -2716,6 +2717,28 @@ TEST(calls_passes_offset_and_segment)
         CHECK_EQ(got[2 + 2 * i], 0L);
     }
 }
+
+// G3c (7g; question 5, the plan's review R9): USR takes CALL's address rule, DEF SEG's segment x 16 + DEF USR's offset,
+// the 20-bit address, run where it is the CPU's own: under DEF SEG=&H100 a routine at VARPTR's address named by the
+// offset 4,096 less runs (INC M%), and under DEF SEG=&HFFFF by 16 more (wrapping at 1 MB); a routine named in segment 0
+// at $C800 (GW-BASIC's own banked window, the home block) is Illegal function call, as one under DEF SEG=&HC00 is
+// (T11). Guards a USR that runs the wrong address. Seen failing with 7c's rule, segment 0 alone (the first USR
+// Illegal function call).
+TEST(usr_runs_where_def_seg_names_the_cpu_s_own)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    start(r);
+    enter(r, {"10 X=0:M%=0:Q=VARPTR(M%):DIM A%(3):P=VARPTR(A%(0))",
+              "20 POKE P,&HEE:POKE P+1,Q AND 255:POKE P+2,INT(Q/256):POKE P+3,&H60", // INC M% / RTS
+              "30 DEF USR=P-4096:DEF USR1=P+16:DEF USR2=&HC800"});
+    CHECK_EQ(command(r, "RUN"), std::string());
+    CHECK_EQ(command(r, "DEF SEG=&H100:X=USR(0):DEF SEG:PRINT M%"), std::string(" 1 \r\n"));
+    CHECK_EQ(command(r, "DEF SEG=&HFFFF:X=USR1(0):DEF SEG:PRINT M%"), std::string(" 2 \r\n"));
+    CHECK_EQ(command(r, "X=USR2(0)"), std::string("Illegal function call\r\n"));
+    CHECK_EQ(command(r, "PRINT M%"), std::string(" 2 \r\n"));
+}
+
 
 // PEEK's cost on each route (7c's tail, measured for hw/oodos.md): the cycles from FUNDSP's F_PEEK to LABBCK (the
 // function's return), the argument already evaluated: segment 0 below $C000 (one far call, to P1), bank 9 through

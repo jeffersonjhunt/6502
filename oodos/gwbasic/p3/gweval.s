@@ -172,12 +172,14 @@ PRODIR:         PHP
 ; the routine USR n was DEFined at: $FFFF, never DEFined, is Illegal function
 ; call. A string argument is freed first (FREFAC), as the 8086 does.
 ;
-; The routine must be in segment 0, the TPA (hw/oodos.md's OEM table: CALL
-; and USR, "any other segment refused": code in a block is GW-BASIC's own),
-; so under any other DEF SEG USR is Illegal function call and nothing is
-; called (7c's tail; the 8086 far calls SAVSEG:address). The port's
-; convention (the 8086's, in the 6502's terms), for the owner to confirm: the
-; routine is called by JSR, with
+; The routine's address is CALL's (p8/call.s; 7g's G3c, question 5): DEF
+; SEG's segment x 16 + DEF USR's offset, the 20-bit address PEEK takes,
+; wrapping at 1 MB; it runs only where that is the CPU's own, below $0C000,
+; by a JSR to its low 16 bits; anything else is Illegal function call and
+; nothing is called (code in a block is GW-BASIC's own; 7c's tail took
+; segment 0 alone; the 8086 far calls SAVSEG:address). The port's
+; convention (the 8086's, in the 6502's terms): the routine is called by
+; JSR, with
 ;
 ;   A         VALTYP: 2 integer, 3 string, 4 single, 8 double (the 8086's AL)
 ;   X         #FACLO: the FAC's zero page address (the 8086's BX = FACLO; a
@@ -187,9 +189,11 @@ PRODIR:         PHP
 ;
 ; and returns by RTS with its result in the FAC (FACLO on, or DFACL for a
 ; double) and VALTYP. The text pointer is kept on the 6502's stack meanwhile,
-; as the 8086 keeps BX on its own (POPHRT), so a routine may use any of the
-; zero page but GW-BASIC's stacks' pointers (SSP) and the FAC's neighbours it
-; returns in.
+; as the 8086 keeps BX on its own (POPHRT). As CALL's routine (7g, the plan's
+; review R16), it may change A, X, Y and the flags, the pseudo-registers
+; ($00-$0F) and the FAC ($28-$30) and VALTYP it returns in; it keeps the rest
+; of $00-$EF, never touches $F0-$FF (the RSXs'), the windows or the vectors,
+; and returns with D clear and I as it found it.
 USRFNP:         JSR     PRODIR         ; not direct, if protected
                 JSR     SCNUSR         ; DX: USRTAB's entry
                 LDX     #RDL
@@ -207,9 +211,30 @@ USRFNP:         JSR     PRODIR         ; not direct, if protected
                 AND     RDL            ; $FFFF: never DEFined
                 CMP     #$FF
                 BEQ     @fc
-                LDA     SAVSEG         ; segment 0 only (7c's tail)
-                ORA     SAVSEG+1
-                BEQ     :+
+                LDA     SAVSEG         ; 7g: SAVSEG x 16 + DX (RCL, A, RCH: 24 bits),
+                STA     RCL            ; below $0C000, the CPU's own (CALL's rule);
+                STZ     RCH            ; DX its low 16 bits
+                LDA     SAVSEG+1
+                LDX     #4
+@s:             ASL     RCL
+                ROL     A
+                ROL     RCH
+                DEX
+                BNE     @s
+                TAX                    ; (C clear: RCH's bit 7 was 0)
+                LDA     RCL
+                ADC     RDL
+                STA     RDL
+                TXA
+                ADC     RDH
+                STA     RDH
+                LDA     RCH
+                ADC     #0
+                AND     #$0F           ; wrapping at 1 MB
+                BNE     @fc
+                LDA     RDH
+                CMP     #$C0
+                BCC     :+
 @fc:            JMP     FCERR
 :               LDA     TXTPTR+1       ; the text pointer, kept
                 PHA
