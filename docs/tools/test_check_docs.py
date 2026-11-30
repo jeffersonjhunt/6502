@@ -37,6 +37,8 @@ PG9 = "docs/oodos-programmers-guide/09-user-interface.md"
 PG6 = "docs/oodos-programmers-guide/06-program-formats.md"
 OOLIB = "oodos/include/oolib.inc"
 OOUI = "oodos/include/ooui.inc"
+VMEM = "oodos/include/vmem.inc"
+BIOSFN = "oodos/include/biosfn.inc"
 
 # An OOUI call's entry as its template has it (guard D3).
 UILOAD = """
@@ -136,7 +138,7 @@ def copy_tree(dest):
     ignore = shutil.ignore_patterns("build", "__pycache__")
     for d in ("docs", "hw", UTILS):
         shutil.copytree(os.path.join(REPO, d), os.path.join(dest, d), ignore=ignore)
-    for f in sorted({"AGENTS.md", "README.md", INC, OOLIB, OOUI, BP, CCP, SYSINC} | links_out(REPO)):
+    for f in sorted({"AGENTS.md", "README.md", INC, OOLIB, OOUI, VMEM, BIOSFN, BP, CCP, SYSINC} | links_out(REPO)):
         src = os.path.join(REPO, f)
         if os.path.isdir(src):
             os.makedirs(os.path.join(dest, f), exist_ok=True)  # a link to a directory: it need only exist
@@ -209,6 +211,17 @@ def ui_iface(root):
 def unlist(root, line):
     """A line taken off unwritten.txt, as a writer does when the entry or the name is written."""
     drop_line(root, UNWRITTEN, rf"^{re.escape(line)}\n")
+
+
+def coverage_adds_up(root, out):
+    """make coverage's lines for guard D4's names add up, with D3's calls, to the names the check counted: so no
+    call is counted twice, as a name in the books too."""
+    total = int(re.search(r"(\d+) include names", out).group(1))
+    calls = int(re.search(r"(\d+) OOUI calls", out).group(1))
+    lines = re.findall(r"^(\S+)'s names: (\d+) in the books, (\d+) to write$", out, re.M)
+    files = {f for f, _, _ in lines}
+    return ({"oodos.inc", "biosfn.inc", "oolib.inc", "vmem.inc", "ooui.inc"} <= files
+            and sum(int(a) + int(b) for _, a, b in lines) + calls == total)
 
 
 def drop_listings(root):
@@ -480,7 +493,7 @@ CASES = [
      lambda r: (append(r, PG6, "\nThe prefix is RSX_PREFIX_LEN bytes.\n"), unlist(r, "name-RSX_PREFIX_LEN")),
      "RSX_PREFIX_LEN isn't in the Programmer's Guide as a code span"),
     ("a listed name that no include defines (guard D4)",
-     lambda r: append(r, UNWRITTEN, "name-NO_SUCH\n"), "name-NO_SUCH names nothing in oodos.inc, oolib.inc or ooui.inc"),
+     lambda r: append(r, UNWRITTEN, "name-NO_SUCH\n"), "name-NO_SUCH names nothing in oodos.inc, oolib.inc, ooui.inc or the files they include"),
     ("a name listed twice (guard D4)",
      lambda r: append(r, UNWRITTEN, "name-UW_LEN\n"), "name-UW_LEN twice"),
     ("a private name and the include guard aren't asked for (guard D4)",
@@ -489,6 +502,30 @@ CASES = [
      lambda r: edit(r, OOLIB, ".endif", "        lda     #1\n.endif"), "can't read 'lda     #1'"),
     ("a name defined twice in an include (guard D4)",
      lambda r: edit(r, OOUI, ".endmacro\n\n.endif", ".endmacro\nUW_LEN          = 16\n.endif"), "UW_LEN twice"),
+    # Guard D4: the files the includes include, read under the includer's rule
+    ("a name of vmem.inc, through oolib.inc, nowhere in the Programmer's Guide and off the list (guard D4)",
+     lambda r: unlist(r, "name-VM_PROG"), "VM_PROG isn't in the Programmer's Guide as a code span"),
+    ("a member added to biosfn.inc's .enum, through oodos.inc (guard D4)",
+     lambda r: edit(r, BIOSFN, "        COUNT\n", "        COUNT\n        NEWONE\n"),
+     "BIOS::NEWONE isn't in the Programmer's Guide as a code span"),
+    ("an .enum member written as NAME::MEMBER and still on the list (guard D4)",
+     lambda r: append(r, PG6, "\nThe first is `BIOS::BOOT`.\n"),
+     "name-BIOS::BOOT is in the Programmer's Guide now: take it off the list"),
+    ("an .enum with no .endenum (guard D4)",
+     lambda r: edit(r, BIOSFN, ".endenum\n", ""), ".enum BIOS with no .endenum"),
+    ("an include from outside oodos/include (guard D4)",
+     lambda r: edit(r, OOLIB, '.include "vmem.inc"', '.include "../sys/sys.inc"'),
+     '.include "../sys/sys.inc": not a file in oodos/include'),
+    ("an include of a file that isn't there (guard D4)",
+     lambda r: edit(r, OOLIB, '.include "vmem.inc"', '.include "vmem.inc"\n.include "nosuch.inc"'),
+     '.include "nosuch.inc": not a file in oodos/include'),
+    ("a top-level .assert in an include (guard D4)",
+     lambda r: edit(r, OOLIB, '.include "vmem.inc"', '.include "vmem.inc"\n.assert 1 = 1, error, "one"'), None),
+    ("a .define with arguments is its name (guard D4)",
+     lambda r: edit(r, OOLIB, '.include "vmem.inc"', '.include "vmem.inc"\n.define OO_MAX(a, b) ((a) > (b))'),
+     "OO_MAX isn't in the Programmer's Guide as a code span, and name-OO_MAX isn't"),
+    ("make coverage's names add up, D3's calls apart (guard D4)",
+     lambda r: None, coverage_adds_up, ("--coverage",)),
     # Guard D5: OOUI's version
     ("chapter 9's UI_IFACE behind ooui.inc's (guard D5)",
      lambda r: edit_re(r, PG9, r"\*\*The current `UI_IFACE` is \d+\*\*",
@@ -510,19 +547,23 @@ CASES = [
 def main():
     failed = 0
     with tempfile.TemporaryDirectory(prefix="check_docs.") as tmp:
-        for i, (name, breaks, want) in enumerate(CASES):
+        for i, (name, breaks, want, *args) in enumerate(CASES):
             root = os.path.join(tmp, str(i))
             copy_tree(root)
             breaks(root)
-            code, out = run(root)
-            if want is None:
+            code, out = run(root, *(args[0] if args else ()))
+            if callable(want):  # a check of what it printed, the copy as it is
+                ok = code == 0 and want(root, out)
+            elif want is None:
                 ok = code == 0 and "check_docs: OK" in out
             else:
                 ok = code == 1 and want in out
             print(f"{'ok  ' if ok else 'FAIL'} {name}")
             if not ok:
                 failed += 1
-                print(f"     exit {code}; wanted {'a pass' if want is None else repr(want)}; it said:")
+                wanted = ("a pass" if want is None else want.__doc__.split(":")[0].strip() if callable(want)
+                          else repr(want))
+                print(f"     exit {code}; wanted {wanted}; it said:")
                 print("     " + out.strip().replace("\n", "\n     "))
             shutil.rmtree(root)
     print(f"test_check_docs: {len(CASES)} cases, {failed} failed")

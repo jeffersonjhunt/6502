@@ -9,10 +9,11 @@
 # anchors are OOUI's calls, the ui_ names on oodos/include/ooui.inc's .global lines (guard D3),
 # whose entries go in the Programmer's Guide's chapter 9.
 #
-# The name- lines are guard D4's: each a name oodos.inc, oolib.inc or ooui.inc defines that the
-# Programmer's Guide doesn't name yet in a code span (ooui.inc's, in chapter 9). check_docs.py
-# says which names it takes (Check.inc_names); a name-NAME the books name now, or that no
-# include defines, fails, so this list only shrinks too.
+# The name- lines are guard D4's: each a name oodos.inc, oolib.inc or ooui.inc defines, or a
+# file of oodos/include they include (biosfn.inc, vmem.inc), that the Programmer's Guide doesn't
+# name yet in a code span (ooui.inc's, in chapter 9). check_docs.py says which names it takes
+# (Check.inc_names); a name-NAME the books name now, or that no include defines, fails, so this
+# list only shrinks too.
 
 # Commands with the RSXs (phase 5)
 
@@ -86,6 +87,37 @@ name-SR_OPS
 name-SR_PORTS
 name-SL_6BITS
 name-SL_7BITS
+
+# biosfn.inc's names, through oodos.inc: function 50's .enum BIOS, as BIOS::NAME (branch C)
+name-BIOS::BOOT
+name-BIOS::CONST
+name-BIOS::CONIN
+name-BIOS::CONOUT
+name-BIOS::LIST
+name-BIOS::AUXOUT
+name-BIOS::AUXIN
+name-BIOS::HOME
+name-BIOS::SELDSK
+name-BIOS::SETTRK
+name-BIOS::SETSEC
+name-BIOS::SETDMA
+name-BIOS::READ
+name-BIOS::WRITE
+name-BIOS::LISTST
+name-BIOS::SECTRN
+name-BIOS::CONOST
+name-BIOS::AUXIST
+name-BIOS::AUXOST
+name-BIOS::DEVTBL
+name-BIOS::DEVINI
+name-BIOS::DRVTBL
+name-BIOS::MULTIO
+name-BIOS::FLUSH
+name-BIOS::MOVE
+name-BIOS::TIME
+name-BIOS::SELMEM
+name-BIOS::SETBNK
+name-BIOS::COUNT
 
 # oolib.inc's names: the .sid format, the asset format, playback, OOLIB's library (branch C)
 name-SID_LEN
@@ -173,6 +205,31 @@ name-PBS_MS
 name-PBS_UNDER
 name-PBL_BANDS
 name-PBL_VU
+
+# vmem.inc's names, through oolib.inc: card memory's layout, VM_ (branch C)
+name-VM_OODOS
+name-VM_PALETTE
+name-VM_FONT
+name-VM_TEXT
+name-VM_CONSOLE_END
+name-VM_PROG
+name-VM_PROG_END
+name-VM_APPLE
+name-VM_APPLE_END
+name-VM_PAGE
+name-VM_BANK
+name-VM_UNIT
+name-VM_PROG_PAGE
+name-VM_PROG_PAGES
+name-VM_PROG_BANKS
+name-VM_UNITS
+name-VM_SLOT
+name-VM_SLOT_BLOCK
+name-VM_SLOT_CPU
+name-VM_APERTURE
+name-VM_APER_E0
+name-VM_SLOT_H
+name-VM_SLOT_W1
 
 # ooui.inc's names: OOUI's records, events, errors and themes, in chapter 9 (branch B)
 name-UI_HOUSE

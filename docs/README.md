@@ -155,9 +155,12 @@ make -C docs index      # regenerate index/*.json
   Guide's chapter 9, anchored `ui-` and the name after `ui_`, and every `ui-` entry is one of them (guard D3);
 - every name that `oodos.inc`, `oolib.inc` and `ooui.inc` define is in the Programmer's Guide in a code span,
   ooui.inc's in chapter 9, the books' prose and tables, not a listing's fenced block (guard D4). The names are each
-  include's equates (`=`, `:=`, `.set`), labels, `.define`s, macros and `.global` names, outside a macro's body; not
-  its include guard, nor a name starting with `_`, which is the include's own; not ooui.inc's `ui_` calls, which are
-  D3's. A line in them that isn't one of those, a comment, `.ifndef`, `.endif` or `.include` fails;
+  include's equates (`=`, `:=`, `.set`), labels, `.define`s, macros, `.global` names and `.enum`s (a member as
+  `NAME::MEMBER`, as `BIOS::SELDSK`), outside a macro's body; not its include guard, nor a name starting with `_`,
+  which is the include's own; not ooui.inc's `ui_` calls, which are D3's. A file of `oodos/include` that one
+  includes is read too, under the includer's rule (oodos.inc's `biosfn.inc`, oolib.inc's `vmem.inc`); an
+  `.include` from anywhere else fails, and so does a line that isn't one of those, a comment, `.ifndef`, `.endif`
+  or `.assert`;
 - the Programmer's Guide's chapter 9 says the current OOUI interface version, on its line "**The current
   `UI_IFACE` is N**", as ooui.inc's `UI_IFACE` (guard D5).
 

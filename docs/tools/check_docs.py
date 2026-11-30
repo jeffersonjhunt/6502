@@ -71,7 +71,7 @@ MODULES = {0x6: "serial", 0x7: "storage", 0x8: "DMA", 0x9: "video", 0xA: "sound"
 ANCHOR_LINE = re.compile(r'^<a id="([^"]+)"></a>\s*$')
 ANCHOR_ANY = re.compile(r'<a\s+(?:id|name)="([^"]+)"')
 ENTRY_ID = re.compile(r"^(bdos-\d+|reg-[0-9a-f]{4}|util-[a-z0-9]+|ui-[a-z0-9]+)$")
-NAME_ID = re.compile(r"^name-([A-Za-z][A-Za-z0-9_]*)$")  # guard D4's lines in unwritten.txt
+NAME_ID = re.compile(r"^name-([A-Za-z_]\w*(?:::[A-Za-z_]\w*)?)$")  # guard D4's lines in unwritten.txt
 HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 LINK = re.compile(r"(?<!!)\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)|!\[[^\]]*\]\(([^)\s]+)\)")
 LISTING = re.compile(r"^<!--\s*listing:\s*(\S+?)(?::(\d+)-(\d+))?\s*-->\s*$")
@@ -208,22 +208,37 @@ class Check:
                                                f"or the '.byte 0' that ends it")
         return out
 
-    def inc_names(self, name):
-        """Guard D4's names in oodos/include/<name>, in order: {name: (line, kind)}. The rule: a name the file
-        defines or declares for a program, outside a macro's body, as
+    def inc_names(self, name, seen=None):
+        """Guard D4's names in oodos/include/<name> and the files it includes, in order: {name: (file, line,
+        kind)}. The rule: a name the file defines or declares for a program, outside a macro's body, as
           NAME = value, NAME := value, NAME .set value   an equate ("equate"),
           NAME:                                          a label ("label"),
-          .define NAME ...                               ("define"),
+          .define NAME ..., .define NAME(args) ...       ("define"),
           .macro NAME ...                                ("macro"),
           .global / .globalzp a, b, ...                  the library's names ("global"),
+          .enum NAME, its members to .endenum            NAME ("enum"), and each member as NAME::MEMBER ("member"),
         less its include guard (the name its first .ifndef tests) and a name starting with _, which is the file's
-        own (_UI_REC, _UI_N). .ifndef, .endif and .include are passed over; any other line that isn't blank or a
-        comment fails, so nothing is passed over unread."""
-        path = os.path.join(self.root, "oodos", "include", name)
-        out, guard, macro = {}, None, False
+        own (_UI_REC, _UI_N). An .include of another file in oodos/include is read the same way, its names under
+        the including file's rule (oolib.inc's vmem.inc, oodos.inc's biosfn.inc); one from anywhere else fails.
+        .ifndef, .endif and .assert are passed over; any other line that isn't blank or a comment fails, so nothing
+        is passed over unread."""
+        incdir = os.path.join(self.root, "oodos", "include")
+        path = os.path.join(incdir, name)
+        seen = set() if seen is None else seen
+        out, guard, macro, enum = {}, None, False, None
         if not os.path.isfile(path):
             self.fail(self.rel(path), "missing")
             return out
+        seen.add(os.path.normpath(path))
+
+        def add(nm, n, kind):
+            if nm == guard or nm.startswith("_"):
+                return
+            if nm in out:
+                self.fail(f"{self.rel(path)}:{n}", f"{nm} twice ({out[nm][0]}:{out[nm][1]})")
+                return
+            out[nm] = (self.rel(path), n, kind)
+
         for n, line in enumerate(self.read(path).splitlines(), 1):
             body = line.split(";", 1)[0].rstrip()
             where = f"{self.rel(path)}:{n}"
@@ -238,10 +253,37 @@ class Check:
                 continue
             elif macro or not body.strip():
                 continue
+            elif enum is not None:
+                if re.match(r"^\s*\.endenum\s*$", body):
+                    enum = None
+                    continue
+                m = re.match(r"^\s+([A-Za-z_]\w*)\s*(=.*)?$", body)
+                if not m:
+                    self.fail(where, f"can't read '{body.strip()}' in .enum {enum} (guard D4)")
+                    continue
+                found = [(f"{enum}::{m.group(1)}", "member")]
+            elif re.match(r"^\.enum\s+[A-Za-z_]\w*\s*$", body):
+                enum = body.split()[1]
+                found = [(enum, "enum")]
             elif re.match(r"^\.ifndef\s+\w+\s*$", body):
                 guard = guard or body.split()[1]
                 continue
-            elif re.match(r"^\.(endif|include\s+\"[^\"]+\")\s*$", body):
+            elif re.match(r"^\.endif\s*$", body) or re.match(r"^\s*\.assert\b", body):
+                continue
+            elif re.match(r'^\.include\s+"[^"]+"\s*$', body):
+                file = body.split('"')[1]
+                sub = os.path.normpath(os.path.join(incdir, file))
+                if os.path.dirname(sub) != os.path.normpath(incdir) or not os.path.isfile(sub):
+                    self.fail(where, f".include \"{file}\": not a file in oodos/include, whose names guard D4 "
+                                     f"reads (guard D4)")
+                    continue
+                if sub in seen:
+                    continue
+                for nm, (f, k, kind) in self.inc_names(os.path.basename(sub), seen).items():
+                    if nm in out:
+                        self.fail(f"{f}:{k}", f"{nm} twice ({out[nm][0]}:{out[nm][1]})")
+                    else:
+                        out[nm] = (f, k, kind)
                 continue
             elif re.match(r"^\.global(zp)?\s", body):
                 found = []
@@ -252,22 +294,19 @@ class Check:
                         continue
                     found.append((t, "global"))
             elif re.match(r"^\.define\s+[A-Za-z_]\w*", body):
-                found = [(body.split()[1], "define")]
+                found = [(re.match(r"^\.define\s+([A-Za-z_]\w*)", body).group(1), "define")]
             elif re.match(r"^[A-Za-z_]\w*\s*(=|:=|\.set\b)", body):
                 found = [(re.match(r"^\w+", body).group(0), "equate")]
             elif re.match(r"^[A-Za-z_]\w*:(\s|$)", body):
                 found = [(body.split(":", 1)[0], "label")]
             else:
                 self.fail(where, f"can't read '{body.strip()}': not a name's definition, a .global line, a macro, "
-                                 f".ifndef, .endif or .include (guard D4)")
+                                 f"an .enum, .ifndef, .endif, .assert or .include (guard D4)")
                 continue
             for nm, kind in found:
-                if nm == guard or nm.startswith("_"):
-                    continue
-                if nm in out:
-                    self.fail(where, f"{nm} twice (line {out[nm][0]})")
-                    continue
-                out[nm] = (n, kind)
+                add(nm, n, kind)
+        if enum is not None:
+            self.fail(self.rel(path), f".enum {enum} with no .endenum (guard D4)")
         return out
 
     # ---- the books --------------------------------------------------------------------------
@@ -409,7 +448,7 @@ class Check:
         self.commands = commands
         self.names = {inc: self.inc_names(inc) for inc, _ in NAME_INCS}
         # Guard D3: OOUI's calls, the ui_ names on ooui.inc's .global lines
-        self.calls = {f"ui-{n[3:]}": n for n, (_, kind) in self.names["ooui.inc"].items()
+        self.calls = {f"ui-{n[3:]}": n for n, (_, _, kind) in self.names["ooui.inc"].items()
                       if kind == "global" and n.startswith("ui_")}
         templates = self.templates()
         files = self.md_files()
@@ -455,7 +494,7 @@ class Check:
             elif anchor not in expected:
                 self.fail(f"docs/tools/unwritten.txt:{n}", f"{anchor} names nothing in the sources")
         self.counts["unwritten"] = len(unwritten)
-        self.names_in_books(files, unnamed)
+        self.d4 = self.names_in_books(files, unnamed)
         self.counts["unnamed"] = len(unnamed)
 
         self.links_and_listings(files)
@@ -475,9 +514,13 @@ class Check:
                     print("  written: " + " ".join(done))
                 if todo:
                     print("  to write: " + " ".join(todo))
-            for inc, _ in NAME_INCS:
-                todo = [n for n in self.names[inc] if n in unnamed]
-                print(f"{inc}'s names: {len(self.names[inc]) - len(todo)} in the books, {len(todo)} to write")
+            # Guard D4's names by the file that defines them; ooui.inc's ui_ calls are D3's, counted above
+            by_file = {}
+            for nm, (_, _, there, file) in self.d4.items():
+                by_file.setdefault(file, []).append((nm, there))
+            for file, names in by_file.items():
+                todo = [nm for nm, there in names if not there]
+                print(f"{os.path.basename(file)}'s names: {len(names) - len(todo)} in the books, {len(todo)} to write")
                 if todo:
                     print("  to write: " + " ".join(todo))
         return self.report()
@@ -490,6 +533,7 @@ class Check:
             if not code:
                 for span in re.findall(r"`([^`]+)`", line):
                     out |= set(re.findall(r"[A-Za-z_]\w*", span))
+                    out |= set(re.findall(r"[A-Za-z_]\w*::[A-Za-z_]\w*", span))  # an .enum's member, BIOS::SELDSK
         return out
 
     def names_in_books(self, files, unnamed):
@@ -507,18 +551,18 @@ class Check:
         for inc, where in NAME_INCS:
             have = spans.get(where, set()) if where else everywhere
             book = f"the Programmer's Guide's {where}" if where else "the Programmer's Guide"
-            for nm, (n, _) in self.names[inc].items():
+            for nm, (file, n, _) in self.names[inc].items():
                 if inc == "ooui.inc" and self.calls.get(f"ui-{nm[3:]}") == nm:
                     continue
-                names.setdefault(nm, (inc, book, nm in have, n))
-        for nm, (inc, book, there, n) in names.items():
+                names.setdefault(nm, (f"{file}:{n}", book, nm in have, file))
+        for nm, (where, book, there, _) in names.items():
             if not there and nm not in unnamed:
-                self.fail(f"oodos/include/{inc}:{n}", f"{nm} isn't in {book} as a code span, and name-{nm} isn't in "
-                                                      f"docs/tools/unwritten.txt (guard D4)")
+                self.fail(where, f"{nm} isn't in {book} as a code span, and name-{nm} isn't in "
+                                 f"docs/tools/unwritten.txt (guard D4)")
         for nm, n in sorted(unnamed.items(), key=lambda kv: kv[1]):
             if nm not in names:
-                self.fail(f"docs/tools/unwritten.txt:{n}", f"name-{nm} names nothing in oodos.inc, oolib.inc or "
-                                                           f"ooui.inc (guard D4)")
+                self.fail(f"docs/tools/unwritten.txt:{n}", f"name-{nm} names nothing in oodos.inc, oolib.inc, "
+                                                           f"ooui.inc or the files they include (guard D4)")
             elif names[nm][2]:
                 self.fail(f"docs/tools/unwritten.txt:{n}", f"name-{nm} is in {names[nm][1]} now: take it off the "
                                                            f"list (guard D4)")
@@ -934,7 +978,7 @@ class Check:
                               "documented": e is not None, "anchor": e["id"] if e else None, "file": where(e),
                               "status": e.get("status") if e else None})
         calls = []
-        for anchor, name in sorted(self.calls.items(), key=lambda kv: self.names["ooui.inc"][kv[1]][0]):
+        for anchor, name in sorted(self.calls.items(), key=lambda kv: self.names["ooui.inc"][kv[1]][1]):
             e = written.get(anchor)
             calls.append({"name": name, "documented": e is not None, "anchor": e["id"] if e else None,
                           "file": where(e), "since": e.get("since") if e else None,
