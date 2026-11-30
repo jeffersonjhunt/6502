@@ -74,7 +74,7 @@ In the console, what needs the screen or its keyboard is `Advanced feature`: SCR
 for the screen, KEY and KEY(n), LCOPY, the graphics (PSET, PRESET, LINE, CIRCLE, PAINT, DRAW, GET and PUT of the
 screen, VIEW, WINDOW), SOUND, PLAY and PLAY(n), STICK and STRIG. POS is Illegal function call; POINT, PMAP and
 `SCREEN(` are Syntax error, and CSRLIN is read as a variable's name. The rest is as on the screen: files, devices,
-COM1: and COM2: (below), DEF SEG, CALL, TIMER and ON TIMER, DATE$ and TIME$, BEEP, and
+COM1: and COM2: ([below](#com1-com2-and-lpt1)), DEF SEG, CALL, TIMER and ON TIMER, DATE$ and TIME$, BEEP, and
 PEN. ON PLAY(n) and ON STRIG(n) take their line, but never trap.
 
 ## The screen
@@ -191,3 +191,94 @@ PSET, PRESET, POINT, LINE, CIRCLE, PAINT, DRAW, GET, PUT, VIEW, WINDOW and PMAP 
   `PUT (x,y),array,` with a comma and no action is Syntax error.
 - **PEN:** the OO-1 has no light pen. PEN ON, OFF and STOP are taken, ON PEN's line too, but it never traps; PEN(n)
   is Illegal function call unless PEN is ON, and then 0 (pp. 247-249).
+
+## Sound
+
+SOUND, PLAY and BEEP play on the sound card's tone generator, one voice, as a PC's one speaker (pp. 10, 250-255,
+323-325). With no sound card, SOUND and PLAY are Illegal function call.
+
+- **SOUND's** frequency is 37 to 32,767 Hz; past 20,000 Hz the note is a rest. Its length, .0015 to 65,535, is in
+  the PC's clock ticks, 18.2 a second, taken as 54,925 microseconds each.
+- **PLAY** is the manual's language; P0 is Illegal function call, as are the numbers past each command's range.
+  MN and MS shorten a note within its length rather than adding a pause after it.
+- **In MF** (music foreground) a PLAY or SOUND ends as its last note starts to sound. **In MB** (background) the
+  program goes on while up to 32 notes wait. **PLAY(n)** is the notes waiting with the one sounding, 32 at most,
+  and 0 in MF. **ON PLAY(n)** traps as that count falls from n to n - 1.
+- **BEEP**, and PRINT CHR$(7), sound 800 Hz for a quarter of a second at once, over any music, and the program
+  waits for it.
+- STOP and END leave background music playing, for CONT; ^C stops it, and so do RUN and SYSTEM.
+
+## The keyboard, the controllers and the clock
+
+On its own screen GW-BASIC reads the USB keyboard as a PC's, with a US layout:
+
+- **INKEY$** gives the PC's codes (Appendix D, D-6 to D-7): a character, or CHR$(0) and a scan code for the keys
+  with none (the cursor keys, Home, End, Ins, Del, Page Up and Down, F1 to F10 with Shift, Ctrl and Alt, Alt with a
+  letter, a digit, - or =). Alt with the keypad's digits doesn't type a character's code: the keypad gives its
+  digits.
+- **Caps Lock** is on when GW-BASIC starts, and its light shows it. A key held repeats after half a second, 30
+  times a second.
+- **The function keys** F1 to F10 type their texts (KEY, pp. 142-147) as they are pressed; a text that doesn't fit
+  what is waiting to be read is dropped whole, and a key with no text gives its code. With Shift, Ctrl or Alt they
+  give their codes. Alt with a letter
+  gives its code, not a BASIC word.
+- **The editor** is the PC's full-screen one, Esc clearing the line.
+- **KEY 15 to 20** (pp. 142-148, E-1) trap the key and shift state they are given; Num Lock is ignored, as the
+  OO-1's keypad always gives digits. ^C is never one of them.
+- **^C breaks** a program, as Ctrl-Break does on a PC. The Pause (Break) key isn't GW-BASIC's: it goes to the ROM's
+  monitor, as everywhere under OODOS, so it can stop a GW-BASIC that has hung.
+- **STICK** (p. 329) reads the game port's controllers from 0 to 255 on each axis, where a PC's joystick reads
+  about 1 to 200. **STRIG** (pp. 334-336) reads their buttons, as the manual says.
+
+**TIMER** (p. 344) is the seconds since midnight to the millisecond, so the difference of two TIMERs is the time
+between them. The first TIMER of a session waits for the clock's next second, up to a second, to take its base.
+**DATE$** (p. 57) takes only the years 2000 to 2099, in four digits; the manual's 1980 to 1999, and a year of two
+digits, are Illegal function call, as the OO-1's clock holds no other. Setting **TIME$** or DATE$ sets the
+clock's seconds to 0 (pp. 342-343).
+
+## Files and drives
+
+Files are OODOS's: drives A: to P:, names of 8 characters and a type of 3, in the current user number
+([chapter 3](03-drives-and-files.md)). A name with no type gets `.BAS` where the manual says so (LOAD, SAVE, RUN,
+CHAIN, MERGE, BLOAD, BSAVE). Up to three files are open at once, #1 to #3.
+
+- **A name too long:** one of more than 8 characters with no type runs on into the type (`ABCDEFGHI` is
+  `ABCDEFGH.I`); a long name with a type is Bad file name.
+- **SYS files** (SET's `[SYS]`) are left alone: FILES doesn't list them, KILL and NAME don't find them, and OPEN
+  for input says File not found, for output Path/file access error.
+- **FILES** (p. 102) prints a heading, the drive's root as `A:\` (OODOS has no directories), the names, then the
+  bytes free on the drive.
+- **CHDIR, MKDIR and RMDIR** (pp. 23, 189, 301): there are no directories. CHDIR to `\`, `.` or `""` is done;
+  any other CHDIR, and RMDIR, is Path not found; MKDIR is Path/file access error.
+- **Records.** A random file's LEN is 1 to /S:'s value; its records are 1 to 16,777,215 (pp. 113, 279), but a
+  file's bytes can't pass 32 MB, and a drive fills long before: Disk full at the drive's size, 8 MB or 32 MB. LOF
+  (p. 175) is the file's length in bytes, OODOS keeping each file's count of bytes in its last record.
+- **APPEND** adds after the file's last byte, as that count says.
+- **ERDEV and ERDEV$** (pp. 91-93): ERDEV is the code of OODOS's last physical error (1 to 9,
+  [the Programmer's Guide, appendix A](../oodos-programmers-guide/appendix-a-errors.md#physical-errors)) and ERDEV$
+  the drive it was on, `A:` to `P:`; 0 and "" before any.
+
+## COM1, COM2 and LPT1
+
+`COM1:` and `COM2:` are the serial card's two ports, TTY and TTY2 to OODOS ([DEVICE](05-utilities.md#util-device)),
+and `LPT1:` is its printer port, LST:.
+
+- **OPEN "COM1:..."** (pp. 226-231, C-1 to C-9) sets the port's line from its options, as the manual says: a plain
+  `OPEN "COM1:" AS #1` is 300 baud, 7 data bits, even parity, 1 stop bit. The speeds are 75, 110, 150, 300, 600,
+  1200, 1800, 2400, 4800, 9600 and 19200; any other is Bad file name. 4 data bits, and 1.5 stop bits with 6 to 8
+  data bits, are Illegal function call (the card can't give them). PE is Bad file name (not in this release), and
+  so is a CS, DS or CD time past 65,535.
+- **While COM1: is open, the serial line isn't the console's:** TTY is out of CON: until the CLOSE, so what comes on
+  the line is the program's. Where that would leave CON: with no device (CON: on TTY alone, as GW-BASIC in the
+  console has it), OPEN "COM1:" is Device unavailable. COM2: likewise takes TTY2 out of CON:.
+- **What comes in waits** in OODOS's buffer, 255 bytes a port, while the program is busy. LOC is the bytes waiting,
+  LOF the room left.
+- **ON COM(n)** traps when bytes arrive, not while they wait: a trap taken and returned from, with bytes still
+  waiting, doesn't trap again until more come. A burst of exactly 256 bytes between two statements isn't seen, and
+  with the trap on before the OPEN, the bytes that come as the line is set up aren't trapped until more come.
+- **An error on the line** (bytes lost, framing, a break) is raised within 16 bytes of it, and the bad byte isn't
+  marked; parity errors aren't looked for. A line (CTS, DSR or CD) lost between two writes isn't seen as Device fault:
+  the next write waits for it, then gives Device timeout.
+- **LPT1:**, LPRINT and LLIST go to LST:. While a printer is busy GW-BASIC waits; with none connected, what is sent
+  is dropped. LPOS(0) and LPOS(1) are LPT1:'s position (p. 178); LPT2: and LPT3: aren't there (their LPOS is 1, and
+  OPEN is Device unavailable).
