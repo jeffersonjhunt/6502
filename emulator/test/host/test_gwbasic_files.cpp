@@ -2552,7 +2552,7 @@ TEST(call_passes_each_variable_s_address_in_order)
 // the I/O page's), &H8000 (bank 8), &H9000 (bank 9) and &HBFF ($0C000 exactly), and at $C800 under segment 0
 // (GW-BASIC's own banked window: the home block), each Illegal function call with the routine's M% as it was; after
 // DEF SEG it runs. Guards a CALL that jumps into the I/O page, GW-BASIC's blocks or another bank's addresses. Seen
-// failing with the $C000 test left out (DEF SEG=&HC00:CALL N jumped into the I/O page: no Ok).
+// failing with the $C000 test left out (DEF SEG=&HC00:CALL N ran the I/O page's bytes as code, no error).
 TEST(call_refuses_past_the_cpu_s_own)
 {
     CcpRig r;
@@ -2678,6 +2678,43 @@ TEST(call_costs_are_recorded)
     CHECK(c0 > 100 && c0 < 20000);
     CHECK(c3 > c0 && c3 < 40000);
     CHECK(b0 > 10 && b0 < 2000);
+}
+
+// G3b (7g; CALL86.ASM's CALLSL): CALLS is CALL with 4-byte entries, the offset and then the segment, which is 0 on the
+// OO-1 (every variable in segment 0): the same routine, the same variables, the entries' words address, 0, address,
+// 0. Guards a CALLS routine that steps through its list by 4 and reads garbage. Seen failing with CALLS's entries 2
+// bytes (CALL's).
+TEST(calls_passes_offset_and_segment)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    start(r);
+    enter(r, {"10 CLEAR ,&HA000:X%=5:Y!=1.5:Z#=2:S$=\"HELLO\":H=&HA000:D=0:E=0:I=0:K=0:DIM A%(15),R%(15)",
+              "20 D=VARPTR(R%(0)):E=D+2:FOR I=0 TO 17:READ K:POKE H+I,K:NEXT",
+              "30 POKE H+5,D-256*INT(D/256):POKE H+6,INT(D/256):POKE H+12,E-256*INT(E/256):POKE H+13,INT(E/256)",
+              "40 DATA 134,0,132,1,141,0,0,160,19,177,0,153,0,0,136,16,248,96",
+              "50 CALLS H(X%,Y!,Z#,S$,A%(2))",
+              "60 FOR I=0 TO 10:PRINT R%(I);:NEXT:PRINT",
+              "70 PRINT VARPTR(X%);VARPTR(Y!);VARPTR(Z#);VARPTR(S$);VARPTR(A%(2))"});
+    const std::string out = command(r, "RUN");
+    std::istringstream s(out);
+    std::vector<long> got, want;
+    std::string l1, l2;
+    std::getline(s, l1);
+    std::getline(s, l2);
+    for (std::istringstream a(l1); a.good();)
+        if (long v; a >> v)
+            got.push_back(v);
+    for (std::istringstream a(l2); a.good();)
+        if (long v; a >> v)
+            want.push_back(v);
+    REQUIRE(got.size() == 11 && want.size() == 5);
+    CHECK_EQ(got[0], 5L);
+    for (size_t i = 0; i < 5; ++i)
+    {
+        CHECK_EQ(got[1 + 2 * i], want[i]);
+        CHECK_EQ(got[2 + 2 * i], 0L);
+    }
 }
 
 // PEEK's cost on each route (7c's tail, measured for hw/oodos.md): the cycles from FUNDSP's F_PEEK to LABBCK (the

@@ -1041,7 +1041,8 @@ TEST(extended_statements_dispatch_from_the_home_block_s_table)
     REQUIRE(r.ok);
     start(r);
     CHECK_EQ(command(r, "IOCTL 1,\"x\""), std::string("Advanced feature\r\n")); // the source's (7f, E1: was PLAY's)
-    CHECK_EQ(command(r, "CALLS 0"), std::string("Advanced feature\r\n"));    // the last, 7g's
+    CHECK_EQ(command(r, "DEF SEG=&HC00:CALLS A"), std::string("Illegal function call\r\n")); // the last (7g: CALLS's
+                                                                                             // address rule, R8)
     enter(r, {"10 PRINT \"a\";", "20 DRAW \"U1\"", "30 PRINT \"b\""});    // 7e's
     CHECK_EQ(command(r, "RUN"), std::string("a\r\nAdvanced feature in 20\r\n"));
     enter(r, {"20 SYSTEM"});

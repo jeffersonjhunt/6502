@@ -337,7 +337,7 @@ STMDSX:         S       FILES          ; FILES
                 S       SNERR          ; PALETTE: the source's (GWSTS.ASM PALETE: JMP SNERR; dropped, the IBM spec's G13)
 .assert * - STMDSX = 2 * (LCOPY_XS - FILES_XS), error, "STMDSX: PALETTE before LCOPY"
                 S       LCOPY          ; LCOPY (p8/far3.s)
-                S       ADVERR         ; CALLS
+                S       CALLSL         ; CALLS (p8/call.s, 7g: CALL86.ASM's CALLSL)
 .assert * - STMDSX = 2 * NUMSTX, error, "STMDSX: one entry an extended statement"
 ; HSUM (7g): the poll's sum at HPOLL's last (above), right after STMDSX, so
 ; the resident NEWSTT reads it in W3 (gwbasic.inc's HOMSUM).
