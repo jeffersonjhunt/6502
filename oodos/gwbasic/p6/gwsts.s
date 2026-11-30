@@ -177,7 +177,7 @@ SWIDP:          BIT     SCRMOD
 ; 80 SCREEN 2, 25 rows only; the same mode, nothing. 7e5 (the owner's answer
 ; 4, the OO-1's): in SCREEN 10 and 11 the pair's other at the other width
 ; (80 in SCREEN 10 is SCREEN 11, 40 in 11 is 10), in SCREEN 12 80 alone,
-; their 30 rows only.
+; their 30 rows only. 7g (G2a): SCREEN 13 as SCREEN 12, 80 alone.
 SWIDTH:         LDA     GMOD
                 BEQ     @txt
                 LDX     #GMTILE        ; the pair: 1 and 2, 25 rows; or 10 and 11, 30
@@ -195,12 +195,11 @@ SWIDTH:         LDA     GMOD
                 CMP     #80
                 BNE     @bad
                 INX
-                CPY     #GMM12         ; SCREEN 12's 80: itself
-                BNE     @c
-                INX
+                CPY     #GMM12         ; SCREEN 12's and 13's 80: itself
+                BCS     @same
                 BRA     @c
-@w:             CPY     #GMM12         ; SCREEN 12's 40: none
-                BEQ     @bad
+@w:             CPY     #GMM12         ; SCREEN 12's and 13's 40: none
+                BCS     @bad
 @c:             CPX     GMOD
                 BEQ     @same
                 STX     NMODE
@@ -323,8 +322,9 @@ SCRNP:          JSR     PREGS          ; 7e5: the stub's GTPRMS
 GOFCER2:        JMP     FCERR
 
 ; SCRSTT (the OEM's): the mode (0, 1, 2; as it is if not given: 7e1; 3-9
-; and 13 on Illegal function call; 7e5: 10, 11 and 12 the OO-1's own, modes
-; 3-5, an OO-1 extension past the IBM manual's 0-2); the burst taken and
+; and 14 on Illegal function call; 7e5: 10, 11 and 12 the OO-1's own, modes
+; 3-5, an OO-1 extension past the IBM manual's 0-2; 7g: and 13, mode 6,
+; bitmap 640); the burst taken and
 ; passed over; the active page and the visual one, SCREEN 0's (a graphics
 ; mode has one, CGA's: 0 only). A change of mode (SMODE) sets the new one up
 ; (P5's GMODE: its page, its palette, layer 0) and the text for it: its
@@ -347,8 +347,8 @@ SCRSTT:         LDA     PCNT
                 SBC     #10 - GMM10
                 CMP     #GMM10
                 BCC     @bad           ; SCREEN 3-9: no such mode
-                CMP     #GMM12 + 1
-                BCS     @bad           ; 13 on
+                CMP     #GMM13 + 1
+                BCS     @bad           ; 14 on (7g: 13 the OO-1's)
                 TAX
 @m:             STX     NMODE
                 TXA
@@ -630,11 +630,12 @@ GMTILE          = 1                    ; the modes (P5's GMODEV)
 GMMONO          = 2
 GMM10           = 3                    ; 7e5: SCREEN 10, 11, 12
 GMM12           = 5
-MODEFG:         .byte   7, 3, 1, 15, 15, 1 ; by mode: the text's colour (the mode's last)
-MODEW:          .byte   0, 40, 80, 40, 80, 80 ; its width (0: the current one)
+GMM13           = 6                    ; 7g: SCREEN 13
+MODEFG:         .byte   7, 3, 1, 15, 15, 1, 15 ; by mode: the text's colour (the mode's last)
+MODEW:          .byte   0, 40, 80, 40, 80, 80, 80 ; its width (0: the current one)
 
 .segment "BRAM"
-GMOD:           .res    1              ; 7e1: the mode, 0-2 (7e5: 0-5), as P5's GMODEV
+GMOD:           .res    1              ; 7e1: the mode, 0-2 (7e5: 0-5; 7g: 0-6), as P5's GMODEV
 NMODE:          .res    1              ;   SCRSTT's and SWIDTH's new one
 KLEN:           .res    1              ; KEYLST's number
 KOFS:           .res    1              ; KEYLST's place

@@ -1039,9 +1039,9 @@ GRPINI:         JSR     GRPSIZ
 .segment "RODATA"
 ; 7e5: GCELL's, by mode from 1: the columns beside the picture, those over
 ; it, a cell's rows.
-GCOT:           .byte   0, 0, 4, 8, 0
-GCWT:           .byte   40, 80, 32, 64, 80
-GCHT:           .byte   8, 8, 8, 16, 16
+GCOT:           .byte   0, 0, 4, 8, 0, 0
+GCWT:           .byte   40, 80, 32, 64, 80, 80
+GCHT:           .byte   8, 8, 8, 16, 16, 16
 
 .segment "BRAM"
 GRPACX:         .res    2              ; the graphics cursor (the graphics accumulator)

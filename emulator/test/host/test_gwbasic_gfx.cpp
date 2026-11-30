@@ -3,7 +3,7 @@
  * @brief GW-BASIC's graphics, phases 7e1-7e5 (hw/oodos.md, "The plan, phase 7": block P5's SCREEN 1 and 2, PSET,
  *        PRESET, POINT, LINE with STEP, B and BF, COLOR, WIDTH and CLS on a graphics screen; 7e2's CIRCLE, PAINT and
  *        DRAW; 7e3's GET and PUT; 7e4's VIEW, WINDOW, PMAP, POINT(n), LINE's style and PAINT's tiles; 7e5's SCREEN
- *        10, 11 and 12, the OO-1's own modes), run from
+ *        10, 11 and 12, the OO-1's own modes; 7g's SCREEN 13, bitmap 640), run from
  *        OODOS's CCP on backplane.machine.
  * @copyright Copyright (c) 2024-2026 Jefferson J. Hunt (MIT)
  *
@@ -2285,13 +2285,15 @@ namespace
 {
     /// 7e5: the pixel at (x, y) as layer 0 shows it in the OO-1's modes: bitmap 256 (type 3, a byte a pixel, 256 a
     /// row), bitmap 512 (type 4, a nibble, the left high, 256 bytes a row), mono 640 x 480 (type 5, a bit, single rows
-    /// of 80 bytes); SCREEN 1's and 2's by pixel().
+    /// of 80 bytes); 7g, bitmap 640 (type 6, a byte a pixel, 1,024 a row); SCREEN 1's and 2's by pixel().
     int opix(CcpRig &r, unsigned x, unsigned y)
     {
         const uint8_t type = reg(r, L0 + L_CONFIG) & 7;
         const uint32_t map = reg16(r, L0 + L_MAP) * 256u;
         if (type == 3)
             return card(r, map + y * 256 + x);
+        if (type == 6)
+            return card(r, map + y * 1024 + x);
         if (type == 4)
         {
             const uint8_t b = card(r, map + y * 256 + x / 2);
@@ -2362,7 +2364,8 @@ namespace
 // PALBASE SCREEN 10's own palette (entries 0-15 the console's, 16 + 40r + 5g + b the 6 x 8 x 5 set by its levels
 // (v x 15 + n / 2) / n, 16 black and 255 white), GW-BASIC's for 11 and 12; the graphics cursor at (128,120),
 // (256,240) and (320,240) (POINT(0), POINT(1)); a change of mode clears the page, the same mode again keeps it;
-// SCREEN 0 after them 25 rows again (VSCROLL 440); SCREEN 10,,1, SCREEN 13 and SCREEN 9 Illegal function call.
+// SCREEN 0 after them 25 rows again (VSCROLL 440); SCREEN 10,,1, SCREEN 14 and SCREEN 9 Illegal function call (7g:
+// SCREEN 13 is bitmap 640's, G47, so 14 is the first mode past the OO-1's).
 // Guards a program's SCREEN 12 showing garbage, or nothing. Seen failing with GCONF's SCREEN 11 entry 3 (bitmap 256
 // shown for 11).
 TEST(oo1_modes_set_up_their_layers)
@@ -2418,7 +2421,7 @@ TEST(oo1_modes_set_up_their_layers)
     enter(r, "SCREEN 0", ms(800));
     CHECK_EQ(reg16(r, L0 + L_VSCROLL), 440);
     CHECK_EQ(reg(r, CTRL) & 0x04, 0);
-    for (const char *bad_mode : {"SCREEN 10,,1", "SCREEN 13", "SCREEN 9"})
+    for (const char *bad_mode : {"SCREEN 10,,1", "SCREEN 14", "SCREEN 9"})
     {
         enter(r, std::string("CLS:") + bad_mode, ms(800));
         CHECK(until_row(r, "Illegal function call", ms(500)) >= 0);
@@ -2860,6 +2863,204 @@ TEST(oo1_modes_def_seg_page)
         bad += lin(k) != pic[k];
     CHECK_EQ(bad, 0u);
     CHECK_EQ(last_row(r, "TXQ"), -1);
+}
+
+// --- 7g: SCREEN 13, bitmap 640 (the 7g plan's G2, question 4) ---------------------------------------------------------
+
+// G47 (7g, G2a): SCREEN 13 sets up bitmap 640: layer 0 type 6, unscrolled; layer 1 the text over it at 80 columns and
+// 30 rows, PALOFS 15 (entry 255, white, as SCREEN 10's text), both layers shown; PALBASE SCREEN 10's own palette (the
+// same pages); the graphics cursor at (320,240); POINT of (639,479) and (640,0) and (0,480) past it -1. The page is
+// 1,920 card pages: SCREEN 13 taken first, then 10, 11 and 12, each page's pages apart from its (a page sized less
+// would let the next mode's land inside it); a change of mode clears all 491,520 bytes, the 384 unshown bytes of each
+// row too, and the same mode again keeps the picture. Guards a SCREEN 13 program showing garbage, or drawing over
+// another mode's picture. Seen failing with GSIZE's SCREEN 13 entry 240 (SCREEN 10's).
+TEST(screen_13_sets_up_bitmap_640)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    REQUIRE(start(r) >= 0);
+    enter(r, "SCREEN 13:PRINT POINT(0);POINT(1);POINT(639,479);POINT(640,0);POINT(0,480)", ms(4000));
+    CHECK_EQ(reg(r, L0 + L_CONFIG) & 7, 6);
+    CHECK_EQ(reg16(r, L0 + L_VSCROLL), 0);
+    CHECK_EQ(reg(r, L1 + L_CONFIG) & 7, 0);
+    CHECK_EQ(reg16(r, L1 + L_VSCROLL), 0);
+    CHECK_EQ(reg(r, L1 + L_PALOFS), 15);
+    CHECK_EQ(reg(r, CTRL) & 0x07, 0x07);
+    CHECK(until_row(r, " 320  240  0 -1 -1", ms(500)) >= 0);
+    CHECK_EQ(columns(r), 80u);
+    const unsigned pal13 = reg16(r, PALBASE), m13 = reg16(r, L0 + L_MAP);
+    std::vector<std::pair<unsigned, unsigned>> pages = {{m13, 1920}}; // each mode's page: its first card page, its pages
+    for (const auto &[m, n] : {std::pair<const char *, unsigned>{"10", 240}, {"11", 480}, {"12", 150}})
+    {
+        enter(r, std::string("SCREEN ") + m, ms(3000));
+        pages.push_back({reg16(r, L0 + L_MAP), n});
+        if (std::string(m) == "10")
+            CHECK_EQ(reg16(r, PALBASE), pal13); // SCREEN 10's palette, the same pages
+    }
+    for (size_t i = 0; i < pages.size(); ++i)
+        for (size_t j = i + 1; j < pages.size(); ++j)
+        {
+            const bool apart = pages[i].first + pages[i].second <= pages[j].first ||
+                               pages[j].first + pages[j].second <= pages[i].first;
+            if (!apart)
+                std::printf("  pages %u+%u and %u+%u overlap\n", pages[i].first, pages[i].second, pages[j].first,
+                            pages[j].second);
+            CHECK(apart);
+        }
+    enter(r, "SCREEN 13:PSET (0,0),9:PSET (639,479),200:LINE (0,240)-(639,240),77", ms(4000));
+    CHECK_EQ(reg16(r, L0 + L_MAP), m13);
+    CHECK_EQ(opix(r, 0, 0), 9);
+    CHECK_EQ(opix(r, 639, 479), 200);
+    CHECK_EQ(opix(r, 320, 240), 77);
+    for (uint32_t k = 640; k < 1024; ++k) // the unshown bytes of row 0, by hand from outside
+        r.machine->video_card()->card_poke(m13 * 256u + k, 0x5A);
+    enter(r, "SCREEN 13", ms(1000)); // the same mode again: the picture stays
+    CHECK_EQ(opix(r, 639, 479), 200);
+    enter(r, "SCREEN 12:SCREEN 13", ms(6000));
+    unsigned left = 0;
+    for (uint32_t k = 0; k < 491520; ++k)
+        left += card(r, m13 * 256u + k) != 0;
+    CHECK_EQ(left, 0u);
+}
+
+// G48 (7g, G2a): SCREEN 13 draws as SCREEN 10 does (the plan's cross-check, gwbasic/gfx40 again: G40's subroutine in
+// colours 1-3 inside x 0-255 and y 0-199, drawn in SCREEN 10 and then in SCREEN 13): every pixel of the shared region
+// the same, the rest of SCREEN 13's 640 x 480 0. SCREEN 10's own drawing is G40's, checked against SCREEN 1's (G1:
+// PC-BASIC's). Guards a pixel off by one, or in the wrong colour, in SCREEN 13. Seen failing with CPATOF without
+// SCREEN 13 (every pixel drawn $FF, 7e5's U4 find again).
+TEST(screen_13_draws_as_screen_10_does)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    REQUIRE(start(r, "m:gwbasic m:gfx40", {"gfx40"}, ms(8000)) >= 0);
+    const std::string k3 = "K1=1:K2=2:K3=3:GOSUB 1000";
+    REQUIRE(run_fin(r, "SCREEN 10:" + k3));
+    const std::vector<int> s10 = snap(r, 256, 200);
+    unsigned lit = 0;
+    for (const int v : s10)
+        lit += v != 0;
+    CHECK(lit > 2000);
+    REQUIRE(run_fin(r, "SCREEN 13:" + k3, ms(60000)));
+    const std::vector<int> s13 = snap(r, 640, 480);
+    unsigned bad = 0, extra = 0;
+    for (unsigned y = 0; y < 480; ++y)
+        for (unsigned x = 0; x < 640; ++x)
+        {
+            const int v = s13[y * 640 + x];
+            if (x < 256 && y < 200)
+            {
+                if (v != s10[y * 256 + x] && ++bad <= 4)
+                    std::printf("  SCREEN 13 (%u,%u): %d, want %d\n", x, y, v, s10[y * 256 + x]);
+            }
+            else
+                extra += v != 0;
+        }
+    CHECK_EQ(bad, 0u);
+    CHECK_EQ(extra, 0u);
+}
+
+// G49 (7g, G2a): SCREEN 13 draws past row 255 and across its 30 banks (gwbasic/gfx42, as G41 in SCREEN 11 and 12): the
+// figure at y 120 and again 256 rows down, the same pixels; LINE (0,0)-(639,479) and (200,300)-(639,700) on the
+// test's own walk; the BF across row 256 filled, the BF below the screen nothing. Then single points by their card
+// byte (y x 1,024 + x from MAPBASE: 16 KB banks of 16 rows): (639,479) in bank 29, the page's last, (0,256) bank 16's
+// first, (383,255) bank 15's last row (the plan's review r1, R17), and nothing else lit. Guards SCREEN 13's lower
+// rows drawn over its upper ones, or past the card's bank 15 wrapped onto banks 0-13. Seen failing with (a) MAP13's
+// third byte y's high byte alone (rows 256 apart drawn on one), (b) NEWBNK keeping the bank's low 4 bits (banks 16-29
+// drawn on 0-13).
+TEST(screen_13_draws_past_row_255_and_bank_15)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    REQUIRE(start(r, "m:gwbasic m:gfx42", {"gfx42"}, ms(8000)) >= 0);
+    const int mx = 639;
+    const unsigned w = 640;
+    REQUIRE(run_fin(r, "SCREEN 13:MX=639:K=1:P=2:GOSUB 1000", ms(60000)));
+    const std::vector<int> a = snap(r, w, 480);
+    auto at = [&](int x, int y) { return a[static_cast<size_t>(y) * w + x]; };
+    unsigned bad = 0, lit = 0;
+    for (int y = 120; y <= 215; ++y)
+        for (int x = 0; x <= 120; ++x)
+        {
+            lit += at(x, y) != 0;
+            if (at(x, y) != at(x, y + 256) && ++bad <= 4)
+                std::printf("  SCREEN 13 (%d,%d) %d, 256 down %d\n", x, y, at(x, y), at(x, y + 256));
+        }
+    CHECK(lit > 300);
+    for (const auto &[px, py] : walk(0, 0, mx, 479))
+        bad += at(px, py) != 1;
+    for (const auto &[px, py] : walk(200, 300, mx, 700))
+        if (py <= 479)
+            bad += at(px, py) != 1;
+    for (int y = 250; y <= 262; ++y)
+        for (int x = 300; x <= 320; ++x)
+            bad += at(x, y) != 1;
+    for (int x = 10; x <= 50; ++x)
+        bad += at(x, 479) != 0;
+    CHECK_EQ(bad, 0u);
+    REQUIRE(run_fin(r, "CLS:PSET (639,479),29:PSET (0,256),16:PSET (383,255),15", ms(20000)));
+    const uint32_t map = reg16(r, L0 + L_MAP) * 256u;
+    const struct
+    {
+        unsigned x, y, bank;
+        int c;
+    } pts[] = {{639, 479, 29, 29}, {0, 256, 16, 16}, {383, 255, 15, 15}};
+    for (const auto &p : pts)
+    {
+        const uint32_t off = p.y * 1024u + p.x;
+        CHECK_EQ(off / 16384u, p.bank);
+        CHECK_EQ(static_cast<int>(card(r, map + off)), p.c);
+    }
+    unsigned others = 0;
+    for (uint32_t k = 0; k < 491520; ++k)
+        others += card(r, map + k) != 0;
+    CHECK_EQ(others, 3u);
+}
+
+// G50 (7g, G2a): the text and WIDTH in SCREEN 13 (question 4: 80 x 30, WIDTH 80 alone, COLOR [background]): the key
+// line on row 30, LOCATE 30 with it off, 31 Illegal function call; 80 columns, no columns beside the picture: SCREEN(
+// 0 for a cell with pixels (an 8 x 16 cell: (0,0) under row 1, (639,479) under row 30, column 80), a blank's 32;
+// WIDTH 80 keeps the mode and its picture, WIDTH 40 and WIDTH 80,25 Illegal function call; COLOR 1 sets entry 0 to
+// the CGA colour 1, a second parameter Illegal function call; CLS 1 the graphics alone, CLS 2 the text alone; SCREEN
+// 0 after it 25 rows again. Guards a SCREEN 13 program's WIDTH 40 dropping it into another mode, or its text
+// misplaced. Seen failing with SWIDTH taking 40 in SCREEN 13 (SCREEN 10 chosen).
+TEST(screen_13_text_and_width)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    REQUIRE(start(r) >= 0);
+    enter(r, "SCREEN 13:KEY ON", ms(4000));
+    CHECK_EQ(columns(r), 80u);
+    CHECK(line(r, 29).find("LIST") != std::string::npos);
+    enter(r, "KEY OFF:CLS:LOCATE 30,1:PRINT \"R30\";:LOCATE 5,1:PRINT \"AB\"", ms(4000));
+    CHECK_EQ(line(r, 29), std::string("R30"));
+    CHECK_EQ(line(r, 4).substr(0, 2), std::string("AB"));
+    enter(r, "LOCATE 31,1", ms(500));
+    CHECK(until_row(r, "Illegal function call", ms(500)) >= 0);
+    enter(r, "CLS:PSET (0,15),5:PSET (639,479),5:LOCATE 10,1:PRINT SCREEN(1,1);SCREEN(1,2);SCREEN(2,1);SCREEN(30,80)",
+          ms(4000));
+    CHECK_EQ(line(r, 9), std::string(" 0  32  32  0"));
+    enter(r, "CLS:COLOR 1", ms(4000));
+    CHECK_EQ(pentry(r, 0), 0x000Au);
+    enter(r, "CLS:COLOR 1,2", ms(4000));
+    CHECK(until_row(r, "Illegal function call", ms(500)) >= 0);
+    enter(r, "CLS:PSET (600,400),7:WIDTH 80", ms(4000));
+    CHECK_EQ(reg(r, L0 + L_CONFIG) & 7, 6);
+    CHECK_EQ(opix(r, 600, 400), 7);
+    for (const char *bad : {"WIDTH 40", "WIDTH 80,25"})
+    {
+        enter(r, std::string("CLS 2:") + bad, ms(800));
+        CHECK(until_row(r, "Illegal function call", ms(500)) >= 0);
+        CHECK_EQ(reg(r, L0 + L_CONFIG) & 7, 6);
+        CHECK_EQ(columns(r), 80u);
+    }
+    enter(r, "CLS:PSET (5,5),1:PRINT CHR$(81)+\"Z\":CLS 1", ms(4000));
+    CHECK_EQ(opix(r, 5, 5), 0);
+    CHECK(last_row(r, "QZ") >= 0);
+    enter(r, "PSET (5,5),1:CLS 2", ms(800));
+    CHECK_EQ(opix(r, 5, 5), 1);
+    CHECK_EQ(last_row(r, "QZ"), -1);
+    enter(r, "SCREEN 0", ms(1000));
+    CHECK_EQ(reg16(r, L0 + L_VSCROLL), 440);
 }
 
 int main()
