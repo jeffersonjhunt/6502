@@ -30,7 +30,8 @@
 ;             the function as FINGO has it: PEN(n) GWSTS.ASM's PENF, n 0-9,
 ;             the OEM's RDPEN reporting no pen (0; PEN(0) the trap's
 ;             request tested and cleared, TSTCEV), past 9 Illegal function
-;             call (7e4's answer 1); STICK(n) (STICKF, the OEM's RDSTIK on
+;             call (7e4's answer 1), and so with the pen off (7g's G6, F3:
+;             P3's PENTST); STICK(n) (STICKF, the OEM's RDSTIK on
 ;             EV_CTL): STICK(0) latches controllers 1 and 2's X and Y (0-255:
 ;             a digital stick 0, 128, 255) and gives 1's X, STICK(1)-(3) the
 ;             latched 1's Y, 2's X and Y, past 3 Illegal function call;
@@ -161,7 +162,9 @@ PLONP:          JSR     GWCNT
 
 ; PENF (GWSTS.ASM 1640): ONESUB's n, 0-9, else Illegal function call; PEN(0)
 ; the trap's request tested and cleared (TSTCEV), PEN(1)-(9) the OEM's RDPEN:
-; no pen, 0. As FUNDSP's: the argument in the FAC, the value back in it.
+; no pen, 0. OO-1 (7g's G6, F3; the manual's p. 248): with the pen off,
+; Illegal function call (P3's PENTST, which goes on to TSTCEV for PEN(0)).
+; As FUNDSP's: the argument in the FAC, the value back in it.
 JOYFP:          CPX     #2 * (PEN_FN - ONEFUN)
                 BNE     JOYSS          ; STICK, STRIG
                 JSR     CONINT
@@ -169,11 +172,8 @@ JOYFP:          CPX     #2 * (PEN_FN - ONEFUN)
                 BCS     @fc
                 STZ     RBL            ; RDPEN: 0
                 STZ     RBH
-                CMP     #0
-                BNE     :+
-                LDA     #PENOFF        ; PEN(0): TSTCEV's -1 or 0 in BX
-                FJSR    TSTCEV
-:               JMP     MAKINT
+                FJSR    PENTST         ; off: FC; PEN(0): TSTCEV's -1 or 0 in BX
+                JMP     MAKINT
 @fc:            JMP     FCERR
 
 ; STICKF, STRIGF (GWSTS.ASM 1771, 1813): console mode Advanced Feature.

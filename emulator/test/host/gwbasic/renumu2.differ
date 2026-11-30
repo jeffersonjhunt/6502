@@ -1,0 +1,44 @@
+# the IBM manual's p. 293 wording (7g's G6, F9; the owner's answer 4): RENUM's "Undefined line number n in m", where the 1983 source and PC-BASIC print "Undefined line n in m"
+Ok
+10 GOTO 30 &H28
+20 END
+30 PRINT "x"
+RENUM 100
+Ok
+LIST
+100 GOTO 120 &H28
+110 END
+120 PRINT "x"
+Ok
+NEW
+Ok
+10 GOTO 30 &H28
+40 PRINT "x"
+RENUM 100
+Undefined line number 30 in 10
+Ok
+LIST
+100 GOTO 30 &H28
+110 PRINT "x"
+Ok
+NEW
+Ok
+10 ON ERROR GOTO 30 &H28
+40 PRINT "x"
+RENUM 100
+Undefined line number 30 in 10
+Ok
+LIST
+100 ON ERROR GOTO 30 &H28
+110 PRINT "x"
+Ok
+NEW
+Ok
+10 GOTO 30 &H28 &H28
+30 END
+RENUM 100
+Ok
+LIST
+100 GOTO 110 &H28 &H28
+110 END
+Ok

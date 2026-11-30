@@ -33,7 +33,7 @@
 
 .export WIDTH, COLOR, CLS, SCREEN, LOCATE, KEY
 .import ADVERR, SCRMOD, CHRGTR, GETBYT, SYNCHR, FRMEVL, FREFAC, FCERR, LINLEN
-.import SNERR, FRESTR, STRTAB
+.import SNERR, FRESTR, STRTAB, MOERR
 
 .code
 
@@ -124,7 +124,10 @@ COLOR:          BIT     SCRMOD
                 BPL     ADV
                 JSR     GTPRMS         ; 7e5: P6's SETCLR or P5's GCOLOR checks them
                 FJSR    COLORP
-                RTS
+                LDA     PTRAIL         ; 7g's G6, F6 (the manual's p. 41, note 3):
+                BEQ     :+             ; ended in a comma: Missing operand, the
+                JMP     MOERR          ; colours changed
+:               RTS
 CLS:            BIT     SCRMOD
                 BPL     ADV
                 JSR     SCNINT         ; 7e5: n, 0-2 (0 if none)
@@ -435,7 +438,8 @@ EOSCHK:         DECW    TXTPTR
 ; the count: a COLOR's third parameter was taken for SCREEN's apage). 7e5:
 ; then the list in the pseudo-registers for P6's PREGS: RDL PCNT, RDH a bit
 ; for each given (bit 0 the first), RBL on the values.
-GTPRMS:         LDX     #PMAX - 1
+GTPRMS:         STZ     PTRAIL         ; (7g) no comma at the end yet
+                LDX     #PMAX - 1
 :               STZ     PFLG,X
                 DEX
                 BPL     :-
@@ -454,7 +458,10 @@ GTPRMS:         LDX     #PMAX - 1
                 BCC     @l
                 JMP     FCERR
 @null:          LDA     SNEND          ; nothing at the end: not counted
-                BNE     @x
+                BEQ     :+
+                STX     PTRAIL         ; (7g) after a comma (PCNT not 0): COLOR's
+                BRA     @x
+:
                 STZ     PFLG,X
                 STZ     PVAL,X
                 INC     PCNT
@@ -516,6 +523,7 @@ PFLG:           .res    PMAX
 PVAL:           .res    PMAX
 PTERM:          .res    1              ; SCNINT's terminator
 SNEND:          .res    1              ; and whether the statement ended
+PTRAIL:         .res    1              ; (7g) GTPRMS: nonzero if the list ended in a comma
 LCY:            .res    1              ; LOCATE's line, WIDTH's rows
 LCYN:           .res    1              ;   bit 7: not given
 LCX:            .res    1              ; LOCATE's column, WIDTH's columns, KEY's length

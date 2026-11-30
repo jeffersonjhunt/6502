@@ -678,7 +678,7 @@ GWMAIN.ASM SCNEXT -> p2/gwmain.s SCNEXT
 GWMAIN.ASM SCNEX2 -> p2/gwmain.s SCNEX2 # SCCLIN's way (PTRFLG set) and SCCPTR's; the scanned line's number in SCNLN
 GWMAIN.ASM NTERRG -> p2/gwmain.s NTERRG
 GWMAIN.ASM CHGPTR -> p2/gwmain.s CHGPTR
-GWMAIN.ASM LINM -> p2/gwmain.s LINM
+GWMAIN.ASM LINM -> p2/gwmain.s LINM # 7g (G6, F9): "Undefined line number ", the IBM manual's p. 293
 GWMAIN.ASM SCNPOP -> p2/gwmain.s SCNPOP
 GWMAIN.ASM SCNEX3 -> p2/gwmain.s SCNPOP
 GWMAIN.ASM JSCNXT -> p2/gwmain.s SCNPOP
@@ -1299,7 +1299,7 @@ BIPRTU.ASM FCERR3 -> res/gwmain.s FCERR # 7f: PENF's FCERR3, which the ledger fi
 GWSTS.ASM FCERRI -> res/gwmain.s FCERR # ONESUB's and STRIGF's: CONINT's own Illegal function call
 GWSTS.ASM ONESUB -> res/gweval.s CONINT # 7f: PENF's (and STRIGF's, STICKF's): CONINT on the FAC FUNDSP's call evaluated
 GWSTS.ASM COMTRP -> OEM p8/home.s HPOLL # 7g: EVTRP with COMOFF + n, from the poll
-GWSTS.ASM PENF -> p7/event.s JOYFP # PEN(0) TSTCEV; RDPEN the OEM's: no pen, 0 (the owner's answer 1 to the 7e4 plan); ONESUB as CONINT
+GWSTS.ASM PENF -> p7/event.s JOYFP # PEN(0) TSTCEV; RDPEN the OEM's: no pen, 0 (the owner's answer 1 to the 7e4 plan); ONESUB as CONINT; OO-1 (7g, F3): the pen off Illegal function call (P3's PENTST, the manual's p. 248)
 GWSTS.ASM STICKF -> p7/event.s JOYSS # RDSTIK the OEM's, on EV_CTL (0-255: the OEM table's); STICK(0) latches both sticks; console mode Advanced Feature (the owner's answer 4)
 GWSTS.ASM STRIGF -> p7/event.s STRIGF # RDTRIG the OEM's: an even n STREV's latch (cleared), an odd n EC_BITS now; a press that a trap took isn't latched (the manual's p. 333, the owner's answer 24 item 4), where the source tests and clears the request
 GIO86.ASM EOF -> p4/gio86.s EOF # by FILFNP, the resident FILFUN's (res/far4.s)
@@ -1379,14 +1379,14 @@ GWSTS.ASM PLYNU3 -> p7/play.s PLYNU3 # PLYNU4 (OO-1: the shift 7 - O, the owner'
 GWSTS.ASM PLYRET -> p7/play.s PLYRET
 GWSTS.ASM PPAUS2 -> p7/play.s PPAUS2
 GWSTS.ASM PLAYS -> p7/play.s PLAYP # the home block's PLAY stub, screen mode (the owner's answer 4); MACLNG P7's own copy (p7/maclng.s)
-GWSTS.ASM TIMER -> p7/time.s TIMEP # OO-1: the source's TIMER is ADVERR; the manual's (p. 344): function 105's seconds since midnight and the ms counter's fraction (the owner's answer 7); ON TIMER and TIMER ON/OFF/STOP the OO-1's: the resident tick hook TIMHK (answer 23), p7/time.s TIMSET, TIMONP, TIMOFP
+GWSTS.ASM TIMER -> p7/time.s TIMEP # OO-1: the source's TIMER is ADVERR; the manual's (p. 344): the ms counter against a base taken once at the turn of function 105's second, checked against it (7g, the owner's 2026-11-30, superseding answer 7's fraction); ON TIMER and TIMER ON/OFF/STOP the OO-1's: the resident tick hook TIMHK (answer 23), p7/time.s TIMSET, TIMONP, TIMOFP
 GWSTS.ASM ERDEV -> res/todo_i1.s ADVERR # the source's: ERDEV falls into ADVERR (STMDSX's entry); the 1983 table has no word for it
 GWSTS.ASM IOCTL -> res/todo_i1.s ADVERR # the source's: IOCTL falls into ADVERR (STMDSX's entry)
 GWSTS.ASM CHDIR -> OEM p3/oem.s DIRHK # the directory hook (P3's since the IBM spec's fix-up's review round 1) (the owner's, 2026-11-13), its home stub p8/far4.s CHDIR; the word added to P2's table (OO-1)
 GWSTS.ASM MKDIR -> OEM p3/oem.s DIRHK # the directory hook (P3's since the IBM spec's fix-up's review round 1) (the owner's, 2026-11-13), its home stub p8/far4.s MKDIR; the word added to P2's table (OO-1)
 GWSTS.ASM RMDIR -> OEM p3/oem.s DIRHK # the directory hook (P3's since the IBM spec's fix-up's review round 1) (the owner's, 2026-11-13), its home stub p8/far4.s RMDIR; the word added to P2's table (OO-1)
-GWSTS.ASM SHELL -> later 7g: SHELL (a question for 7g)
-GWSTS.ASM ENVIRON -> later 7g: ENVIRON, ENVIRON$ (a question for 7g)
+GWSTS.ASM SHELL -> dropped: after 1.0 (O11; 7g's G4: no later 7g line left)
+GWSTS.ASM ENVIRON -> dropped: after 1.0 (O11): ENVIRON, ENVIRON$
 GWSTS.ASM VIEW -> OEM p8/far5.s VIEW # 7e4, from the IBM manual (pp. 357-361; the source's falls into ADVERR): the home block's parse and checks, P5's GVIEW (p5/gfx.s) the viewport; the word added to P2's table (VIEWRD, the owner's answer 10)
 GWSTS.ASM WINDOW -> OEM p8/far5.s WINDOW # 7e4, from the IBM manual (pp. 370-374): the home block's parse, P1's WINSET (p1/window.s) the map; the word added to P2's table (VIEWRD)
 GWSTS.ASM PMAP -> OEM p8/home.s PMAPH # 7e4, from the IBM manual (pp. 256-257): a function, ERDEVP's dispatch from EVALX, P1's PMAPP; as a statement Syntax error; the word added to P2's table (VIEWRD)
@@ -1433,7 +1433,7 @@ GWSTS.ASM SETGSB -> p3/gwsts.s SETGSB # step e's
 BIMISC.ASM GFCERR -> p3/bimisc.s GFCERR
 BIMISC.ASM LPBKNM -> p3/bimisc.s LPBKNM
 BIMISC.ASM ERSLOP -> p3/bimisc.s ERSLOP # the 8086's LAHF and SAHF round the move: PHP and PLP
-BIMISC.ASM GCLERC -> p3/bimisc.s GCLERC # an RTS: the stub's JMP CLEARC (CLEARC's STKINI resets the 6502's stack)
+BIMISC.ASM GCLERC -> p3/bimisc.s GCLERC # the RTS to the stub's JMP CLEARC (CLEARC's STKINI resets the 6502's stack); OO-1 (7g, F2): DEF SEG and DEF USR set back first, the manual's p. 33
 BIMISC.ASM CSKPCM -> p3/bimisc.s CSKPCM # n's default: MEMSIZ + 2 (OO-1: the 8086's TOPMEM; MAXMEM the TPA's top)
 BIMISC.ASM CLEARS -> p3/bimisc.s CLEARS
 BIMISC.ASM CLEART -> p3/bimisc.s CLEART # OO-1: n the workspace's top, m the fixed BASIC stack's size (at most 512)

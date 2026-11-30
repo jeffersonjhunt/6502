@@ -601,6 +601,56 @@ TEST(play_mf_waits_and_ctrl_c_breaks_it)
     CHECK(gap > 480 && gap < 560);
 }
 
+// 7g's G6, F4 (the pass's snd5 probe): PLAY in MF returns as its statement's last note goes to the card, each note
+// sent as the one before ends. LPRINT marks each PLAY's return (function 5, timed at the BDOS's entry): PLAY "C",
+// "D" and "EF" (T120 L4, 500 ms a note), then three notes in MB and PLAY "A" and "B" in MF. Each mark within 50 ms
+// of its statement's last note's send; D, E and F each sent 480-560 ms after the note before, B after A, and A
+// 1,940-2,060 ms after F (F and MB's three notes played first). The pass read the same program's TIMER differences as PLAY
+// returning a note early, and a session's first note 500 ms late: it was TIMER's fraction, counted from the moment
+// TIMER first sees a second (the owner's answer 7 to 7f's plan), not PLAY (hw/oodos.md, branch C's record). Guards
+// a program in MF running ahead of its music. Seen failing with ROOM's wait after its flush left out (the statement
+// back a note early).
+TEST(play_mf_returns_as_its_last_note_is_sent)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    REQUIRE(start(r) > 0);
+    Sound s;
+    s.watch(r);
+    const auto snd = r.watch;
+    std::vector<std::pair<char, uint64_t>> marks;
+    r.watch = [&](uint16_t pc) {
+        snd(pc);
+        const auto &g = r.cpu->regs();
+        if (pc == 0x0203 && g.y == 5 && g.a >= '1' && g.a <= '5')
+            marks.push_back({static_cast<char>(g.a), r.cpu->cycles()});
+    };
+    run_prog(r, {"10 PLAY \"MF T120 L4 C\":LPRINT \"1\";:PLAY \"D\":LPRINT \"2\";:PLAY \"EF\":LPRINT \"3\";",
+                 "20 PLAY \"MB L4 CDE\":PLAY \"MF\":PLAY \"A\":LPRINT \"4\";:PLAY \"B\":LPRINT \"5\";"},
+             ms(4500));
+    r.run(ms(800));
+    r.watch = nullptr;
+    REQUIRE(s.entries.size() == 9u);
+    REQUIRE(marks.size() == 5u);
+    // the statements' last notes: C, D, F, A, B (entries 0, 1, 3, 7, 8; MB's C, D, E are 4-6, one block)
+    const size_t last[5] = {0, 1, 3, 7, 8};
+    for (size_t k = 0; k < 5; ++k)
+    {
+        CHECK_EQ(marks[k].first, static_cast<char>('1' + k));
+        const double after = as_ms(marks[k].second) - as_ms(s.entries[last[k]].at);
+        std::printf("  PLAY %zu back %.1f ms after its last note was sent\n", k + 1, after);
+        CHECK(after > 0 && after < 50);
+    }
+    for (const size_t i : {1, 2, 3, 8})
+    {
+        const double gap = as_ms(s.entries[i].at - s.entries[i - 1].at);
+        CHECK(gap > 480 && gap < 560);
+    }
+    const double mb = as_ms(s.entries[7].at - s.entries[3].at);
+    std::printf("  MF's A sent %.1f ms after F (F, then MB's three notes, played first)\n", mb);
+    CHECK(mb > 1940 && mb < 2060);
+}
+
 // N19 (the owner's answer 5): after RUN, NEW, CLEAR and SYSTEM music is given back (SN_RELEASE of SC_MUSIC),
 // and PLAY's state is the defaults again (SNDINI's; review round 1, T1): MB O6 T255 L64 MS set and played, then the
 // next PLAY's C has O4's Hz, T120 L4's 500,000 us and MN's gate, and its D waits for it (MF). Guards music held
@@ -1138,18 +1188,26 @@ TEST(key_n_s_range_is_1_to_20)
 }
 
 
-// N31 (GWSTS.ASM's PENF and PENS; 7e4's answer 1: no light pen): PEN(0)-(9) 0, PEN(10) Illegal function call; PEN
-// ON, OFF and STOP taken; ON PEN GOSUB never taken. Guards nothing on real hardware (no pen: the range only). Seen
-// failing with the range 0-10.
+// N31 (GWSTS.ASM's PENF and PENS; 7e4's answer 1: no light pen): PEN(0)-(9) 0 with the pen on, PEN(10) Illegal
+// function call; PEN ON, OFF and STOP taken; ON PEN GOSUB never taken. 7g's G6, F3 (the manual's p. 248): with the
+// pen off (at the start, after PEN OFF, after CLEAR) PEN(n) is Illegal function call; PEN STOP leaves it on. Guards
+// nothing on real hardware (no pen: the range and the state only). Seen failing with the range 0-10, and with P3's
+// PENTST check left out (PEN(0) 0 with the pen off).
 TEST(pen_reports_no_pen)
 {
     CcpRig r;
     REQUIRE(r.ok);
     REQUIRE(start(r) > 0);
+    CHECK_EQ(said(r, "PRINT PEN(0)"), std::string("Illegal function call"));
+    CHECK_EQ(said(r, "PRINT PEN(5)"), std::string("Illegal function call"));
+    CHECK_EQ(said(r, "PEN ON"), std::string());
     CHECK_EQ(said(r, "PRINT PEN(0);PEN(1);PEN(9)"), std::string(" 0  0  0"));
     CHECK_EQ(said(r, "PRINT PEN(10)"), std::string("Illegal function call"));
-    for (const char *k : {"PEN ON", "PEN OFF", "PEN STOP"})
-        CHECK_EQ(said(r, k), std::string());
+    CHECK_EQ(said(r, "PEN STOP"), std::string());
+    CHECK_EQ(said(r, "PRINT PEN(3)"), std::string(" 0"));
+    CHECK_EQ(said(r, "PEN OFF"), std::string());
+    CHECK_EQ(said(r, "PRINT PEN(1)"), std::string("Illegal function call"));
+    CHECK_EQ(said(r, "PEN ON:CLEAR:PRINT PEN(0)"), std::string("Illegal function call"));
     CHECK_EQ(said(r, "PEN GO"), std::string("Syntax error"));
     run_prog(r, {"10 ON PEN GOSUB 100:PEN ON:FOR I=1 TO 50:NEXT:PRINT N:END", "100 N=N+1:RETURN"}, ms(800));
     CHECK_EQ(line(r, 2), std::string(" 0"));
@@ -1174,18 +1232,19 @@ TEST(every_key_still_types_with_traps_armed)
     CHECK_EQ(line(r, 2), std::string("AB1KEY X")); // (Caps Lock on)
 }
 
-// N21 (the manual's p. 344; the owner's answer 7): TIMER is the seconds since midnight, a single: at 23:59:58 its
-// whole part 86,398 or 86,399; over half a second it never goes back, its fraction below 1 a second; across midnight
+// N21 (the manual's p. 344; the owner's answer 7, superseded 2026-11-30): TIMER is the seconds since midnight, a
+// single: set at 23:59:56, a TIMER typed after (its base taken at the next second's turn) has the whole part 86,398
+// or 86,399; over half a second it never goes back, its fraction below 1 a second; across midnight
 // it starts again from 0. Guards a clock read wrong by the minutes' factor, or TIMER going backwards. Seen failing
-// with the minutes x 60 left out. (The fraction's cap at .999 isn't reached with the RTC running: holding the
-// rig's clock at one second still let the next show, so no case forces it.)
+// with the minutes x 60 left out. (Past midnight the rig's clock has jumped, so the base is taken again.)
 TEST(timer_counts_the_seconds_since_midnight)
 {
     CcpRig r;
     REQUIRE(r.ok);
     REQUIRE(start(r) > 0);
-    r.set_time(2026, 11, 21, 23, 59, 58);
-    const std::string t = said(r, "PRINT INT(TIMER)");
+    // (7g: the first TIMER waits for the second's turn, and typing the line takes over a second: so 23:59:56)
+    r.set_time(2026, 11, 21, 23, 59, 56);
+    const std::string t = said(r, "PRINT INT(TIMER)", ms(1600));
     CHECK(t == " 86398" || t == " 86399");
     r.set_time(2026, 11, 21, 10, 0, 0);
     run_prog(r, {"10 A=TIMER:B=A:N=0", "20 C=TIMER:IF C<B THEN N=N+1", "30 B=C:IF C<A+.5 AND C>=A THEN 20",
@@ -1193,8 +1252,8 @@ TEST(timer_counts_the_seconds_since_midnight)
              ms(1500));
     CHECK_EQ(line(r, 2), std::string(" 0 -1"));
     r.set_time(2026, 11, 21, 23, 59, 59);
-    r.run(ms(1500));
-    const std::string m = said(r, "PRINT INT(TIMER)");
+    r.run(ms(200)); // (7g: the clock moved, so the base is taken again at the next turn, past midnight)
+    const std::string m = said(r, "PRINT INT(TIMER)", ms(1600));
     CHECK(m == " 0" || m == " 1");
 }
 
@@ -1346,6 +1405,68 @@ TEST(date_and_time_by_hand)
     CHECK_EQ(said(r, "PRINT DATE$"), std::string("12-31-2099"));
 }
 
+// 7g's G6, F7 (the manual's p. 343: each part given needs a digit): TIME$="0:30" sets 00:30, and ":30", "1::2",
+// "1:" and "1:2:" are Illegal function call, the time kept; a part left off at the end is still 0 ("7" is 07:00).
+// DATE$'s empty parts were already refused (0 is no month, day or year there): "/2/2030" and "1//2030" stay so.
+// Guards a typo setting the clock to midnight. Seen failing with GNUM16 taking no digits as 0 (":30" 00:30).
+TEST(time_s_parts_need_a_digit)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    REQUIRE(start(r) > 0);
+    CHECK_EQ(said(r, "TIME$=\"0:30\":PRINT LEFT$(TIME$,5)"), std::string("00:30"));
+    CHECK_EQ(said(r, "TIME$=\"7\":PRINT LEFT$(TIME$,5)"), std::string("07:00"));
+    for (const char *bad : {":30", "1::2", "1:", "1:2:"})
+        CHECK_EQ(said(r, std::string("TIME$=\"") + bad + "\""), std::string("Illegal function call"));
+    CHECK_EQ(said(r, "PRINT LEFT$(TIME$,5)"), std::string("07:00"));
+    for (const char *bad : {"/2/2030", "1//2030", "1/2/"})
+        CHECK_EQ(said(r, std::string("DATE$=\"") + bad + "\""), std::string("Illegal function call"));
+}
+
+// 7g (the owner's 2026-11-30, superseding 7f's answer 7): the difference of two TIMERs is the time between them.
+// After a first TIMER (its base, taken at the turn of a second), six pairs round FOR loops of 0.1 to 2.5 s, each
+// TIMER followed at once by an LPRINT mark timed at the BDOS's entry: each pair's TIMER difference (LPRINTed to
+// 4 places) within 10 ms of the marks' (a single near 43,200 holds 4 ms), the longer ones across a second's turn.
+// Guards a program's timing by TIMER wrong by up to a second. Seen failing with answer 7's rule (the fraction from
+// the moment TIMER first sees a second: the pass's F4 readings).
+TEST(timer_differences_are_the_time_between)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    REQUIRE(start(r) > 0);
+    std::string lst;
+    std::vector<uint64_t> marks;
+    r.watch = [&](uint16_t pc) {
+        const auto &g = r.cpu->regs();
+        if (pc != 0x0203 || g.y != 5)
+            return;
+        if (g.a == '<' || g.a == '>')
+            marks.push_back(r.cpu->cycles());
+        else
+            lst += static_cast<char>(g.a);
+    };
+    run_prog(r, {"10 DIM D(6):T=TIMER:FOR K=1 TO 6:READ W", "20 A=TIMER:LPRINT \"<\";:FOR I=1 TO W:NEXT",
+                 "30 B=TIMER:LPRINT \">\";:D(K)=B-A:NEXT", "40 FOR K=1 TO 6:LPRINT USING \"##.####\";D(K);:NEXT",
+                 "50 LPRINT \"/\"", "60 DATA 600,2000,4500,9000,13000,16000"},
+             ms(25000));
+    r.watch = nullptr;
+    REQUIRE(marks.size() == 12u);
+    REQUIRE(lst.find('/') != std::string::npos);
+    std::vector<double> d;
+    for (size_t at = 0; at + 7 <= lst.size() && d.size() < 6; at += 7)
+        d.push_back(std::atof(lst.substr(at, 7).c_str()));
+    REQUIRE(d.size() == 6u);
+    unsigned across = 0;
+    for (size_t k = 0; k < 6; ++k)
+    {
+        const double truth = as_ms(marks[2 * k + 1] - marks[2 * k]) / 1000.0;
+        std::printf("  pair %zu: TIMER %.4f s, the marks %.4f s\n", k + 1, d[k], truth);
+        CHECK(std::fabs(d[k] - truth) < 0.010);
+        across += truth > 1.0;
+    }
+    CHECK(across >= 2);
+}
+
 // N34 (the owner's answer 11: TIMER at most 10,000 cycles): T=TIMER in a loop against the loop with T=0, the
 // interrupts left out (T17's method). Guards a TIMER too slow for a game's frame loop.
 TEST(timer_is_timed)
@@ -1353,6 +1474,7 @@ TEST(timer_is_timed)
     CcpRig r;
     REQUIRE(r.ok);
     REQUIRE(start(r) > 0);
+    run_cycles(r, {"10 T=TIMER"}); // (7g: TIMER's base taken once, at the first, outside the measure)
     const uint64_t none = run_cycles(r, {"10 FOR I=1 TO 50:T=0:NEXT"});
     const uint64_t with = run_cycles(r, {"10 FOR I=1 TO 50:T=TIMER:NEXT"});
     const double per = (static_cast<double>(with) - static_cast<double>(none)) / 50;

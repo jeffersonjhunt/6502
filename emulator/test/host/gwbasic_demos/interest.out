@@ -1,0 +1,23 @@
+INTEREST IN PERCENT ? 6
+AMOUNT OF LOAN ? 1000
+NUMBER OF YEARS ? 1
+NUMBER OF PAYMENTS PER YEAR ? 12
+
+AMOUNT PER PAYMENT = 86.07 
+TOTAL INTEREST     = 32.8 
+
+INTEREST    APP TO PRIN      BALANCE OF PRIN
+ 5             81.07         918.93 
+ 4.59          81.47         837.46 
+ 4.19          81.88         755.58 
+ 3.78          82.29         673.29 
+ 3.37          82.7          590.5901 
+ 2.95          83.11         507.48 
+ 2.54          83.53         423.95 
+ 2.12          83.95         340 
+ 1.7           84.37         255.64 
+ 1.28          84.79         170.85 
+ .85           85.21         85.64 
+ .43           85.64 
+
+LAST PAYMENT =  86.06 

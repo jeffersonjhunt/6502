@@ -19,8 +19,10 @@
 ;   SWIDP     WIDTH "SCRN:",n (P4's SCNSWD, GIOSCN.ASM's): A the width,
 ;             40 or 80 with the rows kept, 255 (the source's infinite) no
 ;             change; Advanced Feature in console mode (7d2's answer 6)
-;   COLORP    COLOR [fg][,[bg][,border]]: fg 0-31 (16 on: blinking), bg
-;             0-15 (its low 3 bits shown), border 0-15; in a graphics mode
+;   COLORP    COLOR [fg][,[bg][,border]]: each 0-255 (the manual's p. 41,
+;             note 4; 7g's G6, F5), its low bits taken: fg's 5 (0-15 the
+;             colour, 16 on blinking), bg's 4 (its low 3 shown), the
+;             border's 4; in a graphics mode
 ;             (7e1) P5's GCOLOR: COLOR [background][,palette]
 ;   SCRNP     SCREEN [mode][,[burst][,[apage][,vpage]]]: modes 0, 1 and 2
 ;             (7e1: 1 and 2 P5's GMODE, their text on layer 1 over the
@@ -256,32 +258,35 @@ COLORP:         JSR     PREGS          ; 7e5: the stub's GTPRMS
                 JCS     GOFCER
                 JMP     P6OUT
 
-; SETCLR (the OEM's): at most 3: the foreground 0-31, background 0-15,
-; border 0-15; one not given kept. The attribute then the PC's: blink in
-; bit 7 (16-31), the background's 3 bits in 6-4, the foreground in 3-0.
+; SETCLR (the OEM's): at most 3: the foreground, background and border, each
+; 0-255 (GETBYT's), one not given kept. OO-1 (7g's G6, F5; the owner's
+; answer 3 (a)): the low bits taken, where 7d1 refused past 31, 15 and 15:
+; the foreground's 5, the background's 4 and the border's 4. The attribute
+; then the PC's: blink in bit 7 (16-31), the background's 3 bits in 6-4, the
+; foreground in 3-0 (the layer's BLINK mode: bit 7 blinks, 3 background bits).
 SETCLR:         LDA     PCNT
                 CMP     #4
                 BCS     @bad
                 LDX     FGC
                 LDA     PFLG
                 BEQ     :+
-                LDX     PVAL
-                CPX     #32
-                BCS     @bad
+                LDA     PVAL
+                AND     #$1F
+                TAX
 :               STX     NFG
                 LDX     BGC
                 LDA     PFLG + 1
                 BEQ     :+
-                LDX     PVAL + 1
-                CPX     #16
-                BCS     @bad
+                LDA     PVAL + 1
+                AND     #$0F
+                TAX
 :               STX     NBG
                 LDX     BRDC
                 LDA     PFLG + 2
                 BEQ     :+
-                LDX     PVAL + 2
-                CPX     #16
-                BCS     @bad
+                LDA     PVAL + 2
+                AND     #$0F
+                TAX
 :               CPX     BRDC
                 STX     BRDC
                 PHP

@@ -1781,6 +1781,40 @@ TEST(com_files_open_in_console_mode)
     CHECK_EQ(command(r, "PRINT 2"), std::string(" 2 \r\n"));
 }
 
+// 7g's G6, F10 (the manual's pp. 227-228): a COM option's number past 65,535 is Bad file name: CS70000 and CS65536
+// (with no cable, CTS is low: the source's 16 bits would wrap them to a 4.5 s wait and a Device timeout, and to 0,
+// an OPEN). Guards a program's long timeout taken as a short one. Seen failing with VALGET's carries not checked.
+TEST(a_com_option_past_65535_is_bad_file_name)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    start(r);
+    for (const char *bad : {"COM2:300,N,8,1,CS70000", "COM2:300,N,8,1,CS65536,DS0", "COM2:,,,,DS99999"})
+        CHECK_EQ(command(r, std::string("OPEN \"") + bad + "\" AS #1"), std::string("Bad file name\r\n"));
+    CHECK_EQ(command(r, "CLOSE"), std::string());
+}
+
+// 7g's G6, F11: APPEND to a file whose last record has no ^Z writes after the bytes OODOS counts in it (the open's
+// last-record count), not after the whole 128-byte record: a random file of three 20-byte records (60 bytes, LSET's
+// blanks last), "xy" appended, is 63 bytes (60, "xy", ^Z), bytes 60-63 32, "x", "y", 26; a file GW-BASIC wrote (its ^Z) appends at the ^Z
+// as before ("hello" CR LF, then "!": 9 bytes with the new ^Z). Guards an appended line after a block of zeros.
+// Seen failing with APPFIN's count left out (LOF 131, byte 61 a 0).
+TEST(append_writes_after_the_bytes_oodos_counts)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    start(r);
+    CHECK_EQ(command(r, "OPEN \"R\",#1,\"AP.DAT\",20:FIELD #1,20 AS F$:LSET F$=\"abc\":PUT #1,3:CLOSE"), std::string());
+    CHECK_EQ(command(r, "OPEN \"AP.DAT\" FOR APPEND AS 1:PRINT LOF(1):PRINT #1,\"xy\";:CLOSE"), std::string(" 60 \r\n"));
+    CHECK_EQ(command(r, "OPEN \"AP.DAT\" FOR INPUT AS 1:PRINT LOF(1):CLOSE"), std::string(" 63 \r\n"));
+    CHECK_EQ(command(r, "OPEN \"R\",#1,\"AP.DAT\",1:FIELD #1,1 AS C$"), std::string());
+    CHECK_EQ(command(r, "FOR I=60 TO 63:GET #1,I:PRINT ASC(C$);:NEXT:CLOSE"), std::string(" 32  120  121  26 \r\n"));
+    CHECK_EQ(command(r, "OPEN \"O\",1,\"AP.TXT\":PRINT #1,\"hello\":CLOSE"), std::string());
+    CHECK_EQ(command(r, "OPEN \"AP.TXT\" FOR APPEND AS 1:PRINT #1,\"!\";:CLOSE"), std::string());
+    CHECK_EQ(command(r, "OPEN \"AP.TXT\" FOR INPUT AS 1:PRINT LOF(1);"), std::string(" 9 \r\n"));
+    CHECK_EQ(command(r, "LINE INPUT #1,A$:PRINT A$;:LINE INPUT #1,A$:PRINT A$:CLOSE"), std::string("hello!\r\n"));
+}
+
 // The console's devices as files (GIOSCN.ASM, GIOKYB.ASM, GIOCON.ASM; the devices step), by hand from the source:
 // SCRN: through BASIC's own console output, a CR as CR LF and an LF straight after a CR dropped, its width the
 // console's (80: a CR LF before the 81st column); CONS: raw, by function 6, no CR LF of its own; KYBD: the keys
@@ -2760,6 +2794,50 @@ TEST(usr_runs_where_def_seg_names_the_cpu_s_own)
     CHECK_EQ(command(r, "PRINT M%"), std::string(" 2 \r\n"));
 }
 
+
+// 7g's G6, F2 (the manual's p. 33): CLEAR loses DEF SEG and DEF USR, as it loses the DEF types: under CLEAR ,&HA000
+// an RTS at &HA000 and 123 at &HA301; DEF USR=&HA000 runs it (USR(5) is 5) until CLEAR, then Illegal function call;
+// under DEF SEG=&HA00 PEEK(&H301) is 123 until CLEAR, then segment 0's byte (GW-BASIC's own code there). RUN keeps
+// both (DEF SEG's p. 62: not reset by RUN; DEF USR as the source keeps it). Guards a program that sets them again after CLEAR finding the old ones.
+// Seen failing with GCLERC's resets left out (USR's 5 and PEEK's 123 after CLEAR).
+TEST(clear_loses_def_seg_and_def_usr_and_run_keeps_them)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    start(r);
+    CHECK_EQ(command(r, "CLEAR ,&HA000:DEF SEG:POKE &HA000,&H60:POKE &HA301,123"), std::string());
+    CHECK_EQ(command(r, "DEF USR=&HA000:PRINT USR(5)"), std::string(" 5 \r\n"));
+    CHECK_EQ(command(r, "CLEAR:PRINT USR(5)"), std::string("Illegal function call\r\n"));
+    CHECK_EQ(command(r, "DEF SEG=&HA00:PRINT PEEK(&H301)"), std::string(" 123 \r\n"));
+    const std::string seg0 = command(r, "DEF SEG:PRINT PEEK(&H301)");
+    CHECK(seg0 != std::string(" 123 \r\n"));
+    CHECK_EQ(command(r, "DEF SEG=&HA00:CLEAR:PRINT PEEK(&H301)"), seg0);
+    enter(r, {"10 PRINT PEEK(&H301);USR(7)"});
+    CHECK_EQ(command(r, "DEF SEG=&HA00:DEF USR=0:RUN"), std::string(" 123  7 \r\n"));
+    CHECK_EQ(command(r, "DEF SEG"), std::string());
+}
+
+// 7g's G6, the CHAIN check (the manual's p. 22, note 3: without MERGE, CHAIN doesn't keep DEF FN's functions):
+// CHAIN ...,ALL passes every variable but the functions, so the chained program's FNA(2) is Undefined user function
+// where the source passed FNA on, pointing into the text the new program replaced; with COMMON alone FNA is squeezed
+// out as before; CHAIN MERGE ...,ALL keeps it, the old text kept (FNA(2) 6). Guards a chained program running a
+// function's stale text. Seen failing with ALL's squeeze left out (its FNA a Syntax error in the new text).
+TEST(chain_all_without_merge_drops_def_fn)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    start(r);
+    CHECK_EQ(command(r, "OPEN \"O\",#1,\"CF1.BAS\":PRINT #1,\"10 PRINT A;Q%(1):PRINT FNA(2)\":CLOSE"), std::string());
+    CHECK_EQ(command(r, "OPEN \"O\",#1,\"CF2.BAS\":PRINT #1,\"100 PRINT FNA(2)\":CLOSE"), std::string());
+    enter(r, {"10 DEF FNA(X)=X*3:A=4:DIM Q%(2):Q%(1)=5", "20 CHAIN \"CF1\",,ALL"});
+    CHECK_EQ(command(r, "RUN"), std::string(" 4  5 \r\nUndefined user function in 10\r\n"));
+    CHECK_EQ(command(r, "NEW"), std::string());
+    enter(r, {"10 DEF FNA(X)=X*3:A=4:COMMON A", "20 CHAIN \"CF1\""});
+    CHECK_EQ(command(r, "RUN"), std::string(" 4  0 \r\nUndefined user function in 10\r\n"));
+    CHECK_EQ(command(r, "NEW"), std::string());
+    enter(r, {"10 DEF FNA(X)=X*3", "20 CHAIN MERGE \"CF2\",100,ALL"});
+    CHECK_EQ(command(r, "RUN"), std::string(" 6 \r\n"));
+}
 
 // G3d (7g; phase 7's question 13, the OEM table): WAIT, OUT and INP are Illegal function call, typed and in a program
 // (the OO-1's ports are its cards' registers, OODOS's to drive: AGENTS.md), where they were Advanced feature (INP

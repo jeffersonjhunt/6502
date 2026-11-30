@@ -37,9 +37,10 @@
 ;@entry TSTCEV
 ;@entry COMSP
 ;@entry LCOPYP
+;@entry PENTST
 .export VARPT2P
 .export SEVSTT, SET1EV, SEVALL, EVSET, EVADR, ONGOTP, SETGSB, EVTRP, EVCLR, TSTCEV, SETEV1
-.export EOSCHK, EOSCH1, TRPTBL, COMSP, LCOPYP
+.export EOSCHK, EOSCH1, TRPTBL, COMSP, LCOPYP, PENTST
 .import CHRGTR, SYNCHR, PTRGTN, STRINI, PUTNEW, FCERR, SNERR, GETBYT, ADVERR, SCRMOD, FRMEVL, COMARM
 .import ONTRP, OFFTRP, STPTRP, REQTRP, FRETRP
 
@@ -421,6 +422,20 @@ EVCLR:          LDX     RDL            ; save DX
                 STX     RBH
                 JSR     FRETRP         ; reset the trap request
                 BRA     NOT_ON
+
+; PENTST (OO-1, 7g's G6, F3; the manual's p. 248): PEN(n)'s, P7's JOYFP, A
+; n (0-9): with the pen off (its flag's T_ON clear: PEN ON never given, or
+; PEN OFF since) Illegal function call; PEN STOP leaves it on. Else PEN(0)
+; goes on as TSTCEV (A is PENOFF, 0), PEN(1)-(9) back at once.
+PENTST:         PHA
+                LDA     TRPTBL + PENOFF ; the pen's flag
+                LSR     A              ; T_ON into C
+                PLA                    ; (Z: n is 0)
+                BCC     @fc
+                BEQ     TSTCEV
+                RTS
+@fc:            JMP     FCERR
+.assert T_ON = 1 && PENOFF = 0, error, "PENTST: T_ON in bit 0, PEN(0)'s A the pen's event"
 
 ; TSTCEV (GWSTS.ASM 1259): test and clear event A (its index from 0): BX
 ; (RBL, RBH, the 8086's result) -1 if it had happened (T_REQ), else 0; its

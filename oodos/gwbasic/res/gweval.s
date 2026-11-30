@@ -757,5 +757,7 @@ OVRMSG:         .byte   "Overflow", 0  ; GWDATA.ASM's $OVMSG, as INPUT prints it
 FLGSCN:         .byte   0              ; GWDATA.ASM's: INPUT is scanning (I2's)
 ; GWDATA.ASM's SAVSEG (7c's tail): DEF SEG's segment, for PEEK, POKE, USR,
 ; BLOAD and BSAVE (p3/gweval.s DEFNC2, p5/seed.s DSBYTE). P2's start-up
-; sets it to 0, the port's DS (ITSA86.ASM's); RUN and CLEAR leave it.
+; sets it to 0, the port's DS (ITSA86.ASM's); RUN leaves it (the manual's
+; p. 62), and the CLEAR statement sets it back to 0 (7g's G6, F2: p. 33;
+; P3's GCLERC), where the source's CLEAR leaves it.
 SAVSEG:         .res    2

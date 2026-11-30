@@ -418,8 +418,9 @@ GETPRX:         CLC
                 RTS
 
 ; VALGET (550): a decimal number in DX, of at most 5 digits (more: Bad file
-; name), in 16 bits as the 8086's (no check past 65535); X back at its last
-; digit, for GETPRM.
+; name); X back at its last digit, for GETPRM. OO-1 (7g's G6, F10; the
+; manual's pp. 227-228): past 65,535 Bad file name too, where the 8086's
+; wraps (a carry out of each step).
 VALGET:         STZ     RDL
                 STZ     RDH
                 LDA     #6
@@ -438,6 +439,7 @@ VALLOP:         JSR     GETPRI
                 ROL     RBH
                 ASL     RBL            ; * 4
                 ROL     RBH
+                BCS     VALOV          ; (7g: past 65,535)
                 CLC                    ; * 5
                 LDA     RBL
                 ADC     RDL
@@ -445,8 +447,10 @@ VALLOP:         JSR     GETPRI
                 LDA     RBH
                 ADC     RDH
                 STA     RBH
+                BCS     VALOV
                 ASL     RBL            ; * 10
                 ROL     RBH
+                BCS     VALOV
                 PLA
                 SEC                    ; + the digit
                 SBC     #'0'
@@ -456,9 +460,12 @@ VALLOP:         JSR     GETPRI
                 LDA     RBH
                 ADC     #0
                 STA     RDH
+                BCS     VALOV1
                 DEC     VALAH
                 BNE     VALLOP
                 JMP     DERIFN         ; too many digits
+VALOV:          PLA                    ; (7g) past 65,535: Bad file name
+VALOV1:         JMP     DERIFN
 VALXIT:         DEX                    ; for GETPRM
                 RTS
 

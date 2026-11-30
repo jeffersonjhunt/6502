@@ -4421,7 +4421,9 @@ from the spike's measured ratios: math 1.16, interpreter 1.27, text scanning 1.3
       - `DSBYTE`: PEEK's and POKE's byte for any address but segment 0 below `$C000`, by the routes below.
       - `DSRUN`: a BLOAD's or BSAVE's run checked whole before anything moves; its 20-bit start returned.
     - **DEF SEG** (`p3/gweval.s` DEFNC2): `= n` by FRMQNT, taken unsigned; alone, segment 0 (the 8086's DS). In
-      `SAVSEG`, 2 bytes of resident fixed RAM, 0 at start-up; RUN and CLEAR leave it, as the source does.
+      `SAVSEG`, 2 bytes of resident fixed RAM, 0 at start-up; RUN leaves it (p. 62), as the source does; *since 7g
+      (G6, F2) the CLEAR statement sets it back to 0, and DEF USR's to undefined (p. 33), where the source's keeps
+      them.*
     - **PEEK** (`p1/peek.s`, FUNDSP's resident `F_PEEK`; PRODIR inline) and **POKE** (`p3/poke.s`, its home block
       stub in `p8/far3.s`): under segment 0 below `$C000` the CPU's own byte, in the caller; else one far call more,
       to `DSBYTE`. The address is segment × 16 + offset, wrapping at 1 MB. Bank 8 is Illegal function call (tested on
@@ -5200,10 +5202,16 @@ from the spike's measured ratios: math 1.16, interpreter 1.27, text scanning 1.3
     - Q6, Q9, Q10, Q11: the source's (the tail of a file whose last quoted item never closes; STRING$ of a null
       string; the format-only cases `c_e5`, `c_e7`, `clearcm2`, `onevnl`; CLEAR closing the files).
     - Q8: LPOS(2) and LPOS(3) are 1, LPOS(n>3) Illegal function call.
-  - **Found, for the owner** (the manual on the scan, past the audit's list; the first two answered since): RANDOMIZE
-    3 and 4 don't give p. 287's numbers (item 10, above: kept, option A); RANDOMIZE's prompt is "Random Number Seed"
-    in the manual (pp. 286-287), "Random number seed" in the source (the manual's since U8); A-8 says a division by zero can't be trapped by ON ERROR (the
-    source's Division by zero, a message and machine infinity, the program going on, is the same thing in effect).
+  - **Found, for the owner** (the manual on the scan, past the audit's list; all answered since): RANDOMIZE
+    3 and 4 don't give p. 287's numbers (item 10, above: kept, option A; *closed as a recorded deviation by the
+    owner's answer 1 to 7g's G6*); RANDOMIZE's prompt is "Random Number Seed" in the manual (pp. 286-287), "Random
+    number seed" in the source (the manual's since U8); A-8 and A-13 say a floating-point division by zero and a
+    floating-point overflow can't be trapped by ON ERROR. *Corrected at 7g's G6 (F1): this record said the port's
+    behaviour was "the same thing in effect", and it isn't.* Without ON ERROR the port does as the manual says (the
+    message, machine infinity, the program going on); under ON ERROR it traps them, ERR 11 and ERR 6, as the
+    source's TRAPER does (`res/math1.s` OVFLS and DIV0S: ONELIN set, OVERR or DV0ERR), and PC-BASIC traps them too.
+    *A recorded deviation from A-8 and A-13, kept by the owner's answer 2 (b) to 7g's G6:* a program's ON ERROR
+    sees them, where the manual's BASIC would go on with infinity.
   - **For after 1.0** (section D's rest, the owner's G16; 7f and 7e4 take KEY 15-20, PLAY's `>` and `<`, the TIMER
     seed, ON COM(n), POINT(n)):
     - DELETE line- (to the end; p. 68);
@@ -6110,7 +6118,8 @@ from the spike's measured ratios: math 1.16, interpreter 1.27, text scanning 1.3
       built since in OODOS 0.15 (function 85, merged into 7f from main `4fd9ade8`); ON COM's source on it is a later
       GW-BASIC step's.
     - **TIMER, DATE$, TIME$** (`p7/time.s`, both modes): TIMER function 105's seconds plus the ms counter's time
-      since TIMER first saw that second, at most .999 (answer 7); DATE$ and TIME$ read from 105 and set by 104
+      since TIMER first saw that second, at most .999 (answer 7; *superseded at 7g, 2026-11-30: branch C's record,
+      "TIMER's base"*); DATE$ and TIME$ read from 105 and set by 104
       (DATES's and TIMES's parses translated; a year outside 2000-2099, a two-digit one too, Illegal function call;
       the seconds 0 after either: OO-1 limits, answer 8); TIMER in P2's word table (answer 16).
     - **STICK, STRIG**: STICK(0) latches both sticks (0-255), 1-3 the latch; STRIG's even n the press since the
@@ -6393,6 +6402,103 @@ from the spike's measured ratios: math 1.16, interpreter 1.27, text scanning 1.3
       its address). USR takes the same address rule, but its offset `&HFFFF` is always refused (it marks a USR never
       defined), where CALL under DEF SEG `&HF001` or more wraps `&HFFFF` below `&H0C000` and runs. WAIT, OUT and
       INP are Illegal function call.
+
+  - **As built, branch C** (2026-11-30, `feat/gwbasic-7g-release` off main `edb72184`, branches A and B merged: G6's
+    fix units C1-C6 as the pass proposed them and the owner answered (Q1-Q5, "as recommended"), then G4).
+    - **G6, the pass** (main `edb72184`, the IBM BASIC Reference 3.0 against the port, 184 rows): 145 as the manual,
+      21 recorded deviations, 7 after 1.0 (G7), the two owner questions (A-8, A-13), and 11 findings in 9 rows, none
+      critical or major; Appendix A's 49 messages all match. Not probed afresh: the editor's keys, ON COM's timing,
+      CIRCLE's, PAINT's and DRAW's pixels, PRINT USING's fields.
+    - **C1, F3 and F4:** PEN(n) with the pen off (never PEN ON, PEN OFF since, or after CLEAR or RUN) is Illegal
+      function call (p. 248); the pen's trap flag is P3's, so P7's JOYFP far calls P3's new PENTST, which goes on to
+      TSTCEV for PEN(0); PEN STOP leaves the pen on (7f's N31 changed, approved). F4 was no PLAY race: traced at the
+      BDOS, every note goes to the card as the one before ends and each MF statement is back within a millisecond of
+      its last note's send. What the pass measured was TIMER (below, "For the owner"). A timed case of the pass's
+      snd5 pattern on the card's sends guards the MF wait (`play_mf_returns_as_its_last_note_is_sent`).
+    - **C2, F2 and the CHAIN check:** the CLEAR statement sets DEF SEG back to BASIC's segment (0) and every DEF USR
+      to undefined (p. 33), in P3's GCLERC; CLEARC is unchanged, so RUN keeps DEF SEG (p. 62) and DEF USR, and NEW,
+      LOAD and CHAIN keep both, as the source does. CHAIN against pp. 20-22: COMMON, ALL, MERGE's OPTION BASE, the
+      files left open and the RESTORE as the manual says; but CHAIN ...,ALL passed DEF FN's functions on (note 3:
+      without MERGE they aren't kept), pointing into the text the new program replaced, so a call ran stale text.
+      Now ALL without MERGE runs the simple variables' squeeze keeping all but the functions (P8's CLPALL, CHALL);
+      CHAIN MERGE ...,ALL is as before. A plain CHAIN keeps OPTION BASE (the source's and PC-BASIC's, `c_types`)
+      where note 2 names only MERGE: read as not ruled out, kept.
+    - **C3, F5 and F6:** text-mode COLOR takes 0-255 for each of its three (the owner's answer 3 (a); note 4), the
+      low bits kept: the foreground's 5 (bits 3-0 the colour, bit 4 blinking, the attribute's bit 7), the
+      background's 4 (its low 3 shown in bits 6-4: the layer's BLINK mode), the border's 4; what the higher bits held
+      is dropped. COLOR whose list ends in a comma (`COLOR 1,7,`) sets the colours, then Missing operand (note 3):
+      P8's GTPRMS keeps PTRAIL, its stub raises MOERR after COLORP. The cases that pinned 7d1's refusals changed
+      (approved): `color_and_cls`'s COLOR 32, G38's COLOR 1,99 (now 1,256).
+    - **C4, F8 and F7:** Alt with - and = give CHR$(0)+CHR$(130) and (131) (Appendix D). TIME$= refuses a part with
+      no digit (":30", "1::2") and a separator with nothing after it ("1:"), Illegal function call (p. 343); a part
+      left off at the end is still 0. DATE$'s empty parts were already refused (0 is no month, day or year).
+    - **C5, F11 and F10:** APPEND to a file whose last record has no ^Z writes after the bytes OODOS counts in that
+      record (the open's count, kept as APPLIM), not after the whole record; COM's CS, DS and CD past 65,535 are Bad
+      file name (pp. 227-228), where the source's 16 bits wrapped them.
+    - **C6, F1, F9 and the records:** RENUM's message is the manual's, "Undefined line number n in m" (p. 293; the
+      owner's answer 4), `renum.differ` and `renumu2.differ` the manual's words where PC-BASIC and the source print
+      "Undefined line". A-8 and A-13 recorded correctly (above, "Found, for the owner"): ON ERROR traps a float
+      division by zero and overflow, as the source's TRAPER and PC-BASIC do (answer 2 (b)). RANDOMIZE 3 and 4 closed
+      as a recorded deviation (answer 1). /C: stays read and ignored (answer 5; the list below).
+    - **G4, OODOS 1.0's demo card** (the owner's answer 7, review r1's R7: the committed `sd/demo.sparse` unchanged
+      until phase 5 switches it; held from the site till then): `oodos/tools/make_card.sh --gwbasic` builds GW-BASIC
+      in the card's container and puts on the demo card's A:, user 0, GWBASIC.COM, GWBASIC.OVL, LICENSE.TXT
+      (`oodos/gwbasic/LICENSE`, its MIT licence) and each of `basic/`'s programs (CR LF text, ^Z to the record's end,
+      the typographic quotes and the ellipsis made ASCII, a name past 8 letters cut to 8: FRACTALG), and README.TXT
+      gains GW-BASIC's lines; the stamp then counts `oodos/gwbasic` and `basic/` too. `--out DIR` writes the cards
+      elsewhere (tried so: the test card came out byte for byte the committed one, and the 1.0 demo card held 41
+      files on A:). Two demos written for the card, original work: `basic/tune.bas` (four phrases of our own by
+      PLAY, in MF) and `basic/sunset13.bas` (a sky, a sun, the sea and its path in SCREEN 13, the palette's 6 x 8 x 5
+      colours). `test_gwbasic_demos` (new; labels gwbasic, oodos, bios, sd, backplane, video, sound, usb; about 50
+      s) builds the same card on the fly (the demo card, the files put on A: before OODOS logs it in) and runs each
+      program from it: ADDBIG, CPI, FIB, FRACTAL, INTEREST, MONTEPI, PI and SUPERFIB in console mode against PC-BASIC
+      (`gwbasic_demos/`, by `oracle.sh`; `interest.differ`: the source's integer power, XTON's squares, rounds
+      1.005^12 to 1.0616779 where PC-BASIC gets 1.0616777, three cents apart: a recorded difference, accepted by the
+      owner 2026-11-30, the port following the source's power routine), LIFE's gliders, TUNE's 27 notes and
+      SUNSET13's pixels; LIFEGFX and FRACTALG stay `test_gwbasic_gfx`'s. `tools/test-map.txt`: `basic/` chooses the
+      suite. The ledger's last `later 7g` lines, SHELL and ENVIRON, are "dropped: after 1.0" (O11). The User's
+      Guide's "The demo card" paragraph and `test_oodos_boot`'s demo card case are phase 5's, with the switch.
+    - **G10:** the two REM lines that named AppleSoft (`basic/addbig.bas`, `basic/pi.bas`) already say "in BASIC"
+      (the owner's commit `b017aeba`, 2026-11-23); nothing left to change.
+    - **Room** (none crossed): free for BASIC 34,773 (unchanged; the line 34,768); P1 3,133, P2 6,397, P3 3,036, P4
+      1,203, P5 888, P6 618, P7 5,628, P8 3,941.
+    - **Cycles** (none past its gate, none re-set): a key, A 297 -> 298 and F1 354 -> 355 (310, 370); CHAIN of a text
+      file 61,739 -> 61,716; T=TIMER 8,402 -> 8,399; a PLAY note in MB about 3,480 -> 3,446; NEWSTT 5.01 and 22.02,
+      the whole-window scroll 9,947, as before.
+    - **Tests:** each unit's mapped suites (the 15 gwbasic and docs ones) passed, C2-C6 in one run of them; each fix's
+      must-fail case seen failing under its mutant (16, the commits list them). The gate (main `edb72184`, not moved):
+      `tools/check.sh changed main` all passed in 1,123 s (the CMake change chose every suite, the sanitizers' share,
+      gwlocale, interop, the web build, vitest and the e2e set: 90 and WebKit's 13), and `make -C docs check`; the
+      test cards not stale, so not restamped.
+    - **Review C** (the owner, 2026-11-30, "as recommended"): C-R1, `test_gwbasic_demos`' new case compares a card
+      `make_card.sh --gwbasic --out DIR` made (GWBASIC_DEMO_CARD) with its own byte for byte: run once on a fresh
+      card, all 16 files the same (the container's cc65 build is the build tree's), no name more or less; a script
+      that skipped TUNE.BAS failed it. C-R2, the comments that said CLEAR keeps DEF SEG. C-R3, the README's renumu2
+      line. C-R4, `--gwbasic` refused without `--out` until phase 5. C-R5, LICENSE.TXT verbatim, and the 1.0 card's
+      README.TXT names both licences (Microsoft's MIT notice in LICENSE.TXT; the port's own code the OO-1's MIT
+      License). With TIMER's base (above) and these, the gate again (main `edb72184`, not moved):
+      `tools/check.sh changed main` all passed in 1,034 s, and `make -C docs check`. P7 5,533 free (TIMER's base,
+      213 bytes); the rest as above.
+    - **7g is complete** but for phase 5's switch of the committed demo card to `make_card.sh --gwbasic`'s (with the
+      User's Guide's demo card paragraph and `test_oodos_boot`'s demo card case).
+    - **TIMER's base** (C1's finding; the owner, 2026-11-30, "as recommended": it supersedes 7f's answer 7). Answer
+      7's fraction was the ms counter's time since TIMER first saw the current second, so a difference of two TIMERs
+      was off by up to a second whenever no TIMER ran across a second's turn: the pass's `PLAY "D"` "back at 1.000 s"
+      was sent at 0.502 s, and its "first note late" the same. Now the first TIMER waits for function 105's second
+      to turn (at most about a second, once; 1.1 s with no clock, then the counter alone) and keeps a base, the time
+      since midnight less the ms counter, so TIMER is the counter plus the base, and a difference is the time between.
+      Each TIMER still reads 105 and takes the base again when the two part by more than -256 to +1,279 ms (the clock
+      set, by TIME$, DATE$ or another program; midnight; the two clocks' drift), waiting for a turn once more.
+      T=TIMER 8,596 cycles (the gate 10,000; 8,399 before). `timer_differences_are_the_time_between`: six pairs over
+      0.1-2.7 s, each within 10 ms of the BDOS marks' time (the old rule's mutant fails four of them, by up to 0.7 s); the
+      pass's snd5 pattern by TIMER now reads 0.004, 0.504-0.512 and 1.508-1.516 s (MF's sends, as the trace).
+      N21's set time moved to 23:59:56 and its wait past midnight to 200 ms (the first TIMER waits for a turn, so a
+      line typed over a second would see the next one), and `timer_is_timed` takes the base before it measures.
+    - **For the User's Guide's chapter** (phase 4), branch C's: PEN(n) is Illegal function call unless PEN ON (no
+      light pen: 0); COLOR's text values past 31 or 15 keep their low bits; /C: on GW-BASIC's command line is read
+      and ignored (the serial card's ring is OODOS's); A-8 and A-13: ON ERROR traps a float division by zero and an
+      overflow (ERR 11, 6), where the manual says they can't be trapped; RANDOMIZE 3 and 4 don't give p. 287's
+      numbers (the generator is the source's); a plain CHAIN keeps OPTION BASE.
 
 **Totals:** about 10.1 KB resident and 62–68 KB banked, against the spike's 65–73 KB in all.
 
