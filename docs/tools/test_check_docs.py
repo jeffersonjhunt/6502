@@ -213,6 +213,52 @@ def unlist(root, line):
     drop_line(root, UNWRITTEN, rf"^{re.escape(line)}\n")
 
 
+def listed(root, line):
+    with open(os.path.join(root, UNWRITTEN), encoding="utf-8") as f:
+        return line in f.read().splitlines()
+
+
+def unwrite_call(root, anchor):
+    """An OOUI call's entry taken out of chapter 9 and its anchor put on unwritten.txt, as before it was written, so
+    a case can write it again whether or not the books have it now (roadmap phase 4's branch B wrote them all).
+    The books mustn't link to the anchor (#ui-load, #ui-open), which this takes away."""
+    path = os.path.join(root, PG9)
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    m = re.search(rf'^<a id="{re.escape(anchor)}"></a>\n.*?(?=^<a id="ui-|^## |\Z)', text, re.M | re.S)
+    if m:
+        # its text kept as plain paragraphs at the chapter's end, anchor and headings gone, so the names it
+        # names stay named (guard D4) and only the entry is unwritten
+        kept = re.sub(r"^#+ ", "", m.group(0).split("\n", 1)[1], flags=re.M)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text[:m.start()] + text[m.end():] + "\n" + kept)
+    if not listed(root, anchor):
+        append(root, UNWRITTEN, anchor + "\n")
+
+
+def unwrite_name(root, name):
+    """A name taken out of the Programmer's Guide's code spans (made another word there) and put on unwritten.txt,
+    as before it was written, whether or not the books name it now."""
+    d = os.path.join(root, "docs", "oodos-programmers-guide")
+    for f in os.listdir(d):
+        if f.endswith(".md"):
+            path = os.path.join(d, f)
+            with open(path, encoding="utf-8") as fh:
+                text = fh.read()
+            cut = re.sub(r"`[^`\n]+`", lambda m: re.sub(rf"\b{re.escape(name)}\b", "x" + name, m.group(0)), text)
+            if cut != text:
+                with open(path, "w", encoding="utf-8") as fh:
+                    fh.write(cut)
+    if not listed(root, "name-" + name):
+        append(root, UNWRITTEN, f"name-{name}\n")
+
+
+def add_uiload(root, rel, text):
+    """UILOAD (or a broken copy) appended to a book, ui_load's own entry taken out and listed first."""
+    unwrite_call(root, "ui-load")
+    append(root, rel, text)
+
+
 def coverage_adds_up(root, out):
     """make coverage's lines for guard D4's names add up, with D3's calls, to the names the check counted: so no
     call is counted twice, as a name in the books too."""
@@ -459,38 +505,39 @@ CASES = [
      lambda r: edit(r, OOUI, ".global ui_setrange,", ".global ui_newone, ui_setrange,"),
      "no entry ui-newone (ooui.inc's ui_newone), and it isn't in docs/tools/unwritten.txt"),
     ("a call's entry written and taken off the list (guard D3)",
-     lambda r: (append(r, PG9, UILOAD), unlist(r, "ui-load"), run(r, "--write-index")), None),
+     lambda r: (add_uiload(r, PG9, UILOAD), unlist(r, "ui-load"), run(r, "--write-index")), None),
     ("a call's entry written and still on the list (guard D3)",
-     lambda r: (append(r, PG9, UILOAD), run(r, "--write-index")), "ui-load is written now: take it off the list"),
+     lambda r: (add_uiload(r, PG9, UILOAD), run(r, "--write-index")), "ui-load is written now: take it off the list"),
     ("an entry for a call ooui.inc hasn't (guard D3)",
      lambda r: append(r, PG9, UILOAD.replace("ui-load", "ui-frob").replace("ui_load", "ui_frob")),
      "ui-frob: ooui.inc's .global lines have no ui_frob"),
     ("a call on the list that names nothing (guard D3)",
      lambda r: append(r, UNWRITTEN, "ui-frob\n"), "ui-frob names nothing in the sources"),
     ("a call's entry with a heading that isn't its name (guard D3)",
-     lambda r: (append(r, PG9, UILOAD.replace("### ui_load:", "### UI_LOAD:")), unlist(r, "ui-load")),
+     lambda r: (add_uiload(r, PG9, UILOAD.replace("### ui_load:", "### UI_LOAD:")), unlist(r, "ui-load")),
      "ui-load: the heading isn't '### ui_name: what'"),
     ("a call's entry missing a template heading (guard D3)",
-     lambda r: (append(r, PG9, UILOAD.replace("#### Refusals\n\nNone.\n\n", "")), unlist(r, "ui-load")),
+     lambda r: (add_uiload(r, PG9, UILOAD.replace("#### Refusals\n\nNone.\n\n", "")), unlist(r, "ui-load")),
      "ui-load: no '#### Refusals' where the call template has it"),
     ("a built call's Since that isn't a UI_IFACE (guard D3)",
-     lambda r: (append(r, PG9, UILOAD.replace("`UI_IFACE` 1", "OODOS 0.9")), unlist(r, "ui-load")),
+     lambda r: (add_uiload(r, PG9, UILOAD.replace("`UI_IFACE` 1", "OODOS 0.9")), unlist(r, "ui-load")),
      "ui-load: a built call's Since is 'UI_IFACE n'"),
     ("a call's entry outside chapter 9 (guard D3)",
-     lambda r: (append(r, PG8, UILOAD), unlist(r, "ui-load")),
+     lambda r: (add_uiload(r, PG8, UILOAD), unlist(r, "ui-load")),
      "ui-load: an OOUI call's entry belongs in oodos-programmers-guide's 09-user-interface.md"),
     ("no ui_ calls on ooui.inc's .global lines (guard D3)",
      lambda r: [drop_line(r, OOUI, r"^\.global ui_")] and [unlist(r, f"ui-{n}") for n in (
          "open close poll show hide flags settext setvalue getvalue dirty redraw focus getfocus rect info theme "
-         "suspend resume setrange msgbox pick relist").split()],
+         "suspend resume setrange msgbox pick relist").split() if listed(r, f"ui-{n}")],
      "examined no ui_ calls on ooui.inc's .global lines"),
     ("ooui.json says what a call's entry says (guard D3)",
-     lambda r: (append(r, PG9, UILOAD), unlist(r, "ui-load"), run(r, "--write-index")), ooui_row),
+     lambda r: (unwrite_call(r, "ui-open"), add_uiload(r, PG9, UILOAD), unlist(r, "ui-load"),
+                run(r, "--write-index")), ooui_row),
     ("a call's Since past ooui.inc's UI_IFACE (guard D3)",
-     lambda r: (append(r, PG9, UILOAD.replace("`UI_IFACE` 1", "`UI_IFACE` 99")), unlist(r, "ui-load")),
+     lambda r: (add_uiload(r, PG9, UILOAD.replace("`UI_IFACE` 1", "`UI_IFACE` 99")), unlist(r, "ui-load")),
      "ui-load: its Since is UI_IFACE 99, and ooui.inc's UI_IFACE is"),
     ("a call's Since of UI_IFACE 0 (guard D3)",
-     lambda r: (append(r, PG9, UILOAD.replace("`UI_IFACE` 1", "`UI_IFACE` 0")), unlist(r, "ui-load")),
+     lambda r: (add_uiload(r, PG9, UILOAD.replace("`UI_IFACE` 1", "`UI_IFACE` 0")), unlist(r, "ui-load")),
      "ui-load: its Since is UI_IFACE 0"),
     ("a .global line with a token that isn't a name (guard D3, D4)",
      lambda r: edit(r, OOUI, ".global ui_setrange,", ".global ui_x+1, ui_setrange,"),
@@ -511,10 +558,10 @@ CASES = [
      lambda r: append(r, PG6, "\nThe prefix is `RSX_PREFIX_LEN` bytes.\n"),
      "name-RSX_PREFIX_LEN is in the Programmer's Guide now: take it off the list"),
     ("an ooui.inc name in chapter 9 and still on the list (guard D4)",
-     lambda r: append(r, PG9, "\nA record is `UW_LEN` bytes.\n"),
+     lambda r: (unwrite_name(r, "UW_LEN"), append(r, PG9, "\nA record is `UW_LEN` bytes.\n")),
      "name-UW_LEN is in the Programmer's Guide's 09-user-interface.md now: take it off the list"),
     ("an ooui.inc name only outside chapter 9, taken off the list (guard D4)",
-     lambda r: (append(r, PG8, "\nA record is `UW_LEN` bytes.\n"), unlist(r, "name-UW_LEN")),
+     lambda r: (unwrite_name(r, "UW_LEN"), append(r, PG8, "\nA record is `UW_LEN` bytes.\n"), unlist(r, "name-UW_LEN")),
      "UW_LEN isn't in the Programmer's Guide's 09-user-interface.md as a code span"),
     ("a name only in a fenced block, taken off the list (guard D4)",
      lambda r: (append(r, PG6, "\n```\n        lda     #RSX_PREFIX_LEN ; `RSX_PREFIX_LEN` bytes\n```\n"), unlist(r, "name-RSX_PREFIX_LEN")),
@@ -525,7 +572,7 @@ CASES = [
     ("a listed name that no include defines (guard D4)",
      lambda r: append(r, UNWRITTEN, "name-NO_SUCH\n"), "name-NO_SUCH names nothing in oodos.inc, oolib.inc, ooui.inc or the files they include"),
     ("a name listed twice (guard D4)",
-     lambda r: append(r, UNWRITTEN, "name-UW_LEN\n"), "name-UW_LEN twice"),
+     lambda r: (unwrite_name(r, "UW_LEN"), append(r, UNWRITTEN, "name-UW_LEN\n")), "name-UW_LEN twice"),
     ("a private name and the include guard aren't asked for (guard D4)",
      lambda r: edit(r, OOLIB, ".endif", "_OOLIB_OWN      = 1\n.endif"), None),
     ("a line in an include the check can't read (guard D4)",
@@ -552,10 +599,11 @@ CASES = [
     ("a macro with no .endmacro (guard D4)",
      lambda r: edit(r, OOUI, ".endmacro\n\n.endif", "\n.endif"), ".macro with no .endmacro"),
     ("a name only in an HTML comment, taken off the list (guard D4)",
-     lambda r: (append(r, PG9, "\n<!-- TODO: `UW_LEN` -->\n"), unlist(r, "name-UW_LEN")),
+     lambda r: (unwrite_name(r, "UW_LEN"), append(r, PG9, "\n<!-- TODO: `UW_LEN` -->\n"), unlist(r, "name-UW_LEN")),
      "UW_LEN isn't in the Programmer's Guide's 09-user-interface.md as a code span"),
     ("a name only in an HTML comment over lines, taken off the list (guard D4)",
-     lambda r: (append(r, PG9, "\n<!-- TODO:\nA record is `UW_LEN` bytes.\n-->\n"), unlist(r, "name-UW_LEN")),
+     lambda r: (unwrite_name(r, "UW_LEN"), append(r, PG9, "\n<!-- TODO:\nA record is `UW_LEN` bytes.\n-->\n"),
+                unlist(r, "name-UW_LEN")),
      "UW_LEN isn't in the Programmer's Guide's 09-user-interface.md as a code span"),
     # Guard D4: the files the includes include, read under the includer's rule
     ("a name of vmem.inc, through oolib.inc, nowhere in the Programmer's Guide and off the list (guard D4)",
@@ -583,8 +631,9 @@ CASES = [
      lambda r: None, coverage_adds_up, ("--coverage",)),
     # --prune (make prune): the list shrunk by the check, not by hand
     ("--prune takes what is written now off the list",
-     lambda r: (append(r, PG9, UILOAD), append(r, PG6, "\nThe prefix is `RSX_PREFIX_LEN` bytes.\n"),
-                run(r, "--write-index")), pruned, ("--prune",)),
+     lambda r: (unwrite_call(r, "ui-open"), add_uiload(r, PG9, UILOAD),
+                append(r, PG6, "\nThe prefix is `RSX_PREFIX_LEN` bytes.\n"), run(r, "--write-index")), pruned,
+     ("--prune",)),
     ("--prune leaves a listed name that names nothing, which fails",
      lambda r: append(r, UNWRITTEN, "name-NO_SUCH\n"), "name-NO_SUCH names nothing", ("--prune",)),
     # Guard D5: OOUI's version

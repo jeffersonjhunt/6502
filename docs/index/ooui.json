@@ -1,186 +1,186 @@
 [
  {
   "name": "ui_open",
-  "documented": false,
-  "anchor": null,
-  "file": null,
-  "since": null,
-  "status": null
+  "documented": true,
+  "anchor": "ui-open",
+  "file": "oodos-programmers-guide/09-user-interface.md",
+  "since": "`UI_IFACE` 3: an event area of layout 2 or later taken. (`ui_open` itself is U1's.)",
+  "status": "built"
  },
  {
   "name": "ui_close",
-  "documented": false,
-  "anchor": null,
-  "file": null,
-  "since": null,
-  "status": null
+  "documented": true,
+  "anchor": "ui-close",
+  "file": "oodos-programmers-guide/09-user-interface.md",
+  "since": "`UI_IFACE` 1",
+  "status": "built"
  },
  {
   "name": "ui_poll",
-  "documented": false,
-  "anchor": null,
-  "file": null,
-  "since": null,
-  "status": null
+  "documented": true,
+  "anchor": "ui-poll",
+  "file": "oodos-programmers-guide/09-user-interface.md",
+  "since": "`UI_IFACE` 3: the 16-byte `UI_EV`, `UV_X` and `UV_Y` only from a canvas.",
+  "status": "built"
  },
  {
   "name": "ui_show",
-  "documented": false,
-  "anchor": null,
-  "file": null,
-  "since": null,
-  "status": null
+  "documented": true,
+  "anchor": "ui-show",
+  "file": "oodos-programmers-guide/09-user-interface.md",
+  "since": "`UI_IFACE` 1",
+  "status": "built"
  },
  {
   "name": "ui_hide",
-  "documented": false,
-  "anchor": null,
-  "file": null,
-  "since": null,
-  "status": null
+  "documented": true,
+  "anchor": "ui-hide",
+  "file": "oodos-programmers-guide/09-user-interface.md",
+  "since": "`UI_IFACE` 1",
+  "status": "built"
  },
  {
   "name": "ui_flags",
-  "documented": false,
-  "anchor": null,
-  "file": null,
-  "since": null,
-  "status": null
+  "documented": true,
+  "anchor": "ui-flags",
+  "file": "oodos-programmers-guide/09-user-interface.md",
+  "since": "`UI_IFACE` 1",
+  "status": "built"
  },
  {
   "name": "ui_settext",
-  "documented": false,
-  "anchor": null,
-  "file": null,
-  "since": null,
-  "status": null
+  "documented": true,
+  "anchor": "ui-settext",
+  "file": "oodos-programmers-guide/09-user-interface.md",
+  "since": "`UI_IFACE` 1",
+  "status": "built"
  },
  {
   "name": "ui_setvalue",
-  "documented": false,
-  "anchor": null,
-  "file": null,
-  "since": null,
-  "status": null
+  "documented": true,
+  "anchor": "ui-setvalue",
+  "file": "oodos-programmers-guide/09-user-interface.md",
+  "since": "`UI_IFACE` 1",
+  "status": "built"
  },
  {
   "name": "ui_getvalue",
-  "documented": false,
-  "anchor": null,
-  "file": null,
-  "since": null,
-  "status": null
+  "documented": true,
+  "anchor": "ui-getvalue",
+  "file": "oodos-programmers-guide/09-user-interface.md",
+  "since": "`UI_IFACE` 1",
+  "status": "built"
  },
  {
   "name": "ui_dirty",
-  "documented": false,
-  "anchor": null,
-  "file": null,
-  "since": null,
-  "status": null
+  "documented": true,
+  "anchor": "ui-dirty",
+  "file": "oodos-programmers-guide/09-user-interface.md",
+  "since": "`UI_IFACE` 1",
+  "status": "built"
  },
  {
   "name": "ui_redraw",
-  "documented": false,
-  "anchor": null,
-  "file": null,
-  "since": null,
-  "status": null
+  "documented": true,
+  "anchor": "ui-redraw",
+  "file": "oodos-programmers-guide/09-user-interface.md",
+  "since": "`UI_IFACE` 1",
+  "status": "built"
  },
  {
   "name": "ui_focus",
-  "documented": false,
-  "anchor": null,
-  "file": null,
-  "since": null,
-  "status": null
+  "documented": true,
+  "anchor": "ui-focus",
+  "file": "oodos-programmers-guide/09-user-interface.md",
+  "since": "`UI_IFACE` 1",
+  "status": "built"
  },
  {
   "name": "ui_getfocus",
-  "documented": false,
-  "anchor": null,
-  "file": null,
-  "since": null,
-  "status": null
+  "documented": true,
+  "anchor": "ui-getfocus",
+  "file": "oodos-programmers-guide/09-user-interface.md",
+  "since": "`UI_IFACE` 1",
+  "status": "built"
  },
  {
   "name": "ui_rect",
-  "documented": false,
-  "anchor": null,
-  "file": null,
-  "since": null,
-  "status": null
+  "documented": true,
+  "anchor": "ui-rect",
+  "file": "oodos-programmers-guide/09-user-interface.md",
+  "since": "`UI_IFACE` 3: `UI_RECT` at `UISTATE` + 16.",
+  "status": "built"
  },
  {
   "name": "ui_info",
-  "documented": false,
-  "anchor": null,
-  "file": null,
-  "since": null,
-  "status": null
+  "documented": true,
+  "anchor": "ui-info",
+  "file": "oodos-programmers-guide/09-user-interface.md",
+  "since": "`UI_IFACE` 1",
+  "status": "built"
  },
  {
   "name": "ui_theme",
-  "documented": false,
-  "anchor": null,
-  "file": null,
-  "since": null,
-  "status": null
+  "documented": true,
+  "anchor": "ui-theme",
+  "file": "oodos-programmers-guide/09-user-interface.md",
+  "since": "`UI_IFACE` 1",
+  "status": "built"
  },
  {
   "name": "ui_suspend",
-  "documented": false,
-  "anchor": null,
-  "file": null,
-  "since": null,
-  "status": null
+  "documented": true,
+  "anchor": "ui-suspend",
+  "file": "oodos-programmers-guide/09-user-interface.md",
+  "since": "`UI_IFACE` 1",
+  "status": "built"
  },
  {
   "name": "ui_resume",
-  "documented": false,
-  "anchor": null,
-  "file": null,
-  "since": null,
-  "status": null
+  "documented": true,
+  "anchor": "ui-resume",
+  "file": "oodos-programmers-guide/09-user-interface.md",
+  "since": "`UI_IFACE` 1",
+  "status": "built"
  },
  {
   "name": "ui_setrange",
-  "documented": false,
-  "anchor": null,
-  "file": null,
-  "since": null,
-  "status": null
+  "documented": true,
+  "anchor": "ui-setrange",
+  "file": "oodos-programmers-guide/09-user-interface.md",
+  "since": "`UI_IFACE` 1",
+  "status": "built"
  },
  {
   "name": "ui_msgbox",
-  "documented": false,
-  "anchor": null,
-  "file": null,
-  "since": null,
-  "status": null
+  "documented": true,
+  "anchor": "ui-msgbox",
+  "file": "oodos-programmers-guide/09-user-interface.md",
+  "since": "`UI_IFACE` 1",
+  "status": "built"
  },
  {
   "name": "ui_pick",
-  "documented": false,
-  "anchor": null,
-  "file": null,
-  "since": null,
-  "status": null
+  "documented": true,
+  "anchor": "ui-pick",
+  "file": "oodos-programmers-guide/09-user-interface.md",
+  "since": "`UI_IFACE` 2: `UP_ADD` and `UP_STAY`; Add all closes the picker without `UP_STAY`.",
+  "status": "built"
  },
  {
   "name": "ui_relist",
-  "documented": false,
-  "anchor": null,
-  "file": null,
-  "since": null,
-  "status": null
+  "documented": true,
+  "anchor": "ui-relist",
+  "file": "oodos-programmers-guide/09-user-interface.md",
+  "since": "`UI_IFACE` 1",
+  "status": "built"
  },
  {
   "name": "ui_load",
-  "documented": false,
-  "anchor": null,
-  "file": null,
-  "since": null,
-  "status": null
+  "documented": true,
+  "anchor": "ui-load",
+  "file": "oodos-programmers-guide/09-user-interface.md",
+  "since": "`UI_IFACE` 3: format 2, 1 to 4 blocks, `UI_BANKIF`, later banks taken.",
+  "status": "built"
  }
 ]
