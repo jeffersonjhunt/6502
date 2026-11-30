@@ -22,28 +22,22 @@
 ;   CMROUT          a CR, and sent after one with the LF option
 ;   CKCMER          an OEM routine's error made BASIC's
 ;
-; OO-1 (hw/oodos.md, decision 12): COM1 is AUX:, **polled**, through the OEM's
-; INICOM, SNDCOM, RECCOM, STACOM and TRMCOM (P7's p7/com.s since 7g's M7,
-; far called, the DCB's options handed over in the zero page): output by function
-; 4, input by function 3 when function 7 says a byte waits. As built, LOC is
-; 0 or 1 (the byte backed up) and LOF the room in that one place. The
-; speed, parity, data and stop bits are parsed, checked and kept in the DCB
-; as the source does, but not set (the owner, 2026-11-14): a program asking
-; for 300 gets 19,200. The modem lines' options (RS, CS, DS, CD) are kept and
-; have no effect. COM2 has no driver (DVPTR's 0: Device unavailable), so
-; GCMDCB's DCB is always COM1's (CM1DCB). The BDOS's AUX: functions give no
-; error, so CKCMER finds none. ON COM(n)'s trap (POLCOM, CHKINT's) is
-; deferred (7f's answer 24). What phase 3's G1 builds these on (OODOS 0.15
-; and 0.23, hw/oodos.md, "OODOS 0.23: the TL16C552A"): a receive ring a port
-; (255 bytes: LOC from SR_STATUS, after its pull, LOF its room), EV_RXCNT
-; and EV_RXCNT2 for the trap, function 85's SR_SETLINE for the speed and
-; format, SF_CTS, SF_DSR and SF_DCD for CS, DS and CD, SR_MODEM for RS, its
-; errors for the overflow and device errors, and SR_READ and SR_WRITE for
-; COM2.
+; OO-1 (7g's G1, on OODOS 0.23's TL16C552A and function 85): COM1 and COM2
+; are the serial card's two ports, through the OEM's INICOM, SNDCOM, RECCOM,
+; STACOM and TRMCOM (P7's p7/com.s since 7g's M7, far called, the DCB's
+; options handed over in the zero page): the options set the port's line
+; (the manual's defaults, 300 7-E-1, reach it), its data go through its
+; receive ring (255 bytes: LOC the bytes waiting, LOF the room left), the
+; modem lines' options (RS, CS, DS, CD) act as the manual says, and the
+; errors are P7's (raised there; CKCMER's 3 is SNDCOM's timeout). COM1 is
+; taken out of CON: while open. Each unit's DCB in turn at CM1DCB's place
+; (GCMDCB, at each function by the dispatch's COMJ and COM2J). ON COM(n)'s
+; trap is the home block's HPOLL (COMARM's bits, set here at OPEN and
+; CLOSE).
 
 .include "gwbasic.inc"
 
-.export COMDSP, COMINI
+.export COMDSP, COMINI, COMIN2, GCMDCB
 .import DERBFM, DERIFN, DERFAO, DERBRN, INIFDB, SCDBIN, DEVBIN, DEVBOT, FILOPT
 .import CRIFEL, UPDPOS, CRDL, CRDH, BXVEC, INCHSI, BCHRSI, GETDAT, FILMOD
 .import MAKINT, POLKEY, ERROR, COMARM
@@ -84,8 +78,13 @@ CMERRT:         .byte   ERRCBO, ERRDIO, ERRDTO, ERRDTO, ERRDTO
 
 .code
 
-; COMINI (GIOCOM.ASM 108): at start-up: no width (255), no file open.
-COMINI:         LDA     #255
+; COMINI (GIOCOM.ASM 108): at start-up: no width (255), no file open;
+; COMIN2 the same for COM2 (OO-1: DVINI's COM2 entry).
+COMIN2:         LDA     #1
+                BRA     COMIN0
+COMINI:         LDA     #0
+COMIN0:         JSR     GCMDCB
+                LDA     #255
                 STA     CMWID
                 STZ     CMFDB
                 STZ     CMFDB+1
@@ -129,12 +128,11 @@ COMOPN:         STA     CMAL           ; PUSH AX: the device id
                 STA     CMCX
                 LDA     RCH
                 STA     CMCX+1
-                LDA     CMFDB          ; GCMDCB: COM1's (OO-1)
+                LDA     CMFDB          ; (GCMDCB: the dispatch's, COMJ/COM2J)
                 ORA     CMFDB+1
                 BEQ     STUNIT         ; not open to another file
                 JMP     DERFAO
-STUNIT:         STZ     CMDEV          ; _DEVID: the unit, 0
-                JSR     PCOMOP
+STUNIT:         JSR     PCOMOP         ; (_DEVID: GCMDCB's)
                 LDA     CMFLG
                 AND     #CMRTS
                 BEQ     NORTSO         ; no RS
@@ -689,6 +687,25 @@ CMROUT:         PHA
                 PLA
                 RTS
 
+; GCMDCB (GIOCOM.ASM 845): unit A's DCB (0 COM1, 1 COM2) made the one at
+; CM1DCB's fixed place, P4's code using those fields by name: the other
+; unit's kept in CM2SAV and the two swapped when the unit changes (OO-1:
+; the 8086 points DI at the unit's). X, Y used; A kept.
+GCMDCB:         CMP     CMDEV
+                BEQ     @x
+                PHA
+                LDX     #CMFDB + 1 - CMDEV
+@l:             LDA     CMDEV,X
+                LDY     CM2SAV,X
+                STA     CM2SAV,X
+                TYA
+                STA     CMDEV,X
+                DEX
+                BPL     @l
+                PLA
+                STA     CMDEV
+@x:             RTS
+
 ; COMGPS (849): A the column. COMGWD (858): A the width.
 COMGPS:         LDA     CMPOS
                 RTS
@@ -711,6 +728,7 @@ CMWID:          .res    1              ; _CMWID: the width
 CMPOS:          .res    1              ; _CMPOS: the column
 CMFDB:          .res    2              ; _CMFDB: the file's FDB, 0 none
 .assert CMFLG - CMBAUD = 11, error, "CM1DCB: CMBAUD to CMFLG, 12 bytes, as p7/com.s takes them"
+CM2SAV:         .res    CMFDB + 2 - CMDEV ; the other unit's DCB (GCMDCB)
 ; What the 8086 keeps on its stack and in AH.
 CMAL:           .res    1              ; COMOPN's device id
 CMCX:           .res    2              ; and length

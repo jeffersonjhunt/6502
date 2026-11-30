@@ -636,7 +636,10 @@ NOTE1L:         .byte   4              ; this note's
 OCTAVE:         .byte   4              ; O
 
 .data
-FTCB:           .byte   FT_COUNT, 0, 0, 0, 0 ; function 80's FT_COUNT block (console mode's ms)
+; FTCB: function 80's FT_COUNT block (console mode's ms). OO-1 (7g): the
+; block form fills +1-8 (the ms, then the frames), so 9 bytes: 7f's 5 let
+; the frames run over the 4 bytes after it (since 7g p7/com.s's, its port).
+FTCB:           .byte   FT_COUNT, 0, 0, 0, 0, 0, 0, 0, 0
 
 .segment "BRAM"
 ; DONOTE's

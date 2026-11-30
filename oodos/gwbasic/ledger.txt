@@ -1787,8 +1787,8 @@ GIOCOM.ASM VALGET -> p4/giocom.s VALGET # COMEOF in its routine
 GIOCOM.ASM COMLOC -> p4/giocom.s COMLOC # COMLOF, COMCLS, COMSWD, COMRND in its routine; OO-1: COMRND's count 1 to FD_SIZ (Bad record number), never past the FIELD buffer
 GIOCOM.ASM COMSIN -> p4/giocom.s COMSIN # COMSOT, CMOUT1 in its routine; RECCOM the OEM's: functions 7 and 3
 GIOCOM.ASM CMROUT -> p4/giocom.s CMROUT # COMGPS, COMGWD, COMSCW, COMGCW in its routine; SNDCOM the OEM's: function 4
-GIOCOM.ASM GCMDCB -> dropped: OO-1, COM1's DCB alone (CM1DCB); COM2 has no driver
-GIOCOM.ASM GCMUID -> dropped: OO-1, the unit 0 (COM1's) alone
+GIOCOM.ASM GCMDCB -> p4/giocom.s GCMDCB # OO-1 (7g): unit A's DCB swapped into CM1DCB's place (CM2SAV the other's), called by the dispatch (p4/giotbl.s COMJ, COM2J)
+GIOCOM.ASM GCMUID -> dropped: OO-1, the unit given by DVPTR's jump (p4/giotbl.s COMJ 0, COM2J 1)
 GIOCON.ASM CONDSP -> p4/giocon.s CONDSP # CONOPN, CONGPS in its routine
 GIOCON.ASM _RET -> p4/giocon.s CONRET # CONGWD in its routine
 GIOCON.ASM CONSOT -> p4/giocon.s CONSOT # C_DCIO: function 6; OO-1: $FD-$FF not sent (function 6's requests)

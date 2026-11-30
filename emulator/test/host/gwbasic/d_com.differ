@@ -1,0 +1,14 @@
+# the OO-1 (7g, the owner 2026-11-30): COM2 is the serial card's second port, so OPEN "COM2:" opens; PC-BASIC's machine has no COM2 (Device unavailable)
+on
+stop
+off
+err 5  50 
+3
+err 5  60 
+200
+err 2  65 
+x
+gosub
+err 5  75 
+gosub3
+com2

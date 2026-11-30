@@ -21,6 +21,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
 #include <fstream>
 #include <map>
 #include <string>
@@ -875,6 +876,215 @@ TEST(a_break_in_the_open_s_wait_is_put_back_at_system)
     CHECK_EQ(scb_word(r, 0x22), in);
     CHECK_EQ(scb_word(r, 0x24), out);
     CHECK_EQ(div(r), d0);
+}
+
+// COM2 (7g's G1c, the owner's word of 2026-11-30): the serial card's second port, a file of its own beside COM1's:
+// its own line (1200 7-E-1: divisor 96, LCR $1A, COM1's left as it was), its own ring (LOC counts COM2's bytes
+// alone), CON: untouched (TTY2 isn't in it), and its line put back at CLOSE. Each unit's DCB in turn at CM1DCB's
+// place (GCMDCB). Guards a program reading a modem on COM2 and a printer on COM1 getting each other's bytes or
+// settings. Seen failing with COM2's DVPTR entry 0 again (Device unavailable).
+TEST(com2_is_a_second_port)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    REQUIRE(start(r, "m:gwbasic m:t",
+                  {{"T", {"10 OPEN \"COM2:1200,E,7\" AS #2:PRINT \"QOPEN2\"", "20 IF INKEY$=\"\" THEN 20",
+                          "30 PRINT \"QL\";LOC(2)", "40 OPEN \"COM1:9600,N,8\" AS #1:PRINT \"QB\"",
+                          "50 IF INKEY$=\"\" THEN 50",
+                          "60 PRINT \"QC\";INPUT$(LOC(1),#1);\"/\";INPUT$(LOC(2),#2):CLOSE:PRINT \"QEND\""}}},
+                  "QOPEN2") >= 0);
+    CHECK_EQ(div(r, 1), 96u);
+    CHECK_EQ(fmt(r, 1), 0x1Au);
+    CHECK_EQ(div(r, 0), 6u); // COM1: TTY's, untouched
+    CHECK_EQ(scb_word(r, 0x22), CRT | TTY);
+    CHECK_EQ(scb_word(r, 0x24), CRT | TTY);
+    r.com(1).send_paced("abc");
+    r.run(ms(60));
+    press(r, usage('X').first);
+    REQUIRE(until_row(r, "QL") >= 0);
+    CHECK(screen(r).find("|QL 3|") != std::string::npos);
+    REQUIRE(until_row(r, "QB") >= 0);
+    CHECK_EQ(div(r, 0), 12u);
+    CHECK_EQ(div(r, 1), 96u);
+    r.com(0).send_paced("pq");
+    r.com(1).send_paced("r");
+    r.run(ms(60));
+    press(r, usage('X').first);
+    REQUIRE(until_row(r, "QEND") >= 0);
+    if (screen(r).find("|QCpq/abcr|") == std::string::npos)
+        std::printf("  %s\n", screen(r).c_str());
+    CHECK(screen(r).find("|QCpq/abcr|") != std::string::npos);
+    CHECK_EQ(div(r, 1), 6u); // TTY2's line back (19,200)
+    CHECK_EQ(div(r, 0), 6u);
+}
+
+// ON COM(2) (p. 198, n 1 or 2): COM2's trap, event COMOFF + 1, from COM2's receive count (EV_RXCNT2, the area's +14);
+// with both files open and both traps on, bytes on COM2 call COM(2)'s routine alone, and bytes on COM1 COM(1)'s.
+// Guards a two-line program's handlers swapped or one never called. Seen failing with HPOLL looking at COM1 alone.
+TEST(com2_traps_on_plus_14)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    REQUIRE(start(r, "m:gwbasic m:t",
+                  {{"T", {"10 OPEN \"COM1:9600,N,8\" AS #1:OPEN \"COM2:9600,N,8\" AS #2",
+                          "20 ON COM(1) GOSUB 100:ON COM(2) GOSUB 200:COM(1) ON:COM(2) ON", "30 PRINT \"OPEN\"",
+                          "40 GOTO 40", "100 PRINT \"QA\";INPUT$(LOC(1),#1):RETURN",
+                          "200 PRINT \"QB\";INPUT$(LOC(2),#2):RETURN"}}},
+                  "OPEN") >= 0);
+    r.com(1).send_paced("two");
+    REQUIRE(until_row(r, "QBtwo") >= 0);
+    CHECK(screen(r).find("QA") == std::string::npos);
+    r.com(0).send_paced("one");
+    REQUIRE(until_row(r, "QAone") >= 0);
+}
+
+namespace
+{
+    /// GW-BASIC started in console mode (CON:'s output TTY alone, test_gwbasic_files' way), the program's lines typed.
+    void console(CcpRig &r, const std::vector<std::string> &lines)
+    {
+        const std::vector<uint8_t> com = file("GWBASIC.COM"), ovl = file("GWBASIC.OVL");
+        r.put_m({{0, "GWBASIC COM", com}, {0, "GWBASIC OVL", ovl}});
+        r.scb(0x25, 0x40);
+        r.to("m:gwbasic", "Ok\r\n");
+        for (const std::string &l : lines)
+            r.type(l + "\r");
+    }
+} // namespace
+
+// ON COM in console mode (7g's plan, question 2 "as recommended"; review r1, R6): there GW-BASIC opens a layout 1
+// event area, so COM2's count runs and ON COM(2) traps (COM1, the rig's terminal, can't be opened there). Guards
+// ON COM silently never trapping without GW-BASIC's own screen. Seen failing with GXSTRT's console-mode area left out.
+TEST(on_com_in_console_mode)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    console(r, {"10 OPEN \"COM2:9600,N,8\" AS #2:ON COM(2) GOSUB 100:COM(2) ON", "20 PRINT \"QGO\"",
+                "30 IF N=0 THEN 30", "40 PRINT \"QEND\":END", "100 N=1:PRINT \"QT\";INPUT$(LOC(2),#2):RETURN"});
+    const size_t from = r.out.size();
+    r.type("RUN\r");
+    REQUIRE(r.until("QGO", ms(3000), from));
+    r.com(1).send_paced("hi");
+    CHECK(r.until("QEND", ms(3000), from));
+    CHECK(r.out.find("QThi", from) != std::string::npos);
+}
+
+// CS, DS and CD in console mode (review r1, R6), on COM2: CS1000 with CTS low times out after about a second (the ms
+// by function 80's FT_COUNT there), then Device timeout; and the port's line is put back. Guards a console-mode program
+// hanging on a dead modem. Seen failing with WAITLN's timeout left out.
+TEST(cs_ds_and_cd_time_out_in_console_mode)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    console(r, {"10 ON ERROR GOTO 100", "20 PRINT \"QGO\"", "30 OPEN \"COM2:9600,N,8\" AS #2:PRINT \"QOPEN\":END",
+                "100 PRINT \"QE\";ERR:END"});
+    const unsigned d0 = div(r, 1);
+    r.com(1).set_cts(false);
+    const size_t from = r.out.size();
+    r.type("RUN\r");
+    REQUIRE(r.until("QGO", ms(3000), from));
+    const uint64_t at = r.cpu->cycles();
+    const bool to = r.until("QE 24", ms(3000), from);
+    if (!to)
+        std::printf("  printed: '%s'\n", vis(r.out.substr(from)).c_str());
+    REQUIRE(to);
+    const double took = static_cast<double>(r.cpu->cycles() - at) / static_cast<double>(ms(1));
+    std::printf("  console mode, COM2 CS1000 with CTS low: Device timeout after %.0f ms\n", took);
+    CHECK(took >= 950);
+    CHECK(took <= 1300);
+    CHECK_EQ(div(r, 1), d0);
+    r.com(1).set_cts(true);
+    r.com(1).set_dcd(false);
+    const size_t f2 = r.out.size();
+    r.type("30 OPEN \"COM2:9600,N,8,1,CD5\" AS #2:PRINT \"QOPEN\":END\r");
+    r.type("RUN\r");
+    CHECK(r.until("QE 24", ms(3000), f2));
+}
+
+// COM's costs (7g's plan, G1e: records, no gate): a byte read, P4's COMSIN from its entry to its return (INPUT$(1,#1)
+// of a byte already in the ring: the far call to P7's RECCOM, function 85's SR_READ, the status every 16th byte); a
+// byte written, P4's CMROUT likewise (the far call to SNDCOM: with CS0 and DS0 SR_WRITE alone, with the defaults
+// SR_STATUS first for the watched lines); and a trap's request, the home block's HPOLL from its entry to its return
+// as a byte comes in with ON COM(1) armed (its far call to P3's EVTRP). Each less the interrupt handlers inside it
+// (gw_timing.h), each block in W3 checked by its jump table.
+TEST(com_costs_are_recorded)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    REQUIRE(start(r, "m:gwbasic",
+                  {{"IN", {"10 OPEN \"COM1:19200,N,8\" AS #1:PRINT \"QWAIT\"", "20 IF LOC(1)<64 THEN 20",
+                           "30 FOR I=1 TO 64:A$=INPUT$(1,#1):NEXT:PRINT \"QDONE\":CLOSE"}},
+                   {"OUT0", {"10 OPEN \"COM1:19200,N,8,1,CS0,DS0\" AS #1:PRINT #1,\"ABCDEFGHIJ\";:PRINT \"QDONE\":CLOSE"}},
+                   {"OUT", {"10 OPEN \"COM1:19200,N,8\" AS #1:PRINT #1,\"ABCDEFGHIJ\";:PRINT \"QDONE\":CLOSE"}},
+                   {"TRAP", {"10 OPEN \"COM1:19200,N,8\" AS #1:ON COM(1) GOSUB 100:COM(1) ON:PRINT \"QWAIT\"",
+                             "20 IF N<8 THEN 20", "30 PRINT \"QDONE\":CLOSE:END",
+                             "100 N=N+1:A$=INPUT$(LOC(1),#1):RETURN"}}}) >= 0);
+    const std::map<std::string, uint16_t> p4 = lbl_map("p4.lbl"), p8 = lbl_map("p8.lbl");
+    const std::vector<uint8_t> i4 = file("p4.bin"), i8 = file("p8.bin");
+    auto holds = [&](const std::vector<uint8_t> &img) {
+        for (uint16_t a = 4; a < 28; ++a)
+            if (r.machine->bus().peek(static_cast<uint16_t>(0xC800 + a)) != img[a])
+                return false;
+        return true;
+    };
+    // The spans of routine `at` (in the block `img`), less the interrupts inside: their mean, over `name`'s run.
+    auto spans = [&](const std::string &name, uint16_t at, const std::vector<uint8_t> &img,
+                     const std::function<void()> &feed) {
+        gw_timing::LeftOut left(r, false);
+        bool in = false;
+        uint16_t ret = 0;
+        uint8_t s0 = 0;
+        uint64_t from = 0, sum = 0;
+        unsigned n = 0;
+        r.watch = [&](uint16_t pc) {
+            if (left.inside(pc, in))
+                return;
+            const uint8_t sp = r.cpu->regs().s;
+            if (!in && pc == at && holds(img))
+            {
+                ret = static_cast<uint16_t>((r.machine->bus().peek(static_cast<uint16_t>(0x101 + sp)) |
+                                             r.machine->bus().peek(static_cast<uint16_t>(0x102 + sp)) << 8) + 1);
+                s0 = sp;
+                from = r.cpu->cycles();
+                left.out = 0;
+                in = true;
+            }
+            else if (in && pc == ret && sp == static_cast<uint8_t>(s0 + 2))
+            {
+                in = false;
+                sum += r.cpu->cycles() - from - left.out;
+                ++n;
+            }
+        };
+        keys(r, "CLS\r");
+        keys(r, "RUN \"M:" + name + "\"\r");
+        if (feed)
+            feed();
+        CHECK(until_row(r, "QDONE", ms(20000)) >= 0);
+        r.watch = nullptr;
+        return n ? static_cast<double>(sum) / n : 0.0;
+    };
+    const double in = spans("IN", p4.at("COMSIN"), i4, [&] {
+        REQUIRE(until_row(r, "QWAIT") >= 0);
+        r.com(0).send_paced(std::string(64, 'k'));
+    });
+    const double out0 = spans("OUT0", p4.at("CMROUT"), i4, {});
+    const double out = spans("OUT", p4.at("CMROUT"), i4, {});
+    const double trap = spans("TRAP", p8.at("HPOLL"), i8, [&] {
+        REQUIRE(until_row(r, "QWAIT") >= 0);
+        for (int k = 0; k < 8; ++k)
+        {
+            r.com(0).send_paced("t");
+            r.run(ms(30));
+        }
+    });
+    std::printf("  a COM byte read (COMSIN): %.0f cycles; written (CMROUT): %.0f with CS0 DS0, %.0f with CS and DS "
+                "watched; HPOLL with a byte come in (the trap's request): %.0f\n",
+                in, out0, out, trap);
+    CHECK(in > 0);
+    CHECK(out0 > 0);
+    CHECK(out > 0);
+    CHECK(trap > 0);
 }
 
 int main()

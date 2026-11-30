@@ -15,9 +15,9 @@
 ;
 ; The table is OEM.H's: KYBD, SCRN and CONS, then NMLPT (3) printers, no
 ; cassette (GWCASS 0), NMCOMT (2) ports. OO-1: LPT1 is LST: (function 5) and
-; COM1 is AUX: (functions 3, 4, 7); LPT2, LPT3 and COM2 wait for the serial
-; card's TL16C552A in the emulator (hw/oodos.md, the OEM layer's table), so
-; their entries are 0: Device unavailable at OPEN. Their names stay in the
+; COM1 and COM2 the serial card's two ports (7g's G1, function 85); LPT2
+; and LPT3 have no driver, so their entries are 0: Device unavailable at
+; OPEN. Their names stay in the
 ; table, so the name is known and the answer is the source's for a device
 ; with no driver. GIOTRM's termination table (_DVTRM) isn't kept: every end
 ; is a RET on the OO-1 (ledger.txt).
@@ -26,7 +26,7 @@
 
 .export DEVTBL, DVPTR, DVINI
 .import GFCODE, DSKDSP, KYBDSP, SCNDSP, CONDSP, LPTDSP, COMDSP
-.import KYBINI, SCNINI, LPTINI, COMINI
+.import KYBINI, SCNINI, LPTINI, COMINI, COMIN2, GCMDCB
 
 .rodata
 
@@ -50,13 +50,13 @@ DVPTR:          .word   DSKJ           ; the disk
                 .word   LPTJ           ; LPT1
                 .word   0, 0           ; LPT2, LPT3 (OO-1: no driver)
                 .word   COMJ           ; COM1
-                .word   0              ; COM2 (OO-1: no driver)
+                .word   COM2J          ; COM2 (OO-1: since 7g's G1c)
 
 ; _DVINI: each device's initialisation, KYBD first (DOALDV calls them from
-; the last). OO-1: LPT2's, LPT3's and COM2's are RETs, as they have no DCB.
+; the last). OO-1: LPT2's and LPT3's are RETs, as they have no DCB.
 DVINI:          .word   KYBINI, SCNINI, DVRET
                 .word   LPTINI, DVRET, DVRET
-                .word   COMINI, DVRET
+                .word   COMINI, COMIN2
 
 .code
 
@@ -72,7 +72,16 @@ CONJ:           LDX     GFCODE
                 JMP     (CONDSP,X)
 LPTJ:           LDX     GFCODE
                 JMP     (LPTDSP,X)
-COMJ:           LDX     GFCODE
+; OO-1 (7g's G1c): COM1's and COM2's, the unit's DCB made CM1DCB's first
+; (GCMDCB, p4/giocom.s: the 8086's GCMDCB at each function), A kept.
+COMJ:           PHA
+                LDA     #0
+COMJ1:          JSR     GCMDCB
+                PLA
+                LDX     GFCODE
                 JMP     (COMDSP,X)
+COM2J:          PHA
+                LDA     #1
+                BRA     COMJ1
 ; _RET (GIOCON.ASM's): CONS's initialisation, and the drivers' absent.
 DVRET:          RTS

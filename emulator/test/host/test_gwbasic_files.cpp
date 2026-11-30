@@ -1754,7 +1754,8 @@ TEST(width_of_the_screen_s_devices_changes_nothing_in_console_mode)
 
 // COM files' OPEN in console mode (GIOCOM.ASM's COMOPN, PCOMOP; INICOM the OEM's, p7/com.s), by hand from the source
 // and 7g's plan: each wrong option Bad file name (the parse's, and INICOM's speed, before anything else is looked
-// at); COM2: Device unavailable (no driver yet: G1c's). OPEN "COM1:" takes TTY out of CON:'s input and output while
+// at); COM2 opens (the serial card's second port: the plan's approved change of :1777), one file at a time (File
+// already open). OPEN "COM1:" takes TTY out of CON:'s input and output while
 // the file is open (7g's plan, question 3 (c)), and is Device unavailable when that would leave CON: with no device:
 // so in console mode, whose CON: output is TTY alone, COM1 never opens (7g's review r1, R14). The bytes sent and
 // received, and the options reaching the chip, are test_gwbasic_com's, in screen mode (the expectation changes of
@@ -1770,7 +1771,8 @@ TEST(com_files_open_in_console_mode)
                             "COM1:300,N,8,3", "COM1:300,N,8,1.6", "COM1:300,N,8,1,XY", "COM1:,,,,ASC,BIN", "COM1:,,,,LX",
                             "COM1:300 N", "COM1:,,,,BIX"})
         CHECK_EQ(command(r, std::string("OPEN \"") + bad + "\" AS #1"), std::string("Bad file name\r\n"));
-    CHECK_EQ(command(r, "OPEN \"COM2:\" AS #1"), std::string("Device unavailable\r\n"));
+    CHECK_EQ(command(r, "OPEN \"COM2:\" AS #1:OPEN \"COM2:\" AS #2"), std::string("File already open\r\n"));
+    CHECK_EQ(command(r, "CLOSE"), std::string());
     const uint8_t in = r.phys(SCB_PHYS + 0x23), out = r.phys(SCB_PHYS + 0x25);
     CHECK_EQ(command(r, "OPEN \"COM1:\" AS #1"), std::string("Device unavailable\r\n"));
     CHECK_EQ(r.phys(SCB_PHYS + 0x23), in); // nothing set
@@ -1814,8 +1816,8 @@ TEST(scrn_kybd_and_cons_files_by_hand)
 // The COM statement (GWSTS.ASM COMS: SEVSTT for COM(1) and COM(2)) and G10 (the owner's, 2026-11-14): an event id
 // past TRPTBL's range is Illegal function call, never a write past it: COM(200) passes the source's signed JGE (199
 // is negative) and would set the flag of event 214, 642 bytes into P3's RAM; with the guard, no byte past TRPTBL's
-// 87 changes (read at COMSP, P3 in W3; 63 until 7f's 29 events, E5). ON COM(n) GOSUB takes its line (its trap from the port deferred: 7f's answer 24). Against
-// PC-BASIC where it can tell (d_com: COM(n)'s errors, COM2: Device Unavailable); by hand, LCOPY, the source's LCOPYS
+// 87 changes (read at COMSP, P3 in W3; 63 until 7f's 29 events, E5). ON COM(n) GOSUB takes its line (its trap: test_gwbasic_com, 7g). Against
+// PC-BASIC where it can tell (d_com: COM(n)'s errors; d_com.differ: COM2 opens on the OO-1, the owner's approved difference of 2026-11-30); by hand, LCOPY, the source's LCOPYS
 // parse and then the OEM's LCPY, Advanced Feature until the screen (7d); IOCTL, the source's Advanced Feature
 // (GWSTS.ASM's ERDEV and IOCTL are ADVERR); and ERDEV and ERDEV$, which the 1983 table has no words for, are the IBM
 // manual's read-only variables (p. 91; the IBM spec's fix-up, C-1 item 18): crunched to $FE $95 and $FE $A2 and
