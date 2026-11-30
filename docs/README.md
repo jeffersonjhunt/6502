@@ -81,7 +81,7 @@ The fields are `####` headings. A field may have its own `#####` headings; they 
 
 1. Copy the template's block into the right chapter, in order (functions by number, registers by address).
 2. Fill in every heading. Take the facts from the code and its tests, and the reasons from hw/.
-3. Take its anchor off [tools/unwritten.txt](tools/unwritten.txt).
+3. Take its anchor off [tools/unwritten.txt](tools/unwritten.txt), by hand or with `make -C docs prune`.
 4. If it shows code, put the program in [examples/](examples/) with its expected output (below), and show it
    with a listing marker.
 5. `make -C docs index`, then `make -C docs check`.
@@ -125,6 +125,7 @@ listed example without a `.out`, a marker that isn't one of these two, and a cod
 make -C docs check      # the check, then its own negative cases
 make -C docs coverage   # what is written, and what isn't yet
 make -C docs index      # regenerate index/*.json
+make -C docs prune      # take what is written now off tools/unwritten.txt, then check
 ```
 
 [tools/check_docs.py](tools/check_docs.py) (Python 3's standard library, run as `python3 -I -B`) checks:
@@ -178,7 +179,11 @@ command, the sources are the utilities, the built-ins and `PLANNED`; for a call 
 only shrink: G1 wrote every function and command phases 0-4 built, function 47 among them; G2 wrote every
 register; phase 5a took off functions 59 and 60, and 5b and 5c GENCOM, GET, PUT and SUBMIT. Roadmap phase 4's guards put
 OOUI's 23 calls and the 400 names the Programmer's Guide didn't name on it (2026-11-30), for its chapters to take
-off. An equate, function, utility or
+off. `make prune` (`check_docs.py --prune`) takes off every listed entry that is written now and every listed name
+the Programmer's Guide names now, then checks, so a unit that writes many needn't edit the list by hand: run it,
+look at what it took off, and commit the shorter list with the chapter. It never takes off a line that names
+nothing, which still fails. Branches that each shrink the list run one after the other, or run it again after
+taking in the other's merge. An equate, function, utility or
 built-in added to the sources fails the check until it gets an entry or a line on the list, which is the point: the
 books can't fall behind the code without someone saying so. `make coverage` lists both sides.
 

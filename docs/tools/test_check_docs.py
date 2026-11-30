@@ -235,6 +235,14 @@ def ooui_row(root, out):
             and rows.get("ui_open", {}).get("documented") is False)
 
 
+def pruned(root, out):
+    """--prune took off unwritten.txt the call and the name written now, and only those: what it took off"""
+    with open(os.path.join(root, UNWRITTEN), encoding="utf-8") as f:
+        lines = set(f.read().splitlines())
+    return ("ui-load" not in lines and "name-RSX_PREFIX_LEN" not in lines and "ui-open" in lines
+            and "name-OH_LEN" in lines and "pruned 2 written entries and names" in out)
+
+
 def drop_listings(root):
     """Every listing marker in the books gone, wherever the books have them."""
     for dirpath, _, files in os.walk(os.path.join(root, "docs")):
@@ -573,6 +581,12 @@ CASES = [
      "OO_MAX isn't in the Programmer's Guide as a code span, and name-OO_MAX isn't"),
     ("make coverage's names add up, D3's calls apart (guard D4)",
      lambda r: None, coverage_adds_up, ("--coverage",)),
+    # --prune (make prune): the list shrunk by the check, not by hand
+    ("--prune takes what is written now off the list",
+     lambda r: (append(r, PG9, UILOAD), append(r, PG6, "\nThe prefix is `RSX_PREFIX_LEN` bytes.\n"),
+                run(r, "--write-index")), pruned, ("--prune",)),
+    ("--prune leaves a listed name that names nothing, which fails",
+     lambda r: append(r, UNWRITTEN, "name-NO_SUCH\n"), "name-NO_SUCH names nothing", ("--prune",)),
     # Guard D5: OOUI's version
     ("chapter 9's UI_IFACE behind ooui.inc's (guard D5)",
      lambda r: edit_re(r, PG9, r"\*\*The current `UI_IFACE` is \d+\*\*",
