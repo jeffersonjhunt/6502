@@ -408,8 +408,10 @@ bridge each second as now, gives the time of day to the millisecond with no drif
 
 ##### The tick #####
 
-**The divider.** The bridge counts OSC, the backplane's 14.31818 MHz master clock (exactly 315/22 MHz), which runs
-in every mode: native ÷2, Apple II mode's ÷14 and ÷16, and a turbo if one ever comes. A millisecond is 14,318 2/11
+**The divider.** The bridge counts OSC, the backplane's 14.31818 MHz clock (exactly 315/22 MHz; since the 8.18 MHz
+switch the Si5351A's second output, locked to the 57.2727 MHz master the CPU's clock is divided from), which runs
+in every mode: native's master ÷7, Apple II mode's master ÷56 with every 65th cycle ÷64, and a turbo if one ever
+comes. A millisecond is 14,318 2/11
 OSC clocks, so in every 11 ms nine periods are 14,318 clocks and two are 14,319: 157,500 clocks, exactly 11 ms of
 the crystal. Put without the pattern: **the k-th tick comes ⌊157,500 k / 11⌋ OSC clocks after the counter started.**
 A period is never more than one OSC clock (70 ns) from the ideal, and no error builds up within the bridge: the
@@ -998,8 +1000,8 @@ The equates (`backplane.inc`): `NB_ID_V4`, `NB_MIRCTL`, `NB_TBDIVL`, `NB_TBDIVH`
   controller, both on the CPU card: not /DREQ, and no poll cycle. A tick while the request still waits sets MLATE;
   MIRE written 0 drops a request.
 - **The channel.** DMA channel 7 is the mirror's: armed on a card direction with CARD's module `$D`, it starts on
-  the request alone, below channels 0-6 in the fixed priority. Software programs it as any channel (through SELECT
-  on today's revision 2 controller): ADDR the destination, COUNT 4, MODE `$42`, CARD `$0D`, ENABLE. One take is the
+  the request alone, below channels 0-6 in the fixed priority. Software programs it as any channel, in its own block
+  on the revision 3 controller (`DMA_B7`, `$C470` on; through SELECT on revision 2, when this was written): ADDR the destination, COUNT 4, MODE `$42`, CARD `$0D`, ENABLE. One take is the
   takeover and four fly-by bytes: 5 cycles a millisecond. AUTO reloads ADDR and COUNT. A piece on a higher channel
   runs to its end first (the piece rule keeps that under a millisecond); with the master enable off the request
   waits.
