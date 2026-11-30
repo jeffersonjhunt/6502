@@ -222,7 +222,8 @@ it at boot, if a USB card answers, so in native mode Break reaches the monitor. 
   abandoned, IEN cleared), since BIOS 0.21 ([chapter 7](07-sound.md#silencing-it));
 - the interrupt enables of the SD, video, sound, USB and console cards off, and the clock's TICK cleared;
 - the north bridge's tick off (`$C0` to TBCTL: MSF and OVR cleared, MSIE off), with no ID check, since BIOS 0.20;
-  and its mirror off (`$40` to MIRCTL: MLATE cleared) and its divider back to 1, since BIOS 0.23;
+  and its mirror off (`$40` to MIRCTL: MLATE cleared), its divider back to 1 and its window shadow off (SHCTL 0),
+  since BIOS 0.23;
 - the VIA's interrupts off (`$7F` to VIA_IER), and a panel key's pending interrupt cleared (`$01` to
   CONSOLE_ISR), since BIOS 0.11;
 - the text screen set up again, found from the cards' ID bytes;

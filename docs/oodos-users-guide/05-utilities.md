@@ -1422,7 +1422,7 @@ CARDS
   $C500  $A3  sound                         3
   $C580  $B1  USB, game port and speaker    1
   $C600  $C1  Disk II controller            1
-  $C680  $D3  north bridge                  3
+  $C680  $D4  north bridge                  4
   $C700  $E1  console (front panel)         1
 ```
 

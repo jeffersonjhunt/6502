@@ -2229,13 +2229,13 @@ Status: **built** (2026-11-27: feat/nb-rev4's R1, R3 and R8). The bridge is [des
 - **Break** (QUIET; the diagnostics' QUIETM): MIRCTL `$40` (the mirror off, MLATE cleared), TBDIV 1 and SHCTL 0, as
   any reset leaves them, beside TBCTL's `$C0`.
 - **NB13, the mirror and the divider** (after NB12), interrupts off: TBDIV reads 1; at n = 3, 10 ± 1 MSF in 30 ms;
-  at 0, none in 5 ms; DMA channel 7 by SELECT (MODE `$42`, COUNT 4, CARD `$0D`) on a tested block's first four bytes
-  with MIRE on: 3 ms on, MS0-MS3 within 1 and MLATE clear; with MIRE off, written no more. With no revision 2 DMA
-  controller the mirror's half SKIPs. Everything is put back whatever the outcome.
+  at 0, none in 5 ms; DMA channel 7 by its own block (`DMA_B7`, since BIOS 0.24's DMA revision 3; SELECT before
+  it: MODE `$42`, COUNT 4, CARD `$0D`) on a tested block's first four bytes with MIRE on: 3 ms on, MS0-MS3 within 1
+  and MLATE clear; with MIRE off, written no more. With no revision 3 DMA controller the mirror's half SKIPs. Everything is put back whatever the outcome.
 - **NB14, the window shadow** (after NB13), interrupts off: SHBLK, SHW0 and SHW1H read back two patterns (SHW1H bits
   3-0), SHCTL's SHE reads back set and clear; SHEXIT puts SHW0 (a tested block) in W0 a moment and SHW1H in WIN1H.
   The vector fetch itself is left to the bench with the CPLD (the owner's answer 5, 2026-11-27).
-- A good run reports 34 tests passed (golden/romdiag.txt).
+- A good run reports 36 tests passed (golden/romdiag.txt, BIOS 0.26).
 
 ## The ROM BIOS 0.24: DMA revision 3 ##
 
@@ -2255,5 +2255,5 @@ IEN and ACTIVE.
   with its number, all eight before any is read, so a controller whose channel decode has an address line stuck
   fails, naming the channel (`test_bios_diag`'s `d1_names_a_channel_block_that_answers_for_another`, A6 stuck: CHANNEL
   7, REGISTER `$C470`). Then CONTROL's BURST bits, bits 1–3 and 7 reading 0.
-- A good run reports 34 tests passed, as before (golden/romdiag.txt: `D1   ID $83`, BIOS 0.24).
+- A good run reports 36 tests passed (golden/romdiag.txt: `D1   ID $83`; BIOS 0.26).
 
