@@ -548,8 +548,8 @@ TEST(locate_csrlin_and_pos)
     CHECK(last_row(r, "Illegal") < 0);
 }
 
-// COLOR and CLS: COLOR 14,1 writes cells $1E; COLOR 30,1 $9E, blinking; COLOR ,,4 sets the border to 4; COLOR 32
-// is Illegal function call; CLS blanks the 24 rows in the current attribute, draws the key line again and homes the
+// COLOR and CLS: COLOR 14,1 writes cells $1E; COLOR 30,1 $9E, blinking; COLOR ,,4 sets the border to 4 (7g: past
+// 31 the next case's); CLS blanks the 24 rows in the current attribute, draws the key line again and homes the
 // cursor. Guards
 // wrong colours. Seen failing with the background put in bits 3-0.
 TEST(color_and_cls)
@@ -562,8 +562,6 @@ TEST(color_and_cls)
     CHECK_EQ(attr(r, 0, 1), 0x9E);
     enter(r, "COLOR ,,4");
     CHECK_EQ(reg(r, 0xC481), 4);
-    enter(r, "COLOR 32", ms(300));
-    CHECK(until_row(r, "Illegal function call") >= 0);
     enter(r, "COLOR 7,2:CLS", ms(300));
     bool all = true;
     for (unsigned row = 1; row < 24; ++row)
@@ -575,6 +573,34 @@ TEST(color_and_cls)
         all = all && attr(r, 24, c) == (c % 8 == 0 || c % 8 == 7 ? 0x27 : 0x72);
     CHECK(all);
     CHECK_EQ(line(r, 0), std::string("Ok"));
+}
+
+// 7g's G6, F5 and F6 (the manual's p. 41, notes 3 and 4; the owner's answer 3 (a)): text-mode COLOR takes each of
+// its three 0-255, its low bits used (7d1 refused past 31, 15 and 15): COLOR 47,9,20 writes cells $1F (47's five
+// bits 15, not blinking; 9's four, 3 shown, 1) and sets the border to 4 (20's four); COLOR 1,7, is Missing operand
+// with the colours changed (the next cell $71); COLOR 256, and 1,256, Illegal function call, the colours kept.
+// Guards a program's COLOR past 31 stopping it. Seen failing with SETCLR's 7d1 checks, and with GTPRMS's trailing
+// comma not kept (COLOR 1,7, no error).
+TEST(color_takes_0_to_255_by_its_low_bits)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    REQUIRE(start(r) > 0);
+    enter(r, "CLS:COLOR 47,9,20:PRINT \"A\";:COLOR 7,0", ms(300));
+    CHECK(last_row(r, "Illegal") < 0);
+    CHECK_EQ(attr(r, 0, 0), 0x1F);
+    CHECK_EQ(reg(r, 0xC481), 4);
+    enter(r, "CLS:COLOR 1,7,", ms(300));
+    CHECK(until_row(r, "Missing operand") >= 0);
+    enter(r, "CLS:PRINT \"B\";:COLOR 7,0", ms(300));
+    CHECK_EQ(attr(r, 0, 0), 0x71);
+    for (const char *k : {"COLOR 256", "COLOR 1,256"})
+    {
+        enter(r, std::string("CLS:") + k, ms(300));
+        CHECK(until_row(r, "Illegal function call") >= 0);
+        enter(r, "CLS:PRINT \"C\";", ms(300));
+        CHECK_EQ(attr(r, 0, 0), 0x07);
+    }
 }
 
 // WIDTH 40 and 80, and 30 rows: WIDTH 40 makes the layer 40 columns (CONFIG's type 1), the line 40 wide and the
@@ -1968,7 +1994,7 @@ TEST(get_put_and_the_page_are_timed)
 
 // G38 (7e5): the screen statements parse in the home block (the space plan's M6): each with an error in its
 // arguments gives main's error and leaves the screen as it was (the mark's text and colour, the mode, the width,
-// the key line): LOCATE 99, LOCATE 1,81, COLOR 1,99, SCREEN 1,,9, WIDTH 50, KEY 11,"X" and CLS 3 Illegal function
+// the key line): LOCATE 99, LOCATE 1,81, COLOR 1,256 (7g: 1,99 taken), SCREEN 1,,9, WIDTH 50, KEY 11,"X" and CLS 3 Illegal function
 // call, KEY 1,3 Type mismatch; and KEY 1's new text is drawn on the key line. Guards a statement half done on a bad
 // argument. Seen failing with CLS's stub taking CLS 3 as CLS (its range check left out: the screen cleared).
 TEST(screen_statements_parse_in_the_home_block)
@@ -1978,7 +2004,7 @@ TEST(screen_statements_parse_in_the_home_block)
     REQUIRE(start(r) > 0);
     const std::string key0 = line(r, 24);
     for (const auto &[stmt, err] : {std::pair<const char *, const char *>{"LOCATE 99", "Illegal function call"},
-                                    {"LOCATE 1,81", "Illegal function call"}, {"COLOR 1,99", "Illegal function call"},
+                                    {"LOCATE 1,81", "Illegal function call"}, {"COLOR 1,256", "Illegal function call"},
                                     {"SCREEN 1,,9", "Illegal function call"}, {"WIDTH 50", "Illegal function call"},
                                     {"KEY 11,\"X\"", "Illegal function call"}, {"KEY 1,3", "Type mismatch"},
                                     {"CLS 3", "Illegal function call"}})

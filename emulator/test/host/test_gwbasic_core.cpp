@@ -1169,8 +1169,9 @@ TEST(console_mode_keeps_its_guard)
 }
 
 // G38 (7e5, console mode): the screen statements M6 moved to the home block (the space plan's M6: their arguments
-// parsed by their stubs) are Advanced Feature before any argument is parsed, as before: COLOR 99, LOCATE 0, CLS 9,
-// SCREEN 1,,9 and WIDTH 80,30, each an error in its argument in screen mode, and COLOR 300, LOCATE 1,"A", CLS 300,
+// parsed by their stubs) are Advanced Feature before any argument is parsed, as before: COLOR 99 (taken in screen
+// mode since 7g), LOCATE 0, CLS 9, SCREEN 1,,9 and WIDTH 80,30, each an error in its argument in screen mode, and
+// COLOR 300, LOCATE 1,"A", CLS 300,
 // SCREEN 300 and WIDTH 300, each an error in its parse, say Advanced feature here. Guards a
 // serial terminal's COLOR giving Illegal function call. Seen failing with COLOR's stub parsing before its SCRMOD
 // test.
