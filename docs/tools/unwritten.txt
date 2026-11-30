@@ -77,7 +77,6 @@ name-FT_OPS
 name-EV_LAYOUT1
 name-EV_LAYOUT2
 name-EC_LEN
-name-EQ_LEN
 name-IN_OPS
 name-SN_STATLEN
 name-SN_OPS
@@ -236,8 +235,6 @@ name-VM_SLOT_W1
 # of ooui.inc's names in passing, so guard D4 counts them named and they can't be listed here:
 # UP_ADD, UP_STAY, UV_X, UV_Y, UI_EV, UI_RECT, UI_RAW, UISTATE, UI_BANKIF and UI_IFACE. Each is
 # still to be defined in chapter 9's tables; B's review ticks them off.
-name-UI_HOUSE
-name-UI_TURBO
 name-UI_MAXREC
 name-UI_MSG
 name-UI_PICKER
@@ -260,7 +257,6 @@ name-UT_DESKTOP
 name-UT_WINDOW
 name-UT_PANEL
 name-UT_LABEL
-name-UT_BUTTON
 name-UT_CHECK
 name-UT_GROUP
 name-UT_RADIO
@@ -315,7 +311,6 @@ name-UO_THEME
 name-UO_KEYS
 name-UO_BASE
 name-UO_OVER
-name-UO_SPRITE
 name-UO_SPRITES
 name-UO_FLAGS
 name-UO_WIDGETS
@@ -359,9 +354,6 @@ name-UP_EDRIVE
 name-UP_EUSER
 name-UP_ENAME
 name-UP_ELEN
-name-UB_TEXT
-name-UB_BITMAP
-name-UX_VERSION
 name-UX_AREA
 name-UX_MEMORY
 name-UX_TABLE
@@ -372,13 +364,6 @@ name-UX_PICK
 name-UX_SPRITE
 name-UX_LOAD
 name-UX_GX
-name-UX_STATE
-name-UI_STATE_LEN
-name-UI_STUB_LEN
-name-UI_NOIMP_LEN
-name-UI_IMPSAT
-name-UE_NONE
-name-UE_CLICK
 name-UE_CHANGE
 name-UE_SELECT
 name-UE_MARK
@@ -389,7 +374,6 @@ name-UE_KEY
 name-UE_WHEEL
 name-UE_CANVAS
 name-UE_PICK
-name-UE_RAW
 name-UE_MODAL
 name-UV_CODE
 name-UV_HANDLE
@@ -399,7 +383,6 @@ name-UV_MODS
 name-UV_USAGE
 name-UV_CHAR
 name-UV_FLAGS
-name-UV_LEN
 name-UV_LIVE
 name-UV_DOUBLE
 name-UV_KEYED
