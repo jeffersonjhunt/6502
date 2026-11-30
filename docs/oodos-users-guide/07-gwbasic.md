@@ -96,9 +96,10 @@ clears the text alone. CLS clears both. `SCREEN(row,col)` in a graphics mode is 
 is one, else 0 if a pixel under the cell is lit (p. 311).
 
 **COLOR in the text mode** (pp. 38-41) takes 0 to 255 for each of its three values and keeps their low bits: the
-foreground's five (0-15, and 16-31 blinking), the background's three (0-7) and the border's four (0-15). `COLOR
-1,7,`, ending in a comma, sets the colours and then says Missing operand. **A colour past a graphics mode's last**
-(PSET's, LINE's, CIRCLE's, PAINT's) is the last colour: 3 in SCREEN 1, 1 in SCREEN 2.
+foreground's five (0-15, and 16-31 blinking), the background's four, of which the low three show (0-7), and the
+border's four (0-15). `COLOR 1,7,`, ending in a comma, sets the colours and then says Missing operand. **A colour
+past a graphics mode's last** (PSET's, LINE's, CIRCLE's, PAINT's) is the last colour: 3 in SCREEN 1, 1 in SCREEN
+2.
 
 **The function keys' line** is the text's last row, 25 or 30. It is part of DEF SEG's screen page
 ([below](#memory-def-seg-peek-poke-bload-and-bsave)): a POKE there shows until the line is drawn again, by KEY,
@@ -160,10 +161,11 @@ segments a PC program uses mean other things here:
     leftmost pixel in a byte's high bits. The unused bytes `&H1F40-&H1FFF` and `&H3F40-&H3FFF` are kept as
     memory. The text over the graphics isn't in it.
   - **SCREEN 10 to 13:** the table above.
-- **Other memory** (the blocks a program may have, banks 9 to B): PEEK, POKE, BLOAD and BSAVE reach it by its
-  address. OODOS's own memory isn't GW-BASIC's: a PEEK there gives what OODOS lets a program read, else 0, and a
-  POKE is Illegal function call. Bank 8 (segments `&H8000` to `&H8FFF`) is the screen's page alone: past the page,
-  a PEEK or a POKE there is Illegal function call.
+- **Other memory:** the blocks programs are given (in banks 1 to 5), and banks 9 to B, RAM that no one allocates:
+  PEEK, POKE, BLOAD and BSAVE reach them by their address. **GW-BASIC's own eight blocks are among them,** and
+  nothing keeps a POKE or a BLOAD out of them: one there can break GW-BASIC. OODOS's own memory isn't GW-BASIC's:
+  a PEEK there gives what OODOS lets a program read, else 0, and a POKE is Illegal function call. Bank 8 (segments
+  `&H8000` to `&H8FFF`) is the screen's page alone: past the page, a PEEK or a POKE there is Illegal function call.
 - **BLOAD and BSAVE** move a run of bytes in one piece from the 20-bit address on, not wrapping inside the
   segment as the 8086 does. A run that passes the 1 MB's end, meets bank 8 outside the page or meets OODOS's
   memory is refused whole (Illegal function call), and BSAVE then writes no file. They take disk files only: a
@@ -187,8 +189,9 @@ PSET, PRESET, POINT, LINE, CIRCLE, PAINT, DRAW, GET, PUT, VIEW, WINDOW and PMAP 
   moves the graphics cursor there.
 - **CIRCLE's** and DRAW's pixels are the 1983 source's, which can differ by a pixel from another GW-BASIC's.
   DRAW's C past the mode's last colour is the last.
-- **GET and PUT** (pp. 115-117, 281-285) keep the manual's array format at every mode's bits a pixel (8, 4, 1).
-  `PUT (x,y),array,` with a comma and no action is Syntax error.
+- **GET and PUT** (pp. 115-117, 281-285) keep the manual's array format at every mode's bits a pixel: 2 and 1 in
+  SCREEN 1 and 2, as the manual has them, and 8, 4, 1 and 8 in SCREEN 10 to 13. `PUT (x,y),array,` with a comma
+  and no action is Syntax error.
 - **PEN:** the OO-1 has no light pen. PEN ON, OFF and STOP are taken, ON PEN's line too, but it never traps; PEN(n)
   is Illegal function call unless PEN is ON, and then 0 (pp. 247-249).
 
