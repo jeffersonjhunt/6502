@@ -6456,6 +6456,18 @@ from the spike's measured ratios: math 1.16, interpreter 1.27, text scanning 1.3
       Guide's "The demo card" paragraph and `test_oodos_boot`'s demo card case are phase 5's, with the switch.
     - **G10:** the two REM lines that named AppleSoft (`basic/addbig.bas`, `basic/pi.bas`) already say "in BASIC"
       (the owner's commit `b017aeba`, 2026-11-23); nothing left to change.
+    - **Room** (none crossed): free for BASIC 34,773 (unchanged; the line 34,768); P1 3,133, P2 6,397, P3 3,036, P4
+      1,203, P5 888, P6 618, P7 5,628, P8 3,941.
+    - **Cycles** (none past its gate, none re-set): a key, A 297 -> 298 and F1 354 -> 355 (310, 370); CHAIN of a text
+      file 61,739 -> 61,716; T=TIMER 8,402 -> 8,399; a PLAY note in MB about 3,480 -> 3,446; NEWSTT 5.01 and 22.02,
+      the whole-window scroll 9,947, as before.
+    - **Tests:** each unit's mapped suites (the 15 gwbasic and docs ones) passed, C2-C6 in one run of them; each fix's
+      must-fail case seen failing under its mutant (16, the commits list them). The gate (main `edb72184`, not moved):
+      `tools/check.sh changed main` all passed in 1,123 s (the CMake change chose every suite, the sanitizers' share,
+      gwlocale, interop, the web build, vitest and the e2e set: 90 and WebKit's 13), and `make -C docs check`; the
+      test cards not stale, so not restamped.
+    - **7g is complete** but for phase 5's switch of the committed demo card to `make_card.sh --gwbasic`'s (with the
+      User's Guide's demo card paragraph and `test_oodos_boot`'s demo card case).
     - **For the owner** (C1's finding): TIMER's fraction is the ms counter's time since TIMER first saw the current
       second (the owner's answer 7 to 7f's plan), so a difference of two TIMERs is off by up to a second when no TIMER
       ran across a second's turn: the pass's `PLAY "D"` "back at 1.000 s" was sent at 0.502 s, and its "first note
