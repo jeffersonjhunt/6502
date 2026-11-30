@@ -23,6 +23,7 @@
 
 #include "harness.h"
 #include "oodos_rig.h"
+#include "fat_volume.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -32,6 +33,7 @@
 #include <fstream>
 #include <functional>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -369,6 +371,136 @@ namespace
         return until_row(r, "Ok", ms(20000)) >= 0;
     }
 } // namespace
+
+namespace
+{
+    /// A sparse dump (sd_images.h's format) at `path`: the image's bytes, empty if missing or malformed.
+    std::vector<uint8_t> sparse_at(const std::string &path)
+    {
+        std::ifstream in(path);
+        std::string magic, word;
+        uint64_t sectors = 0;
+        std::getline(in, magic);
+        in >> word >> sectors;
+        if (magic != "oo1-sparse 1" || word != "sectors" || sectors == 0)
+            return {};
+        std::vector<uint8_t> bytes(static_cast<size_t>(sectors) * SECTOR);
+        uint64_t lba = 0;
+        std::string hex;
+        while (in >> lba >> hex)
+        {
+            if (lba >= sectors || hex.size() != 2 * SECTOR)
+                return {};
+            for (size_t i = 0; i < SECTOR; ++i)
+                bytes[static_cast<size_t>(lba) * SECTOR + i] =
+                    static_cast<uint8_t>(std::stoul(hex.substr(2 * i, 2), nullptr, 16));
+        }
+        return bytes;
+    }
+    /// A file's bytes off a FAT card, by the emulator's reader; empty if it isn't there.
+    std::vector<uint8_t> fat_file(const std::vector<uint8_t> &card, const std::string &path)
+    {
+        MemoryMedia media(card, "card");
+        std::string error;
+        auto v = FatVolume::open(media, error);
+        FatVolume::Entry e;
+        std::vector<FatVolume::Extent> ext;
+        if (!v || v->find(path, e) != FatVolume::Status::Ok || v->extents(e, ext) != FatVolume::Status::Ok)
+            return {};
+        std::vector<uint8_t> out;
+        for (const auto &x : ext)
+            out.insert(out.end(), card.begin() + static_cast<std::ptrdiff_t>(x.card * SECTOR),
+                       card.begin() + static_cast<std::ptrdiff_t>((x.card + x.count) * SECTOR));
+        out.resize(e.size);
+        return out;
+    }
+    /// An oodos-8m image's user-0 file (8 + 3, attributes ignored): every record of its entries, in extent order
+    /// (EXM 1, 4 KB blocks, 16-bit pointers); and its user-0 names.
+    std::vector<uint8_t> cpm_file(const std::vector<uint8_t> &img, const std::string &name)
+    {
+        std::vector<std::pair<unsigned, unsigned>> found;
+        for (unsigned i = 0; i < 1024; ++i)
+        {
+            bool same = img[i * 32] == 0;
+            for (unsigned c = 0; c < 11 && same; ++c)
+                same = (img[i * 32 + 1 + c] & 0x7F) == static_cast<uint8_t>(name[c]);
+            if (same)
+                found.push_back({unsigned{img[i * 32 + 14]} * 32 + img[i * 32 + 12], i});
+        }
+        std::sort(found.begin(), found.end());
+        std::vector<uint8_t> out;
+        for (const auto &[ext, i] : found)
+        {
+            const uint8_t *e = &img[i * 32];
+            const unsigned records = (ext & 1) * 128 + e[15];
+            for (unsigned r = 0; r < records; ++r)
+            {
+                const unsigned k = static_cast<unsigned>(r * RECORD / 4096), block = e[16 + 2 * k] | e[17 + 2 * k] << 8;
+                const size_t from = size_t{block} * 4096 + r * RECORD % 4096;
+                out.insert(out.end(), img.begin() + static_cast<std::ptrdiff_t>(from),
+                           img.begin() + static_cast<std::ptrdiff_t>(from + RECORD));
+            }
+        }
+        return out;
+    }
+    std::set<std::string> cpm_names(const std::vector<uint8_t> &img)
+    {
+        std::set<std::string> out;
+        for (unsigned i = 0; i < 1024; ++i)
+            if (img[i * 32] == 0)
+            {
+                std::string n;
+                for (unsigned c = 0; c < 11; ++c)
+                    n += static_cast<char>(img[i * 32 + 1 + c] & 0x7F);
+                out.insert(n);
+            }
+        return out;
+    }
+} // namespace
+
+// 7g's review C-R1: the card make_card.sh --gwbasic makes is the one this suite builds. With GWBASIC_DEMO_CARD
+// naming its demo.sparse (`make_card.sh --gwbasic --out DIR`), its A: holds, in user 0, each of card_files() byte for
+// byte (GWBASIC.COM and .OVL as the build tree's, then whatever pads their last records; the text files whole), and
+// besides them only the committed demo card's names; its README.TXT has GW-BASIC's lines. Unset, there is no card to
+// read (ctest's runs: the card is made by hand, with Docker), and the case says so and passes. Guards the shipped
+// card's script drifting from this suite's model of it. Seen failing with TUNE.BAS's file dropped from the script's
+// list (the env set).
+TEST(make_card_s_gwbasic_card_holds_what_this_suite_puts_on_it)
+{
+    const char *path = std::getenv("GWBASIC_DEMO_CARD");
+    if (!path || !*path)
+    {
+        std::printf("  GWBASIC_DEMO_CARD not set: no make_card.sh --gwbasic card to compare\n");
+        return;
+    }
+    const std::vector<uint8_t> card = sparse_at(path);
+    REQUIRE(!card.empty());
+    const std::vector<uint8_t> a = fat_file(card, "/OODOS/A.IMG"), committed = fat_file(sd_image("demo.sparse"), "/OODOS/A.IMG");
+    REQUIRE(a.size() == (8u << 20) && committed.size() == (8u << 20));
+    std::set<std::string> want = cpm_names(committed);
+    for (const auto &[name, data] : card_files())
+    {
+        want.insert(name);
+        const std::vector<uint8_t> on = cpm_file(a, name);
+        const size_t size = (data.size() + RECORD - 1) / RECORD * RECORD;
+        const bool same = on.size() == size && std::equal(data.begin(), data.end(), on.begin());
+        std::printf("  %s: %zu bytes here, %zu on the card%s\n", name.c_str(), data.size(), on.size(), same ? "" : ": NOT THE SAME");
+        CHECK(same);
+    }
+    const std::set<std::string> got = cpm_names(a);
+    for (const std::string &n : got)
+        if (!want.count(n))
+            std::printf("  on the card's A: and not wanted: %s\n", n.c_str());
+    for (const std::string &n : want)
+        if (!got.count(n))
+            std::printf("  wanted on the card's A: and not there: %s\n", n.c_str());
+    CHECK(got == want);
+    const std::vector<uint8_t> readme = cpm_file(a, "README  TXT");
+    const std::string text(readme.begin(), readme.end());
+    CHECK(text.find("GW-BASIC: at A>, type GWBASIC") != std::string::npos);
+    CHECK(text.find("GW-BASIC's source is Microsoft's, under the MIT notice in LICENSE.TXT;") != std::string::npos);
+    CHECK(text.find("START, on the front panel") != std::string::npos);
+}
 
 // The card as make_card.sh --gwbasic makes it: at A>, DIR lists GWBASIC.COM, GWBASIC.OVL, LICENSE.TXT and each of
 // basic/'s programs (13: the eleven, TUNE and SUNSET13; FRACTALGFX as FRACTALG); TYPE LICENSE.TXT shows the MIT

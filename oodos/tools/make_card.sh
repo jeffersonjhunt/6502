@@ -78,7 +78,8 @@
 # made ASCII; and README.TXT gains GW-BASIC's lines. The stamp then counts
 # oodos/gwbasic and basic/ too. The committed demo.sparse is made without it until
 # phase 5 switches the card (the owner, 2026-11-29: held from the site till 1.0);
-# test_gwbasic_demos builds the same card on the fly. --out DIR writes both cards
+# test_gwbasic_demos builds the same card on the fly, and compares a card this
+# makes with its own when GWBASIC_DEMO_CARD names one. --out DIR writes both cards
 # there instead (a directory the Docker daemon's host shares, as the default is):
 #
 #   oodos/tools/make_card.sh [--gwbasic] [--out DIR]
