@@ -3154,7 +3154,10 @@ TEST(screen_13_def_seg_page)
 // most 16,500 (SCREEN 12's gate), measured first, in a fresh session with the key line on; for the record the first
 // SCREEN 13 (the page's 1,920 pages allocated and its 491,520 bytes cleared by DMA in 8 pieces), a later one from
 // SCREEN 0, CLS, a whole PAINT from the centre, CIRCLE r=100, the 100-move DRAW, GET and PUT of a 48 x 48 sprite.
-// Guards SCREEN 13's graphics or text too slow to use.
+// Guards SCREEN 13's graphics or text too slow to use. Also printed (the review's B2), not gated: PSET and LINE in
+// SCREEN 10 and 13 with each mode set before its pairs and the interrupts left out, and G46's pairing of SCREEN 10
+// entered from another mode, whose first run clears the page and whose second doesn't: G46's figures for 10-12 are
+// that much under each statement's own (hw/oodos.md, 7g's branch B).
 TEST(screen_13_is_timed)
 {
     double sc13 = 0;
@@ -3191,8 +3194,57 @@ TEST(screen_13_is_timed)
     rec["GET"] = per(spr, "GET (0,0)-(47,47),S%", 10);
     rec["PUT"] = per(spr, "PUT (100,100),S%,PSET", 10);
     rec["CLS"] = per(sc, "CLS", 5);
+    // the review's B2: PSET and LINE in SCREEN 10 and 13 again, each mode set before its pairs (so neither run of a
+    // pair clears a page) and the interrupts left out (gw_timing.h): the figure each statement costs itself
+    const std::map<std::string, uint16_t> lab = lbl_map();
+    auto quiet = [&](const std::vector<std::string> &lines) {
+        enter(r, "NEW");
+        for (const std::string &l : lines)
+            enter(r, l);
+        const uint16_t runc = lab.at("RUN"), endcon = lab.at("ENDCON");
+        gw_timing::LeftOut left(r, false);
+        uint64_t from = 0, cycles = 0;
+        bool on = false;
+        r.watch = [&](uint16_t pc) {
+            if (left.inside(pc, on))
+                return;
+            if (pc == runc && !on)
+            {
+                from = r.cpu->cycles();
+                left.out = 0;
+                on = true;
+            }
+            else if (on && pc == endcon)
+            {
+                cycles = r.cpu->cycles() - from - left.out;
+                on = false;
+            }
+        };
+        keys(r, "RUN\r");
+        const uint64_t end = r.cpu->cycles() + ms(60000);
+        while (cycles == 0 && r.cpu->cycles() < end)
+            r.run(ms(10));
+        r.watch = nullptr;
+        r.run(ms(200));
+        CHECK(cycles > 0);
+        return cycles;
+    };
+    auto own = [&](const std::string &mode, const std::string &stmt, int n) {
+        enter(r, mode, ms(3000));
+        const std::string loop = "I%=I%+1:IF I%<" + std::to_string(n) + " THEN 20";
+        const uint64_t a = quiet({"10 " + mode + ":X%=100:Y%=50:I%=0", "20 " + loop});
+        const uint64_t b = quiet({"10 " + mode + ":X%=100:Y%=50:I%=0", "20 " + stmt + ":" + loop});
+        return (static_cast<double>(b) - static_cast<double>(a)) / n;
+    };
+    const double q10p = own("SCREEN 10", "PSET (X%,Y%),1", 100), q10l = own("SCREEN 10", "LINE (0,0)-(255,239),1", 10);
+    const double q13p = own("SCREEN 13", "PSET (X%,Y%),1", 100), q13l = own("SCREEN 13", "LINE (0,0)-(639,479),1", 10);
     std::printf("  SCREEN 13: PSET (X%%,Y%%),1 %.0f cycles (the gate 9,000), LINE corner to corner %.0f (200,000), the "
                 "80 x 30 scroll %.0f first (16,500)\n", p13, l13, sc13);
+    std::printf("  less the interrupts, each mode set first: PSET SCREEN 10 %.0f, 13 %.0f; LINE corner to corner "
+                "SCREEN 10 %.0f (%.0f a step), 13 %.0f (%.0f a step)\n", q10p, q13p, q10l, q10l / 256, q13l, q13l / 640);
+    // and G46's pairing, from another mode: its first run changes the mode (the page cleared), the second doesn't
+    const double g46p = per("SCREEN 10", "PSET (X%,Y%),1", 100);
+    std::printf("  G46's PSET pairing in SCREEN 10, entered from SCREEN 13: %.0f\n", g46p);
     std::printf("  for the record:");
     for (const auto &[k, v] : rec)
         std::printf(" %s %.0f,", k.c_str(), v);
