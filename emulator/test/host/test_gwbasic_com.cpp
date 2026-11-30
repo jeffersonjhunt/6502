@@ -1087,6 +1087,40 @@ TEST(com_costs_are_recorded)
     CHECK(trap > 0);
 }
 
+// Review A1: the poll's sum is a plain one, mod 256, so COM1's count going from 255 to 0 changes it like any other
+// byte: COM1's count brought to 255 (bytes sent while the program waits, before its OPEN, which flushes them), then
+// ON COM(1) armed and one byte sent: the trap comes (with a carry between the sum's adds, 255 and 0 summed alike, so
+// it didn't). Guards a request and a one-byte reply hanging at every 256th byte. Seen failing with the CLC between
+// the adds left out (in the resident gate and HPOLL alike).
+TEST(com1_s_count_from_255_to_0_traps)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    const std::map<std::string, uint16_t> lab = lbl_map("gwbasic.lbl");
+    REQUIRE(lab.count("EVAREA") == 1 && lab.count("NEWSTT") == 1);
+    REQUIRE(start(r, "m:gwbasic", {{"T", {"10 PRINT \"QW\":T=TIMER:WHILE TIMER<T+1.5:WEND",
+                                          "20 OPEN \"COM1:19200,N,8\" AS #1:ON COM(1) GOSUB 100:COM(1) ON:PRINT \"QA\"",
+                                          "30 GOTO 30", "100 PRINT \"QT\";LOC(1):RETURN"}}}) >= 0);
+    int count = -1;
+    r.watch = [&](uint16_t pc) {
+        if (pc == lab.at("NEWSTT"))
+            count = r.machine->bus().peek(static_cast<uint16_t>(lab.at("EVAREA") + 13));
+    };
+    keys(r, "RUN \"M:T\"\r");
+    REQUIRE(until_row(r, "QW") >= 0);
+    r.run(ms(20));
+    REQUIRE(count >= 0);
+    r.com(0).send_paced(std::string(static_cast<size_t>((255 - count) & 0xFF), 'z'));
+    r.run(ms(400));
+    CHECK_EQ(count, 255);
+    r.watch = nullptr;
+    REQUIRE(until_row(r, "QA", ms(3000)) >= 0);
+    r.run(ms(100));
+    CHECK(screen(r).find("QT") == std::string::npos);
+    r.com(0).send_paced("!");
+    CHECK(until_row(r, "QT 1", ms(1000)) >= 0);
+}
+
 int main()
 {
     return run_all();

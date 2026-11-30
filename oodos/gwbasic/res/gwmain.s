@@ -121,8 +121,9 @@ TRPOLL:         LDA     TRPTST         ; test only: a trigger
                 ORA     COMARM         ; 7g: or a COM file open
                 BEQ     TRPOL1
                 BMI     TRPOLH         ; COMARM's look bit (or the trigger's)
-                CLC
-                ADC     EVAREA + EV_RXCNT
+                CLC                    ; a plain sum, mod 256 (no carry between
+                ADC     EVAREA + EV_RXCNT ; the adds, or COM1's count going 255 to 0
+                CLC                    ; would leave it as it was: review A1)
                 ADC     EVAREA + EV_RXCNT2
                 CMP     HSUM           ; as HPOLL left it: nothing new?
                 BEQ     TRPOL1

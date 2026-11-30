@@ -192,8 +192,9 @@ HPOLL:          LDA     TRPTST         ; test only: the trigger (p3/trptst.s)
                 AND     #CA_OPEN * 3
                 STA     COMARM
                 ORA     TRPTST         ; the poll's sum, as it takes it
-                CLC
+                CLC                    ; (a plain sum, as the gate's: review A1)
                 ADC     RXLAST
+                CLC
                 ADC     RXLAST+1
                 STA     HSUM
                 RTS
