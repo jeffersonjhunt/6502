@@ -6209,6 +6209,42 @@ from the spike's measured ratios: math 1.16, interpreter 1.27, text scanning 1.3
   - The demo programs for phase 8.
   - **OODOS 1.0** (the owner, 2026-11-13): the version raised, and the interfaces programs use declared stable,
     once the questions left open for 1.0 (above) are each settled or left out.
+  - **7g: the plan** (2026-11-29, for main `4a0e8557`: OODOS 0.25, OOLIB interface 24, OOUI 3, ROM BIOS 0.26; the
+    owner's answers "as recommended", and review r1's R1-R18 folded in, 2026-11-30). Roadmap phase 3: G9 (this
+    recount) first, then G1 (ON COM and COM files on the TL16C552A) on branch A, `feat/gwbasic-7g-com`; G2 (SCREEN
+    13) and G3 (CALL, CALLS) on branch B; G6 (the pass against the manual) and G4 (the cards) on branch C. 7g raises
+    no OODOS, OOLIB or OOUI interface.
+    - **The room at the start** (`make -C oodos/gwbasic sizes` at `4a0e8557`): free for BASIC 34,772 (resident
+      11,462 bytes of code and tables, 2,139 of fixed RAM, LOWRAM 435; the loader's 979 reclaimed); P1 3,133 free,
+      P2 6,404, P3 3,172, P4 1,265, P5 999, P6 623, P7 6,672, P8 4,435. The home table holds 6 of its 9 entries.
+    - **The stop lines** (the space plan's 7g column, unchanged; a unit that leaves a block under its line stops
+      for the owner): free for BASIC 34,768 (at the line is accepted: R2), P1 2,500, P2 6,000, P3 3,000, P4 1,000,
+      P5 512, P6 600, P7 4,000, P8 3,500.
+    - **The cycles at the start** (re-measured on main's fast build, one run of test_gwbasic_screen and
+      test_gwbasic_stmts; records, no gate moved): the whole-window scroll 9,947 without its handlers (the cap
+      14,000; 9,949 at OODOS 0.22), 10,133 with them; PRINT of 80 characters 20,665 (30,000); NEWSTT 5.00 cycles a
+      statement with no trap on, 18.00 with one, 18.00 with ON TIMER armed (15-24); a key with no trap, A 297 and F1
+      354 (310, 370). Not re-run for the recount, their latest records standing: SCREEN 12's 80 x 30 scroll 15,976
+      (16,500), CHAIN 61,739, PEEK and POKE of the screen page 4,669 and 4,059, a PLAY note in MB about 3,480, TIMER
+      8,402.
+    - **M7** (question 1): P4 can't hold G1's OEM layer (about 560 bytes against 265 over its line), and the
+      translated device (`p4/giocom.s`) must stay beside the file layer whose RAM its OPEN parses; so the OO-1's own
+      COM routines (INICOM, SNDCOM, RECCOM, STACOM, TRMCOM, about 100 bytes on main) move to block P7
+      (`p7/com.s`), with G1's new OEM code, far called from P4 (six sites: SNDCOM twice), the DCB's options handed
+      over in the zero page (R4: CMBAUD to CMFLG, 12 bytes, into RDL to RDI+1, by a copy loop), about 284 cycles a
+      COM byte for the crossing.
+    - **The trap's gate** (R1, R2): ON COM(n)'s per-statement test stays in the resident core, comparing the
+      receive counts (`EV_RXCNT`, `EV_RXCNT2`) and COMARM with their last values, and far calls the home block's
+      HPOLL only on a change: no JSR into the home block, no rules.py exception. COMARM is a LOWRAM byte (`$5F` is
+      SNDUSE since 7f); free for BASIC at the line is accepted, below it is a stop.
+    - **Review r1's other changes** (the owner's dispositions, "as recommended"): OPEN keeps CON:'s devices and the
+      line before it sets anything, so every failure (a CS, DS or CD timeout, ^C in the wait) puts them back, and a
+      retry never keeps what an earlier OPEN set (R3); the console-mode event area costs about 30 cycles a byte
+      received and the frame counter at each blank, nothing a tick (`EV_MS` is the bridge's DMA mirror: R5); ON COM
+      and a CS, DS or CD timeout tested in console mode, on COM2 (R6); 4 data bits, and 1.5 stop bits with 6-8, are
+      Illegal function call (R10); the modem lines checked before each byte written, by CS, DS and CD (R11); OPEN
+      empties the ring (`SR_FLUSH`: R12); the trap's count taken afresh only when COM(n) goes from OFF to ON, not
+      from STOP (R13); a burst of exactly 256 bytes between two polls is missed (R18, recorded).
 
 **Totals:** about 10.1 KB resident and 62–68 KB banked, against the spike's 65–73 KB in all.
 
