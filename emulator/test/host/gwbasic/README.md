@@ -58,7 +58,8 @@ must print instead: its first line, `# why`, says why, the rest is the text, lin
 Where the port follows the IBM BASIC Reference 3.0 (the owner's spec, 2026-11-19) and PC-BASIC doesn't, `NAME.differ`
 is the manual's: `e_od`, `optdd`, `optdd2`, `d_e75` (and `oodos/gwbasic/test/programs/`'s `e_dd`, `e_dd2`): the
 error messages in Appendix A's wording ("Out of data", "Duplicate definition", "Path/file access error"; the IBM spec's
-fix-up, G15), where PC-BASIC prints the 1983 source's. `e_fn` agrees with PC-BASIC now ("FOR without NEXT"), and so do
+fix-up, G15), where PC-BASIC prints the 1983 source's; and `renum`, `renumu2`: RENUM's "Undefined line number 999 in
+160" (p. 293; 7g's G6, F9, the owner's answer 4), where PC-BASIC and the source say "Undefined line". `e_fn` agrees with PC-BASIC now ("FOR without NEXT"), and so do
 `spk_rnd1`, `spk_rnd3` (0 MOD 0 is Division by zero: the manual's A-8, a default of the fix-up), `pufc3` (24 digits
 without the point, p. 272), `randomov` (RANDOMIZE 40000 is taken, p. 286), `renumu2` (RENUM changes the reference
 itself, p. 293) and `l_text` (RUN name enters a last line with no CR, p. 306): their `.differ`s are gone. `f_input`
@@ -157,10 +158,10 @@ waits for one, and the transcript must be PC-BASIC's (it agrees with the 1983 so
 
 | Session | What |
 |---|---|
-| `renum` | RENUM of a program with every kind of line reference CRUNCH makes a line number (GOTO, GOSUB, THEN, ELSE, ON ... GOTO and GOSUB lists, RESTORE, RESUME, RETURN, RUN, LIST, LLIST, DELETE, EDIT, AUTO, RENUM, `ERL=` and `ERL<>`; not `110=ERL`), `ON ERROR GOTO 0` kept, a missing line ("Undefined line 999 in 160"); RUN, then `RENUM 1000,30`, `RENUM`, `RENUM 100,,5`, each LISTed and RUN |
+| `renum` | RENUM of a program with every kind of line reference CRUNCH makes a line number (GOTO, GOSUB, THEN, ELSE, ON ... GOTO and GOSUB lists, RESTORE, RESUME, RETURN, RUN, LIST, LLIST, DELETE, EDIT, AUTO, RENUM, `ERL=` and `ERL<>`; not `110=ERL`), `ON ERROR GOTO 0` kept, a missing line ("Undefined line number 999 in 160": `.differ`, the manual's words); RUN, then `RENUM 1000,30`, `RENUM`, `RENUM 100,,5`, each LISTed and RUN |
 | `renumerl` | RENUM of an ON ERROR GOTO handler with `IF ERL=40 THEN RESUME 50` |
 | `renumfc` | RENUM's errors: a new number at or below a line kept, an increment of 0, past 65529 or 65535 (Illegal function call, nothing changed); too much, a letter (Syntax error); the last allowed (65529); `.` |
-| `renumu2` | review U2: a line constant followed at once by another constant (`GOTO 30 &H28`): the line is LINGT3's DX, read before CHRGTR goes past the constant; MAKPTR writes at CONTXT, so the source changes the &H28, not the 30 (`.differ`) |
+| `renumu2` | review U2: a line constant followed at once by another constant (`GOTO 30 &H28`): the line is LINGT3's DX, read before CHRGTR goes past the constant; MAKPTR writes at CONTXT, so the source changes the &H28, not the 30 (`.differ`: since 7g, RENUM's message in the manual's words) |
 
 PC-BASIC's transcript of AUTO and EDIT is its own interface's, not GW-BASIC's screen (AUTO's number is shown twice,
 EDIT's line is typed in as input), so test_gwbasic_stmts checks them by hand, from the source: AUTO's numbers, "*"

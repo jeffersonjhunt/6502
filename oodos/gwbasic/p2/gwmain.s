@@ -16,7 +16,8 @@
 ;   SCCPTR DEPTR   the line pointers in the text back to line numbers (DEPTR,
 ;                  and DEL, a line taken out: entries for P4's CHAIN)
 ;   SCCLIN         and line numbers to pointers, for RENUM (p3/gwmain.s
-;                  RESEQP): "Undefined line 100 in 20" for one not there
+;                  RESEQP): "Undefined line number 100 in 20" for one not there
+;                  (the manual's p. 293; the source's "Undefined line": 7g)
 ;   ERRPRT ERRFIN  an error's message and " in 20" (and BIMISC.ASM's
 ;   BRKMSG INPRT   "Break"); MATH1.ASM's INPRT
 ;   ERREDT         after a Syntax error, its line to edit (SCNEDT.ASM)
@@ -787,7 +788,7 @@ LINSPC:         LDA     (TXTPTR)
 ; becomes LINCON and its line's number. SCCLIN (7b step c), the other way,
 ; for RENUM: PTRFLG set, and each LINCON becomes PTRCON and a pointer to
 ; the zero before its line; one to a line not there is left as it is, with
-; "Undefined line 100 in 20" (CRDONZ first; " in" the scanned line's
+; "Undefined line number 100 in 20" (CRDONZ first; " in" the scanned line's
 ; number, SCNLN). The one special case: ON ERROR GOTO 0's 0 stays a
 ; LINCON, so RENUM doesn't change it. (The 8086 enters SCCLIN by skipping
 ; SCCPTR's XOR AL,AL, so AL is nonzero: here PTRCON, as GOTO2 sets it.)
@@ -850,7 +851,7 @@ CHGPTR:         LDA     TXTPTR
 :               DEC     RCL
                 LDA     #PTRCON
                 BCS     MAKPTR
-                JSR     CRDONZ         ; "Undefined line 100 in 20"
+                JSR     CRDONZ         ; "Undefined line number 100 in 20"
                 LDA     #<LINM
                 STA     PTR
                 LDA     #>LINM
@@ -1084,7 +1085,7 @@ EREDIT:
 GOSTEX:         .byte   "GO ", 0       ; CHKRES's words
 TOTEX:          .byte   "TO", 0
 SUBTEX:         .byte   "UB", 0
-LINM:           .byte   "Undefined line ", 0 ; GWMAIN.ASM 3286
+LINM:           .byte   "Undefined line number ", 0 ; GWMAIN.ASM 3286 (7g's G6, F9: the manual's p. 293 words)
 
 .segment "BRAM"
 CNTXT2:         .res    2              ; CONDX's CONTXT (OO-1)

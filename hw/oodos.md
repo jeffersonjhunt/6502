@@ -5200,10 +5200,16 @@ from the spike's measured ratios: math 1.16, interpreter 1.27, text scanning 1.3
     - Q6, Q9, Q10, Q11: the source's (the tail of a file whose last quoted item never closes; STRING$ of a null
       string; the format-only cases `c_e5`, `c_e7`, `clearcm2`, `onevnl`; CLEAR closing the files).
     - Q8: LPOS(2) and LPOS(3) are 1, LPOS(n>3) Illegal function call.
-  - **Found, for the owner** (the manual on the scan, past the audit's list; the first two answered since): RANDOMIZE
-    3 and 4 don't give p. 287's numbers (item 10, above: kept, option A); RANDOMIZE's prompt is "Random Number Seed"
-    in the manual (pp. 286-287), "Random number seed" in the source (the manual's since U8); A-8 says a division by zero can't be trapped by ON ERROR (the
-    source's Division by zero, a message and machine infinity, the program going on, is the same thing in effect).
+  - **Found, for the owner** (the manual on the scan, past the audit's list; all answered since): RANDOMIZE
+    3 and 4 don't give p. 287's numbers (item 10, above: kept, option A; *closed as a recorded deviation by the
+    owner's answer 1 to 7g's G6*); RANDOMIZE's prompt is "Random Number Seed" in the manual (pp. 286-287), "Random
+    number seed" in the source (the manual's since U8); A-8 and A-13 say a floating-point division by zero and a
+    floating-point overflow can't be trapped by ON ERROR. *Corrected at 7g's G6 (F1): this record said the port's
+    behaviour was "the same thing in effect", and it isn't.* Without ON ERROR the port does as the manual says (the
+    message, machine infinity, the program going on); under ON ERROR it traps them, ERR 11 and ERR 6, as the
+    source's TRAPER does (`res/math1.s` OVFLS and DIV0S: ONELIN set, OVERR or DV0ERR), and PC-BASIC traps them too.
+    *A recorded deviation from A-8 and A-13, kept by the owner's answer 2 (b) to 7g's G6:* a program's ON ERROR
+    sees them, where the manual's BASIC would go on with infinity.
   - **For after 1.0** (section D's rest, the owner's G16; 7f and 7e4 take KEY 15-20, PLAY's `>` and `<`, the TIMER
     seed, ON COM(n), POINT(n)):
     - DELETE line- (to the end; p. 68);
@@ -6393,6 +6399,55 @@ from the spike's measured ratios: math 1.16, interpreter 1.27, text scanning 1.3
       its address). USR takes the same address rule, but its offset `&HFFFF` is always refused (it marks a USR never
       defined), where CALL under DEF SEG `&HF001` or more wraps `&HFFFF` below `&H0C000` and runs. WAIT, OUT and
       INP are Illegal function call.
+
+  - **As built, branch C** (2026-11-30, `feat/gwbasic-7g-release` off main `edb72184`, branches A and B merged: G6's
+    fix units C1-C6 as the pass proposed them and the owner answered (Q1-Q5, "as recommended"), then G4).
+    - **G6, the pass** (main `edb72184`, the IBM BASIC Reference 3.0 against the port, 184 rows): 145 as the manual,
+      21 recorded deviations, 7 after 1.0 (G7), the two owner questions (A-8, A-13), and 11 findings in 9 rows, none
+      critical or major; Appendix A's 49 messages all match. Not probed afresh: the editor's keys, ON COM's timing,
+      CIRCLE's, PAINT's and DRAW's pixels, PRINT USING's fields.
+    - **C1, F3 and F4:** PEN(n) with the pen off (never PEN ON, PEN OFF since, or after CLEAR or RUN) is Illegal
+      function call (p. 248); the pen's trap flag is P3's, so P7's JOYFP far calls P3's new PENTST, which goes on to
+      TSTCEV for PEN(0); PEN STOP leaves the pen on (7f's N31 changed, approved). F4 was no PLAY race: traced at the
+      BDOS, every note goes to the card as the one before ends and each MF statement is back within a millisecond of
+      its last note's send. What the pass measured was TIMER (below, "For the owner"). A timed case of the pass's
+      snd5 pattern on the card's sends guards the MF wait (`play_mf_returns_as_its_last_note_is_sent`).
+    - **C2, F2 and the CHAIN check:** the CLEAR statement sets DEF SEG back to BASIC's segment (0) and every DEF USR
+      to undefined (p. 33), in P3's GCLERC; CLEARC is unchanged, so RUN keeps DEF SEG (p. 62) and DEF USR, and NEW,
+      LOAD and CHAIN keep both, as the source does. CHAIN against pp. 20-22: COMMON, ALL, MERGE's OPTION BASE, the
+      files left open and the RESTORE as the manual says; but CHAIN ...,ALL passed DEF FN's functions on (note 3:
+      without MERGE they aren't kept), pointing into the text the new program replaced, so a call ran stale text.
+      Now ALL without MERGE runs the simple variables' squeeze keeping all but the functions (P8's CLPALL, CHALL);
+      CHAIN MERGE ...,ALL is as before. A plain CHAIN keeps OPTION BASE (the source's and PC-BASIC's, `c_types`)
+      where note 2 names only MERGE: read as not ruled out, kept.
+    - **C3, F5 and F6:** text-mode COLOR takes 0-255 for each of its three (the owner's answer 3 (a); note 4), the
+      low bits kept: the foreground's 5 (bits 3-0 the colour, bit 4 blinking, the attribute's bit 7), the
+      background's 4 (its low 3 shown in bits 6-4: the layer's BLINK mode), the border's 4; what the higher bits held
+      is dropped. COLOR whose list ends in a comma (`COLOR 1,7,`) sets the colours, then Missing operand (note 3):
+      P8's GTPRMS keeps PTRAIL, its stub raises MOERR after COLORP. The cases that pinned 7d1's refusals changed
+      (approved): `color_and_cls`'s COLOR 32, G38's COLOR 1,99 (now 1,256).
+    - **C4, F8 and F7:** Alt with - and = give CHR$(0)+CHR$(130) and (131) (Appendix D). TIME$= refuses a part with
+      no digit (":30", "1::2") and a separator with nothing after it ("1:"), Illegal function call (p. 343); a part
+      left off at the end is still 0. DATE$'s empty parts were already refused (0 is no month, day or year).
+    - **C5, F11 and F10:** APPEND to a file whose last record has no ^Z writes after the bytes OODOS counts in that
+      record (the open's count, kept as APPLIM), not after the whole record; COM's CS, DS and CD past 65,535 are Bad
+      file name (pp. 227-228), where the source's 16 bits wrapped them.
+    - **C6, F1, F9 and the records:** RENUM's message is the manual's, "Undefined line number n in m" (p. 293; the
+      owner's answer 4), `renum.differ` and `renumu2.differ` the manual's words where PC-BASIC and the source print
+      "Undefined line". A-8 and A-13 recorded correctly (above, "Found, for the owner"): ON ERROR traps a float
+      division by zero and overflow, as the source's TRAPER and PC-BASIC do (answer 2 (b)). RANDOMIZE 3 and 4 closed
+      as a recorded deviation (answer 1). /C: stays read and ignored (answer 5; the list below).
+    - **For the owner** (C1's finding): TIMER's fraction is the ms counter's time since TIMER first saw the current
+      second (the owner's answer 7 to 7f's plan), so a difference of two TIMERs is off by up to a second when no TIMER
+      ran across a second's turn: the pass's `PLAY "D"` "back at 1.000 s" was sent at 0.502 s, and its "first note
+      late" the same. A program timing with TIMER sees it. A fix, if wanted: take the fraction once against the
+      second's turn and keep it (the ms counter's base), so differences are exact; it changes answer 7's rule, so it
+      is the owner's call, not built.
+    - **For the User's Guide's chapter** (phase 4), branch C's: PEN(n) is Illegal function call unless PEN ON (no
+      light pen: 0); COLOR's text values past 31 or 15 keep their low bits; /C: on GW-BASIC's command line is read
+      and ignored (the serial card's ring is OODOS's); A-8 and A-13: ON ERROR traps a float division by zero and an
+      overflow (ERR 11, 6), where the manual says they can't be trapped; RANDOMIZE 3 and 4 don't give p. 287's
+      numbers (the generator is the source's); a plain CHAIN keeps OPTION BASE.
 
 **Totals:** about 10.1 KB resident and 62–68 KB banked, against the spike's 65–73 KB in all.
 

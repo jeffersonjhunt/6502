@@ -678,7 +678,7 @@ GWMAIN.ASM SCNEXT -> p2/gwmain.s SCNEXT
 GWMAIN.ASM SCNEX2 -> p2/gwmain.s SCNEX2 # SCCLIN's way (PTRFLG set) and SCCPTR's; the scanned line's number in SCNLN
 GWMAIN.ASM NTERRG -> p2/gwmain.s NTERRG
 GWMAIN.ASM CHGPTR -> p2/gwmain.s CHGPTR
-GWMAIN.ASM LINM -> p2/gwmain.s LINM
+GWMAIN.ASM LINM -> p2/gwmain.s LINM # 7g (G6, F9): "Undefined line number ", the IBM manual's p. 293
 GWMAIN.ASM SCNPOP -> p2/gwmain.s SCNPOP
 GWMAIN.ASM SCNEX3 -> p2/gwmain.s SCNPOP
 GWMAIN.ASM JSCNXT -> p2/gwmain.s SCNPOP
