@@ -6408,7 +6408,9 @@ from the spike's measured ratios: math 1.16, interpreter 1.27, text scanning 1.3
     - **G6, the pass** (main `edb72184`, the IBM BASIC Reference 3.0 against the port, 184 rows): 145 as the manual,
       21 recorded deviations, 7 after 1.0 (G7), the two owner questions (A-8, A-13), and 11 findings in 9 rows, none
       critical or major; Appendix A's 49 messages all match. Not probed afresh: the editor's keys, ON COM's timing,
-      CIRCLE's, PAINT's and DRAW's pixels, PRINT USING's fields.
+      CIRCLE's, PAINT's and DRAW's pixels, PRINT USING's fields. The table, its findings and what came of each:
+      [gwbasic-ibm-pass.md](gwbasic-ibm-pass.md) (kept there by the owner's answer 7 to roadmap phase 4's plan,
+      2026-11-30).
     - **C1, F3 and F4:** PEN(n) with the pen off (never PEN ON, PEN OFF since, or after CLEAR or RUN) is Illegal
       function call (p. 248); the pen's trap flag is P3's, so P7's JOYFP far calls P3's new PENTST, which goes on to
       TSTCEV for PEN(0); PEN STOP leaves the pen on (7f's N31 changed, approved). F4 was no PLAY race: traced at the
