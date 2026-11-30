@@ -358,7 +358,8 @@ TEST(close_puts_the_line_back)
 // byte waits; but its CR LF and width rules still apply (COMSOT: BIN not given), with no LF after a CR unless LF is
 // given (CMOUT1 eats an LF straight after a CR). ASCII: a ^Z at CLOSE, and a ^Z received is its end. Moved from
 // test_gwbasic_files' console-mode case (7g's plan, the expectation changes: OPEN "COM1:" takes TTY out of CON:,
-// so console mode can't open it), in screen mode; R10: the source's 1.5 stop bits with 8 data bits is now Illegal
+// so console mode can't open it), in screen mode, LOF since G1c the ring's room (255 with none waiting, where main's
+// AUX: gave 1); R10: the source's 1.5 stop bits with 8 data bits is now Illegal
 // function call. Guards a serial printer or terminal getting doubled or missing line ends. Seen failing with
 // CMOUT1's LF test left out (an LF after each CR).
 TEST(com1_files_send_and_receive_as_the_source_says)
@@ -430,12 +431,218 @@ TEST(com1_files_send_and_receive_as_the_source_says)
     r.watch = nullptr;
     CHECK_EQ(vis(got), vis("HI\r\x1a"));
     const std::string s = screen(r);
-    for (const char *want : {"|a<Q> 0  1|", "|b[hello] 1 x-1|", "|c-1 -1|"})
+    for (const char *want : {"|a<Q> 0  255|", "|b[hello] 1 x-1|", "|c-1 -1|"})
     {
         if (s.find(want) == std::string::npos)
             std::printf("  want '%s' on: %s\n", want, s.c_str());
         CHECK(s.find(want) != std::string::npos);
     }
+}
+
+// LOC, LOF and EOF on the ring (the manual's pp. 87, 170, 175; Appendix C, C-2): LOC the bytes waiting in the
+// port's ring, the FIFO's taken in first (SR_STATUS: so a tail below the FIFO's trigger counts at once), LOF the room
+// left (the manual's size less LOC; the OO-1's ring holds 255), EOF -1 when none waits (a binary file). Guards the
+// manual's "WHILE NOT EOF / INPUT$(LOC(1))" loop reading nothing, or reading past what came. Seen failing with
+// STACOM by function 7 (main's: LOC 0 or 1).
+TEST(loc_lof_and_eof_count_the_ring)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    REQUIRE(start(r, "m:gwbasic m:t",
+                  {{"T", {"10 OPEN \"COM1:9600,N,8\" AS #1", "20 PRINT \"OPEN\"", "30 IF INKEY$=\"\" THEN 30",
+                          "40 PRINT \"QA\";LOC(1);LOF(1);EOF(1)", "50 A$=INPUT$(3,#1):PRINT \"QB\";A$;LOC(1);LOF(1)",
+                          "60 A$=INPUT$(7,#1):PRINT \"QC\";A$;LOC(1);LOF(1);EOF(1)"}}},
+                  "OPEN") >= 0);
+    r.com(0).send_paced("0123456789");
+    r.run(ms(40));
+    CHECK_EQ(r.com(0).paced_waiting(), 0u);
+    press(r, usage('X').first);
+    REQUIRE(until_row(r, "QC") >= 0);
+    const std::string s = screen(r);
+    for (const char *want : {"|QA 10  245  0|", "|QB012 7  248|", "|QC3456789 0  255 -1|"})
+    {
+        if (s.find(want) == std::string::npos)
+            std::printf("  want '%s' on: %s\n", want, s.c_str());
+        CHECK(s.find(want) != std::string::npos);
+    }
+}
+
+// OPEN empties the ring (7g's review r1, R12; SR_FLUSH): bytes that came before the OPEN, while the console had COM1,
+// aren't the file's: LOC(1) 0 after it, and the next byte read is the first sent after it. Guards a program reading a
+// stale burst from before it opened the line. Seen failing with INICOM's SR_FLUSH left out.
+TEST(bytes_from_before_the_open_are_dropped)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    REQUIRE(start(r, "m:gwbasic", {{"T", {"5 PRINT \"QW\":T=TIMER:WHILE TIMER<T+.5:WEND",
+                                          "10 OPEN \"COM1:19200,N,8\" AS #1", "20 PRINT \"QL\";LOC(1)",
+                                          "30 A$=INPUT$(1,#1):PRINT \"<\";A$;\">\""}}}) >= 0);
+    keys(r, "RUN \"M:T\"\r");
+    REQUIRE(until_row(r, "QW") >= 0);
+    r.com(0).send_paced("stale"); // while the program waits, no key pressed (a key's drain would take them)
+    REQUIRE(until_row(r, "QL") >= 0);
+    r.com(0).send_paced("N");
+    const int lt = until_row(r, "<");
+    if (lt < 0)
+        std::printf("  paced %zu, rx %u, overruns %llu, rts %d\n", r.com(0).paced_waiting(), r.com(0).rx_count(),
+                    static_cast<unsigned long long>(r.com(0).overruns()), r.com(0).rts());
+    REQUIRE(lt >= 0);
+    CHECK(screen(r).find("|QW|QL 0|<N>|") != std::string::npos);
+}
+
+// Bytes lost (Appendix C, C-9 item 2a; the manual's error 69): a sender that ignores RTS keeps sending while the
+// program reads nothing, past the ring's 255 and the FIFO's 16, so the chip loses some (overruns() counts them, and
+// OODOS's lost count rises); the read that follows is Communication buffer overflow, ERR 69 under ON ERROR, within 16
+// bytes. Then, the error taken, the rest reads on. Guards a program that falls behind a modem believing it lost
+// nothing. Seen failing with STATUS's overflow test left out (the lost count's and the chip's overrun's).
+TEST(lost_bytes_are_a_communication_buffer_overflow)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    REQUIRE(start(r, "m:gwbasic m:t",
+                  {{"T", {"10 ON ERROR GOTO 100", "20 OPEN \"COM1:9600,N,8,1,CS0\" AS #1", "30 PRINT \"OPEN\"",
+                          "40 IF INKEY$=\"\" THEN 40", "50 FOR I=1 TO 300:A$=INPUT$(1,#1):N=N+1:NEXT", "60 END",
+                          "100 PRINT \"E\";ERR;N:END"}}},
+                  "OPEN") >= 0);
+    r.com(0).send_paced(std::string(300, 'z'), 0, false);
+    r.run(ms(400));
+    CHECK(r.com(0).overruns() > 0);
+    press(r, usage('X').first);
+    REQUIRE(until_row(r, "E") >= 0);
+    const std::string s = screen(r);
+    const size_t at = s.find("|E 69 ");
+    CHECK(at != std::string::npos);
+    if (at != std::string::npos)
+        CHECK(std::atoi(s.c_str() + at + 6) <= 16);
+    else
+        std::printf("  %s\n", s.c_str());
+}
+
+// A framing error or a break on a byte received (Appendix C, C-9 item 2b): Device I/O error, ERR 57, raised at the
+// read after the port's status shows it (taken when a read finds the ring empty, or every 16th byte). A parity error
+// alone isn't (no PE: the plan's question 3), and the bytes read as they came. Guards line noise read as good data.
+// Seen failing with STATUS's framing and break test left out.
+TEST(a_framing_error_or_a_break_is_a_device_io_error)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    REQUIRE(start(r, "m:gwbasic m:t",
+                  {{"T", {"10 ON ERROR GOTO 100", "20 OPEN \"COM1:9600,N,8\" AS #1", "30 PRINT \"OPEN\"",
+                          "40 IF INKEY$=\"\" THEN 40", "50 FOR I=1 TO 4:A$=INPUT$(1,#1):PRINT A$;:NEXT:PRINT",
+                          "60 GOTO 40", "100 PRINT \"E\";ERR;:RESUME NEXT"}}},
+                  "OPEN") >= 0);
+    using UC = UartChannel;
+    for (const uint8_t err : {UC::LSR_FE, UC::LSR_BI, UC::LSR_PE})
+    {
+        CHECK(r.com(0).receive('a', 0));
+        CHECK(r.com(0).receive('b', err));
+        CHECK(r.com(0).receive('c', 0));
+        if (err == UC::LSR_PE)
+            CHECK(r.com(0).receive('d', 0));
+        r.run(ms(10));
+        press(r, usage('X').first);
+        r.run(ms(400));
+    }
+    const std::string s = screen(r);
+    size_t n = 0;
+    for (size_t at = s.find("E 57"); at != std::string::npos; at = s.find("E 57", at + 1))
+        ++n;
+    if (n != 2 || s.find("|abcd|") == std::string::npos)
+        std::printf("  %s\n", s.c_str());
+    CHECK_EQ(n, 2u);                                // framing, break
+    CHECK(s.find("|abcd|") != std::string::npos); // parity alone: read as it came
+}
+
+// CS, DS and CD at OPEN (the manual's p. 228; Appendix C, C-9 item 1): each watched line waited for its ms, then
+// Device timeout; CS1000 with CTS low times out after about a second (by the event area's ms, the cycles between
+// the OPEN and its error within a bound); with no cable, the defaults (CS1000, DS1000) time out; CD5 with DCD low;
+// DS0 and CS0 (and CD's default 0) with no cable open. And each failed OPEN puts back what it set (7g's review r1,
+// R3): CON:'s vectors and the line as before it, after two tries under ON ERROR, and after SYSTEM. Guards a program
+// hanging on a dead modem, and the console's terminal left cut off by a failed OPEN. Seen failing with WAITLN's
+// timeout left out (no error: the case's bound) and with INICOM's put-back on the timeout left out.
+TEST(cs_ds_and_cd_time_out)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    std::map<std::string, std::vector<std::string>> progs;
+    progs["CS"] = {"10 ON ERROR GOTO 100", "20 PRINT \"GO\"", "30 OPEN \"COM1:9600,N,8\" AS #1", "40 PRINT \"OPEN\":END",
+                   "100 PRINT \"E\";ERR:END"};
+    progs["CD"] = {"10 ON ERROR GOTO 100", "20 OPEN \"COM1:9600,N,8,1,CD5\" AS #1", "30 PRINT \"OPEN\":END",
+                   "100 PRINT \"E\";ERR;:T=T+1:IF T<3 THEN RESUME ELSE END"};
+    progs["NO"] = {"10 ON ERROR GOTO 100", "20 OPEN \"COM1:9600,N,8,1,DS0,CS0\" AS #1", "30 PRINT \"OPEN\":END",
+                   "100 PRINT \"E\";ERR:END"};
+    REQUIRE(start(r, "m:gwbasic", progs) >= 0);
+    const uint16_t in = scb_word(r, 0x22), out = scb_word(r, 0x24);
+    const unsigned d0 = div(r), f0 = fmt(r);
+    r.com(0).set_cts(false);
+    keys(r, "RUN \"M:CS\"\r");
+    REQUIRE(until_row(r, "GO") >= 0);
+    const uint64_t from = r.cpu->cycles();
+    REQUIRE(until_row(r, "E 24", ms(3000)) >= 0);
+    const double took = static_cast<double>(r.cpu->cycles() - from) / static_cast<double>(ms(1));
+    std::printf("  CS1000 with CTS low: Device timeout after %.0f ms\n", took);
+    CHECK(took >= 950);
+    CHECK(took <= 1300);
+    CHECK_EQ(scb_word(r, 0x22), in);
+    CHECK_EQ(div(r), d0);
+    r.com(0).set_cts(true);
+    r.com(0).set_dcd(false);
+    keys(r, "CLS\r");
+    keys(r, "RUN \"M:CD\"\r");
+    REQUIRE(until_row(r, "E 24 E 24 E 24") >= 0);
+    CHECK_EQ(scb_word(r, 0x22), in); // three failed OPENs: what was set put back each time
+    CHECK_EQ(scb_word(r, 0x24), out);
+    CHECK_EQ(div(r), d0);
+    CHECK_EQ(fmt(r), f0);
+    r.com(0).set_cable(false);
+    keys(r, "CLS\r");
+    keys(r, "RUN \"M:CS\"\r");
+    REQUIRE(until_row(r, "E 24", ms(3000)) >= 0);
+    keys(r, "CLS\r");
+    keys(r, "RUN \"M:NO\"\r");
+    REQUIRE(until_row(r, "OPEN") >= 0);
+    r.com(0).set_cable(true);
+    keys(r, "SYSTEM\r");
+    r.run(ms(500));
+    CHECK_EQ(scb_word(r, 0x22), in); // END closed it, SYSTEM left it so
+    CHECK_EQ(scb_word(r, 0x24), out);
+    CHECK_EQ(div(r), d0);
+}
+
+// DSR lost while reading (Appendix C, C-9 item 2c): with DS's time not 0 (the default DS1000), a read that finds DSR
+// down is Device fault, ERR 25. With DS0 it isn't looked at. Guards a program reading on after the modem hung up.
+// Seen failing with LINES' DSR test left out.
+TEST(dsr_lost_while_reading_is_a_device_fault)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    REQUIRE(start(r, "m:gwbasic m:t",
+                  {{"T", {"10 ON ERROR GOTO 100", "20 OPEN \"COM1:9600,N,8\" AS #1", "30 PRINT \"OPEN\"",
+                          "40 IF INKEY$=\"\" THEN 40", "50 A$=INPUT$(1,#1):PRINT \"GOT\";A$:END",
+                          "100 PRINT \"E\";ERR:END"}}},
+                  "OPEN") >= 0);
+    r.com(0).set_dsr(false);
+    press(r, usage('X').first);
+    REQUIRE(until_row(r, "E 25") >= 0);
+}
+
+// The modem lines before each byte written (7g's review r1, R11; Appendix C, C-10 item 3b): with RS and CS500 (flow
+// control off, so OODOS's own CTS gate is off too), CTS dropped while a PRINT # goes out: GW-BASIC waits 500 ms for it,
+// then Device timeout, ERR 24. Guards a printer that drops CTS when its buffer is full getting bytes it can't take.
+// Seen failing with SNDCOM's WAITLN left out (the bytes went).
+TEST(rs_with_cs_and_cts_dropped_while_printing_is_a_device_timeout)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    REQUIRE(start(r, "m:gwbasic m:t",
+                  {{"T", {"10 ON ERROR GOTO 100", "20 OPEN \"COM1:9600,N,8,1,RS,CS500\" AS #1", "30 PRINT \"OPEN\"",
+                          "40 IF INKEY$=\"\" THEN 40", "50 PRINT #1,\"ABC\";:PRINT \"SENT\":END",
+                          "100 PRINT \"E\";ERR:END"}}},
+                  "OPEN") >= 0);
+    r.com(0).set_cts(false);
+    press(r, usage('X').first);
+    REQUIRE(until_row(r, "E 24", ms(2000)) >= 0);
+    CHECK(screen(r).find("SENT") == std::string::npos);
 }
 
 int main()

@@ -13,10 +13,11 @@
 ; Each returns as the routines it replaces did (below), by RTS (the far call
 ; rule), or ends in an error.
 ;
-; 7g's G1b: the line is the program's while the file is open (the manual's
-; pp. 226-231; 7g's plan, question 3, the owner's "as recommended"), on
-; function 85 (OODOS 0.23's TL16C552A). The data still go by AUX:, polled
-; (hw/oodos.md, decision 12): the BDOS's functions 3, 4 and 7.
+; 7g's G1b and G1c: the port is the program's while the file is open (the
+; manual's pp. 226-231 and Appendix C; 7g's plan, question 3, the owner's
+; "as recommended"), on function 85 (OODOS 0.23's TL16C552A): its line, and
+; its data through its ring (255 bytes, filled by OODOS's interrupt), no
+; longer AUX:'s functions 3, 4 and 7.
 ;
 ;   INICOM  the DCB's options to the port's line. The speed one of the
 ;           PC's (75 to 9,600) or the OO-1 line's own, 19,200, as its
@@ -38,13 +39,13 @@
 ;           the OPEN dropped, the lost count 0, RTS up: R12), DTR and RTS
 ;           (SR_MODEM), and COM1's TTY out of CON:'s input and output while
 ;           the file is open (the console's reads and the keys' drain
-;           would take the line's bytes). A 0
-;   SNDCOM  A out, by function 4 (which waits for the line)
-;   RECCOM  C set and A the byte if one waits (function 7, then 3); else
-;           C clear
-;   STACOM  DX the bytes waiting, 0 or 1 (function 7: as built it looks
-;           at one; the ring's count is function 85's, G1c's), CX the room
-;           left in that one place
+;           would take the line's bytes). Then the watched lines waited
+;           for (WAITLN: CTS by CS, DSR by DS, DCD by CD, each its ms): one
+;           still down, the line and CON: put back (TRMCOM: R3) and Device
+;           timeout (the manual's C-9, item 1). A 0
+;   SNDCOM  A out (below): A 0, or 3 (Device timeout, CKCMER's)
+;   RECCOM  C set and A the byte if one waits; else C clear; or an error
+;   STACOM  DX the bytes waiting, CX the room left (the manual's LOC, LOF)
 ;   TRMCOM  the channel's end (CLOSE, and CLSALL's): the line and CON:'s
 ;           vectors put back as INICOM kept them (DTR and RTS up, as the
 ;           warm boot leaves them). A 0
@@ -52,10 +53,14 @@
 .include "gwbasic.inc"
 
 .export INICOM, SNDCOM, RECCOM, STACOM, TRMCOM
-.import FCERR, ERROR
+.import FCERR, ERROR, POLKEY, MSNOW, MSN
 
 NSPEED          = 11
 ERRDNA          = 68                   ; Device unavailable
+ERRDTO          = 24                   ; Device timeout
+P_CBO           = $01                  ; PEND's errors kept: Communication buffer overflow,
+P_DIO           = $02                  ;   Device I/O error,
+P_DFL           = $04                  ;   Device fault
 TTYHI           = $40                  ; TTY's bit in a vector's high byte (bit 14)
 CMRTS           = $02                  ; the DCB's _CMFLG: RS (p4/giocom.s)
 
@@ -120,14 +125,39 @@ INICOM:         STX     SRPORT
                 LDX     #SL_RTSCTS
 @f:             STX     NLINE+3
                 STY     NMODEM
+                LDX     SRPORT         ; the watched lines (PMASK) and each
+                STZ     PMASK,X        ; one's ms (MSL, MSH: line x 2 + port)
+                LDY     #2
+@m:             LDX     DOFF,Y         ; CS's, DS's, CD's ms in the DCB
+                LDA     DCB+1,X
+                PHA
+                LDA     DCB,X
+                PHA
+                TYA
+                ASL     A
+                ORA     SRPORT
+                TAX
+                PLA
+                STA     MSL,X
+                PLA
+                STA     MSH,X
+                ORA     MSL,X
+                BEQ     @mn            ; 0: not looked at
+                LDX     SRPORT
+                LDA     LBIT,Y
+                ORA     PMASK,X
+                STA     PMASK,X
+@mn:            DEY
+                BPL     @m
                 LDA     #SR_INFO       ; the port fitted?
                 LDX     #0
                 LDY     #O_SERIAL
                 JSR     BDOS
                 LDX     SRPORT
                 AND     PBIT,X
-                BEQ     @dna
-                LDA     SAVED,X        ; the line and CON: kept, once
+                BNE     :+
+                JMP     @dna
+:               LDA     SAVED,X        ; the line and CON: kept, once
                 BNE     @kept
                 LDA     #SR_GETLINE
                 JSR     SERIAL
@@ -190,8 +220,20 @@ INICOM:         STX     SRPORT
                 LDX     NCOUT
                 LDY     #$24
                 JSR     SETSCB
-@x:             LDA     #0
+@x:             LDX     SRPORT         ; the flush's: nothing lost, no error
+                STZ     LOSTL,X
+                STZ     LOSTH,X
+                STZ     PEND,X
+                LDA     #16
+                STA     RCNT,X
+                JSR     WAITLN         ; CS, DS, CD
+                BCS     @to
+                LDA     #0
                 RTS
+@to:            LDX     SRPORT         ; one missing: everything put back
+                JSR     TRMCOM
+                LDA     #ERRDTO
+                JMP     ERROR
 
 ; TRMCOM: port X's line, and COM1's CON: vectors, put back as INICOM kept
 ; them, if it did (SAVED); DTR and RTS up. A 0.
@@ -254,34 +296,188 @@ SCB49:          LDA     #<SCBB
                 LDY     #S_SCB
                 JMP     BDOS
 
-SNDCOM:         LDY     #A_WRITE
-                JSR     BDOS
+
+; SNDCOM: A to port X. Its watched lines first (WAITLN: each up, or waited
+; for its time; one still down, A 3, CMERRT's Device timeout, nothing sent:
+; the manual's C-10, item 3b); then SR_WRITE, tried again while the FIFO
+; has no room (or flow control holds it), the lines looked at again each
+; time. A 0 sent.
+SNDCOM:         STX     SRPORT
+                STA     WBYTE
+@w:             JSR     WAITLN
+                BCS     @to
+                LDA     WBYTE
+                STA     SRB+2
+                LDA     #SR_WRITE
+                JSR     SERIAL         ; A 0 sent, 1 not
+                CMP     #0
+                BEQ     @x
+                JSR     POLKEY
+                BRA     @w
+@to:            LDA     #3             ; Device timeout (CKCMER's 3)
+@x:             RTS
+
+; RECCOM: C set and A the next byte of port X's ring, if one waits; else C
+; clear. The port's status (STATUS, then LINES) taken when none waits and
+; every 16th byte, its errors kept (PEND) and raised at the next RECCOM
+; (RAISE), before its byte: so an error surfaces within 16 bytes.
+RECCOM:         STX     SRPORT
+                DEC     RCNT,X
+                BNE     @r
+                LDA     #16
+                STA     RCNT,X
+                JSR     LINES
+@r:             JSR     RAISE
+                LDA     #SR_READ
+                JSR     SERIAL
+                CPX     #0
+                BNE     @none
+                SEC
+                RTS
+@none:          JSR     LINES
+                CLC
+                RTS
+
+; STACOM: port X's status (STATUS: its errors kept for the next read): DX
+; the bytes waiting in its ring (the FIFO's taken in first), CX the room
+; left (255 less them: the manual's LOF, its size the ring's). A 0.
+STACOM:         STX     SRPORT
+                JSR     STATUS
+                LDA     SRB+2
+                STA     RDL
+                LDA     SRB+3
+                STA     RCL
+                STZ     RDH
+                STZ     RCH
                 LDA     #0
                 RTS
 
-RECCOM:         LDY     #A_STATIN
-                JSR     BDOS
-                CMP     #0
-                CLC
-                BEQ     @x             ; none waits
-                LDY     #A_READ
-                JSR     BDOS
-                SEC
+; STATUS: SR_STATUS's block for port SRPORT (+2 waiting, +3 room, +4-5 the
+; lost count, +6 the lines, +7 the errors since the last block, which it
+; clears): a lost count risen (bytes lost while the ring was full) or the
+; chip's overrun, Communication buffer overflow; framing or a break, Device
+; I/O error; parity ignored (no PE: the plan's question 3). Kept in PEND.
+STATUS:         LDA     #SR_STATUS
+                JSR     SERIAL
+                LDX     SRPORT
+                LDY     #0
+                LDA     SRB+4
+                CMP     LOSTL,X
+                BEQ     :+
+                INY
+:               STA     LOSTL,X
+                LDA     SRB+5
+                CMP     LOSTH,X
+                BEQ     :+
+                INY
+:               STA     LOSTH,X
+                LDA     SRB+7
+                AND     #SF_OVERRUN
+                BEQ     :+
+                INY
+:               TYA
+                BEQ     :+
+                LDA     #P_CBO
+                JSR     PSET
+:               LDA     SRB+7
+                AND     #SF_FRAMING | SF_BREAK
+                BEQ     :+
+                LDA     #P_DIO
+                JSR     PSET
+:               RTS
+PSET:           ORA     PEND,X
+                STA     PEND,X
+                RTS
+
+; LINES: STATUS, and a read's lines: DSR with DS's time not 0, DCD with
+; CD's, lost: Device fault (the manual's C-9, item 2c), kept in PEND.
+LINES:          JSR     STATUS
+                LDA     SRB+6
+                EOR     #$FF
+                AND     PMASK,X
+                AND     #SF_DSR | SF_DCD
+                BEQ     :+
+                LDA     #P_DFL
+                JSR     PSET
+:               RTS
+
+; RAISE: port SRPORT's first error kept (PEND), in the manual's order (C-9:
+; the overflow, the device's I/O error, a fault), taken out and raised;
+; none, back.
+RAISE:          LDX     SRPORT
+                LDA     PEND,X
+                BEQ     @x
+                LDY     #0
+:               LSR     A
+                BCS     @e
+                INY
+                BRA     :-
+@e:             LDA     PBITS,Y
+                EOR     #$FF
+                AND     PEND,X
+                STA     PEND,X
+                LDA     PERRS,Y
+                JMP     ERROR
 @x:             RTS
 
-STACOM:         LDY     #A_STATIN
-                JSR     BDOS
-                STZ     RDH            ; DX: waiting
-                STZ     RCH
-                LDX     #0
-                CMP     #0
-                BEQ     :+
-                INX
-:               STX     RDL
-                TXA                    ; CX: 1 - DX
-                EOR     #1
-                STA     RCL
-                LDA     #0
+
+; WAITLN: port SRPORT's watched lines (CS's CTS, DS's DSR, CD's DCD, each
+; whose time isn't 0: PMASK) up, each waited for its time from now (MSNOW's
+; ms), the keys looked at between (POLKEY: ^C breaks); C clear. One still
+; down past its time: C set. Nothing watched: no call made.
+WAITLN:         LDX     SRPORT
+                LDA     PMASK,X
+                BEQ     @ok
+                JSR     DOWN
+                BEQ     @ok
+                JSR     MSNOW
+                LDX     #2
+:               LDA     MSN,X
+                STA     WT0,X
+                DEX
+                BPL     :-
+@l:             JSR     POLKEY
+                JSR     DOWN
+                BEQ     @ok
+                STA     WDOWN
+                JSR     MSNOW          ; WT1: the ms since, 24 bits
+                SEC
+                LDA     MSN
+                SBC     WT0
+                STA     WT1
+                LDA     MSN+1
+                SBC     WT0+1
+                STA     WT1+1
+                LDA     MSN+2
+                SBC     WT0+2
+                BNE     @to            ; 65,536 ms or more: past any time
+                LDY     #2             ; each line down: its time past?
+@t:             LDA     WDOWN
+                AND     LBIT,Y
+                BEQ     @nx
+                TYA
+                ASL     A
+                ORA     SRPORT
+                TAX                    ; X: the line's and the port's time
+                LDA     WT1
+                CMP     MSL,X
+                LDA     WT1+1
+                SBC     MSH,X
+                BCS     @to
+@nx:            DEY
+                BPL     @t
+                BRA     @l
+@to:            SEC
+                RTS
+@ok:            CLC
+                RTS
+
+; DOWN: SR_STATUS (STATUS), then A the watched lines that are down, Z if none.
+DOWN:           JSR     STATUS
+                LDX     SRPORT
+                LDA     SRB+6
+                EOR     #$FF
+                AND     PMASK,X
                 RTS
 
 .rodata
@@ -294,6 +490,13 @@ DIVS:           .word   1536, 1047, 768, 384, 192, 96, 64, 48, 24, 12, 6
 PARTAB:         .byte   0, SL_PARITY, SL_PARITY | SL_EVEN, SL_PARITY | SL_STICK
                 .byte   SL_PARITY | SL_EVEN | SL_STICK
 PBIT:           .byte   SR_COM1, SR_COM2 ; SR_INFO's bit for each port
+; The watched lines, 0-2: CS's CTS, DS's DSR, CD's DCD (their bits in
+; SR_STATUS's +6, their ms in the DCB as INICOM takes it).
+LBIT:           .byte   SF_CTS, SF_DSR, SF_DCD
+DOFF:           .byte   D_CS - DCB, D_DS - DCB, D_CD - DCB
+; PEND's errors in the manual's order (C-9), and BASIC's numbers for them.
+PBITS:          .byte   P_CBO, P_DIO, P_DFL
+PERRS:          .byte   69, 57, 25
 
 .segment "BRAM"
 SRPORT:         .res    1              ; the port the routine works on
@@ -307,3 +510,14 @@ SAVED:          .res    2              ; each port: nonzero while SVLINE (and CO
 SVLINE:         .res    8              ;   its line as INICOM found it, 4 bytes a port (SR_GETLINE's +2-5)
 SVCIN:          .res    2              ;   COM1's: CON:'s input vector, SCB $22
 SVCOUT:         .res    2              ;   and output, $24
+PMASK:          .res    2              ; each port: its watched lines (LBIT's)
+MSL:            .res    6              ;   each line's ms, line x 2 + port
+MSH:            .res    6
+LOSTL:          .res    2              ;   the lost count as last seen (SR_STATUS's +4-5)
+LOSTH:          .res    2
+PEND:           .res    2              ;   the errors kept for the next read (P_*)
+RCNT:           .res    2              ;   the bytes to read before the next status
+WBYTE:          .res    1              ; SNDCOM's byte
+WT0:            .res    3              ; WAITLN's start (MSNOW's ms, low 24 bits)
+WT1:            .res    2              ;   and the ms since
+WDOWN:          .res    1              ;   the lines down
