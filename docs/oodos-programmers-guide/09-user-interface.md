@@ -5,6 +5,8 @@
 [hw/ooui.md's](../../hw/ooui.md): its phase U0 set it down and the owner accepted it, with the six recommended
 answers to its open questions, on 2026-11-11, and the later phases built it, so this chapter doesn't repeat it.
 
+**The current `UI_IFACE` is 3**: the version of OOUI's interface that ooui.inc's programs are built for.
+
 **What is built so far** (since OODOS 0.9; [hw/ooui.md](../../hw/ooui.md), phases U1 to U3b): the core and the text
 backend (the desktop, windows, panels, labels, buttons, check boxes, the menu bar and its menus, the focus, two
 themes, the pointer); in U2 the group and radio buttons, a choice, scroll bars, list boxes, a text field, bars,

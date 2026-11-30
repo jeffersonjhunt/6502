@@ -1,0 +1,186 @@
+[
+ {
+  "name": "ui_open",
+  "documented": false,
+  "anchor": null,
+  "file": null,
+  "since": null,
+  "status": null
+ },
+ {
+  "name": "ui_close",
+  "documented": false,
+  "anchor": null,
+  "file": null,
+  "since": null,
+  "status": null
+ },
+ {
+  "name": "ui_poll",
+  "documented": false,
+  "anchor": null,
+  "file": null,
+  "since": null,
+  "status": null
+ },
+ {
+  "name": "ui_show",
+  "documented": false,
+  "anchor": null,
+  "file": null,
+  "since": null,
+  "status": null
+ },
+ {
+  "name": "ui_hide",
+  "documented": false,
+  "anchor": null,
+  "file": null,
+  "since": null,
+  "status": null
+ },
+ {
+  "name": "ui_flags",
+  "documented": false,
+  "anchor": null,
+  "file": null,
+  "since": null,
+  "status": null
+ },
+ {
+  "name": "ui_settext",
+  "documented": false,
+  "anchor": null,
+  "file": null,
+  "since": null,
+  "status": null
+ },
+ {
+  "name": "ui_setvalue",
+  "documented": false,
+  "anchor": null,
+  "file": null,
+  "since": null,
+  "status": null
+ },
+ {
+  "name": "ui_getvalue",
+  "documented": false,
+  "anchor": null,
+  "file": null,
+  "since": null,
+  "status": null
+ },
+ {
+  "name": "ui_dirty",
+  "documented": false,
+  "anchor": null,
+  "file": null,
+  "since": null,
+  "status": null
+ },
+ {
+  "name": "ui_redraw",
+  "documented": false,
+  "anchor": null,
+  "file": null,
+  "since": null,
+  "status": null
+ },
+ {
+  "name": "ui_focus",
+  "documented": false,
+  "anchor": null,
+  "file": null,
+  "since": null,
+  "status": null
+ },
+ {
+  "name": "ui_getfocus",
+  "documented": false,
+  "anchor": null,
+  "file": null,
+  "since": null,
+  "status": null
+ },
+ {
+  "name": "ui_rect",
+  "documented": false,
+  "anchor": null,
+  "file": null,
+  "since": null,
+  "status": null
+ },
+ {
+  "name": "ui_info",
+  "documented": false,
+  "anchor": null,
+  "file": null,
+  "since": null,
+  "status": null
+ },
+ {
+  "name": "ui_theme",
+  "documented": false,
+  "anchor": null,
+  "file": null,
+  "since": null,
+  "status": null
+ },
+ {
+  "name": "ui_suspend",
+  "documented": false,
+  "anchor": null,
+  "file": null,
+  "since": null,
+  "status": null
+ },
+ {
+  "name": "ui_resume",
+  "documented": false,
+  "anchor": null,
+  "file": null,
+  "since": null,
+  "status": null
+ },
+ {
+  "name": "ui_setrange",
+  "documented": false,
+  "anchor": null,
+  "file": null,
+  "since": null,
+  "status": null
+ },
+ {
+  "name": "ui_msgbox",
+  "documented": false,
+  "anchor": null,
+  "file": null,
+  "since": null,
+  "status": null
+ },
+ {
+  "name": "ui_pick",
+  "documented": false,
+  "anchor": null,
+  "file": null,
+  "since": null,
+  "status": null
+ },
+ {
+  "name": "ui_relist",
+  "documented": false,
+  "anchor": null,
+  "file": null,
+  "since": null,
+  "status": null
+ },
+ {
+  "name": "ui_load",
+  "documented": false,
+  "anchor": null,
+  "file": null,
+  "since": null,
+  "status": null
+ }
+]

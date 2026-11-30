@@ -55,7 +55,8 @@ A section's tag is the line `Status: **tag**` straight after its heading; an ent
   Drives as `A:`, files as `NAME.TYP`, keys as ^C.
 - **Anchors.** Every entry has an explicit HTML anchor on the line before its heading, so a reader or an agent can
   link to it and the indexes can name it: `bdos-` and the function number (`bdos-14`), `reg-` and the address in
-  lower-case hex (`reg-c680`), `util-` and the command's name (`util-dir`). Link to an entry as
+  lower-case hex (`reg-c680`), `util-` and the command's name (`util-dir`), `ui-` and an OOUI call's name after
+  `ui_` (`ui-load`). Link to an entry as
   `07-function-reference.md#bdos-14`; to a section by GitHub's heading anchor.
 - **Prose.** As [hw/oodos.md](../hw/oodos.md): plain, short sentences, "ours" for what OODOS does its own way, no
   selling.
@@ -71,6 +72,8 @@ order:
   Status; Notes optional).
 - [templates/utility.md](templates/utility.md): a built-in command or utility (Forms, Options, Output, Errors,
   Since, Status, CP/M 3; Examples optional).
+- [templates/ooui-call.md](templates/ooui-call.md): an OOUI call, in the Programmer's Guide's chapter 9 (Entry,
+  Exit, Refusals, Side effects, Since, Status; Example optional).
 
 The fields are `####` headings. A field may have its own `#####` headings; they are part of that field.
 
@@ -85,12 +88,12 @@ The fields are `####` headings. A field may have its own `#####` headings; they 
 
 ## Indexes
 
-[index/functions.json](index/functions.json) and [index/registers.json](index/registers.json) list every BDOS
-function number and every I/O register equate, with its anchor, file and status once its entry is written
-(`"documented": false` until then). An agent can find what it needs there without reading the books.
+[index/functions.json](index/functions.json), [index/registers.json](index/registers.json) and
+[index/ooui.json](index/ooui.json) list every BDOS function number, every I/O register equate and every OOUI call,
+with its anchor, file and status once its entry is written (`"documented": false` until then). An agent can find what it needs there without reading the books.
 
 They are **generated**, by `make -C docs index` (`check_docs.py --write-index`), from the books' entries and the
-two includes, and committed. One source of truth: a function's name, its number and its anchor are said once, in
+three includes, and committed. One source of truth: a function's name, its number and its anchor are said once, in
 the entry and oodos.inc, and the index can't drift from them, because `make check` fails when the committed index
 isn't what the entries generate. Kept by hand, an index would be a third copy to fall behind.
 
@@ -147,17 +150,30 @@ make -C docs index      # regenerate index/*.json
   functions and the reserved 79 and 84, and the reserved apart, and chapter 5's table of function numbers says the
   same (guard D1 of the interface audit before 1.0);
 - the Programmer's Guide's chapter 8 says the current OOLIB interface version, on its line "**The current
-  interface version is N**" and in its table's last row, as `oodos/sys/sys.inc`'s `OOLIB_IFACE` (guard D2).
+  interface version is N**" and in its table's last row, as `oodos/sys/sys.inc`'s `OOLIB_IFACE` (guard D2);
+- every OOUI call, each `ui_` name on `oodos/include/ooui.inc`'s `.global` lines, has an entry in the Programmer's
+  Guide's chapter 9, anchored `ui-` and the name after `ui_`, and every `ui-` entry is one of them (guard D3);
+- every name that `oodos.inc`, `oolib.inc` and `ooui.inc` define is in the Programmer's Guide in a code span,
+  ooui.inc's in chapter 9, the books' prose and tables, not a listing's fenced block (guard D4). The names are each
+  include's equates (`=`, `:=`, `.set`), labels, `.define`s, macros and `.global` names, outside a macro's body; not
+  its include guard, nor a name starting with `_`, which is the include's own; not ooui.inc's `ui_` calls, which are
+  D3's. A line in them that isn't one of those, a comment, `.ifndef`, `.endif` or `.include` fails;
+- the Programmer's Guide's chapter 9 says the current OOUI interface version, on its line "**The current
+  `UI_IFACE` is N**", as ooui.inc's `UI_IFACE` (guard D5).
 
-It prints how many function numbers, equates, utilities, built-ins, files, entries, links and listings it
-examined, and fails if it found no function numbers, equates, utilities, built-ins, Markdown files, links,
-listings, entries or Technical Reference sections: a check that examined nothing hasn't passed.
+It prints how many function numbers, equates, utilities, built-ins, OOUI calls, include names, files, entries,
+links and listings it examined, and fails if it found no function numbers, equates, utilities, built-ins, OOUI
+calls, names in any of the three includes, Markdown files, links, listings, entries or Technical Reference
+sections: a check that examined nothing hasn't passed.
 
-**What isn't written yet** is listed in [tools/unwritten.txt](tools/unwritten.txt), one anchor a line. A missing
-entry fails the check unless it's listed there; a listed one that has been written, or that names nothing in the
-sources, fails it too; for a command, the sources are the utilities, the built-ins and `PLANNED`. So the list can
+**What isn't written yet** is listed in [tools/unwritten.txt](tools/unwritten.txt), one anchor a line, and guard
+D4's names after them, `name-` and the name a line (`name-UW_LEN`). A missing entry or name fails the check unless
+it's listed there; a listed one that has been written, or that names nothing in the sources, fails it too; for a
+command, the sources are the utilities, the built-ins and `PLANNED`; for a call or a name, the includes. So the list can
 only shrink: G1 wrote every function and command phases 0-4 built, function 47 among them; G2 wrote every
-register; phase 5a took off functions 59 and 60, and 5b and 5c GENCOM, GET, PUT and SUBMIT. An equate, function, utility or
+register; phase 5a took off functions 59 and 60, and 5b and 5c GENCOM, GET, PUT and SUBMIT. Roadmap phase 4's guards put
+OOUI's 23 calls and the 400 names the Programmer's Guide didn't name on it (2026-11-30), for its chapters to take
+off. An equate, function, utility or
 built-in added to the sources fails the check until it gets an entry or a line on the list, which is the point: the
 books can't fall behind the code without someone saying so. `make coverage` lists both sides.
 

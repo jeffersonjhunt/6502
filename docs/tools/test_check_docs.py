@@ -3,10 +3,10 @@
 
     python3 -I -B docs/tools/test_check_docs.py
 
-Copies what the check reads (docs/, hw/, AGENTS.md, README.md, the two
-includes, the utilities' sources, ccp.s and the files the books link to)
-into a scratch directory, checks the copy as it is (it must pass), then
-breaks a fresh copy one way at a time and expects the check to fail, saying
+Copies what the check reads (docs/, hw/, AGENTS.md, README.md, oodos.inc,
+oolib.inc, ooui.inc and backplane.inc, the utilities' sources, ccp.s and
+the files the books link to) into a scratch directory, checks the copy as
+it is (it must pass), then breaks a fresh copy one way at a time and expects the check to fail, saying
 what it found. Python 3's standard library only.
 """
 
@@ -33,6 +33,40 @@ APPA = "docs/oodos-programmers-guide/appendix-a-errors.md"
 APPD = "docs/oodos-programmers-guide/appendix-d-function-summary.md"
 PG8 = "docs/oodos-programmers-guide/08-game-services.md"
 PG5 = "docs/oodos-programmers-guide/05-memory-and-banking.md"
+PG9 = "docs/oodos-programmers-guide/09-user-interface.md"
+PG6 = "docs/oodos-programmers-guide/06-program-formats.md"
+OOLIB = "oodos/include/oolib.inc"
+OOUI = "oodos/include/ooui.inc"
+
+# An OOUI call's entry as its template has it (guard D3).
+UILOAD = """
+<a id="ui-load"></a>
+### ui_load: OOUI.BNK loaded
+
+#### Entry
+
+A/X an FCB, or 0.
+
+#### Exit
+
+Carry clear.
+
+#### Refusals
+
+None.
+
+#### Side effects
+
+A, X and Y.
+
+#### Since
+
+`UI_IFACE` 1
+
+#### Status
+
+**built**
+"""
 
 # A utility entry as the template has it, for a command that isn't one.
 FROB = """
@@ -102,7 +136,7 @@ def copy_tree(dest):
     ignore = shutil.ignore_patterns("build", "__pycache__")
     for d in ("docs", "hw", UTILS):
         shutil.copytree(os.path.join(REPO, d), os.path.join(dest, d), ignore=ignore)
-    for f in sorted({"AGENTS.md", "README.md", INC, BP, CCP, SYSINC} | links_out(REPO)):
+    for f in sorted({"AGENTS.md", "README.md", INC, OOLIB, OOUI, BP, CCP, SYSINC} | links_out(REPO)):
         src = os.path.join(REPO, f)
         if os.path.isdir(src):
             os.makedirs(os.path.join(dest, f), exist_ok=True)  # a link to a directory: it need only exist
@@ -164,6 +198,17 @@ def oolib_iface(root):
     """sys.inc's OOLIB_IFACE in the copy, so a case needn't name a version the books change."""
     with open(os.path.join(root, SYSINC), encoding="utf-8") as f:
         return int(re.search(r"^OOLIB_IFACE\s*=\s*(\d+)", f.read(), re.M).group(1))
+
+
+def ui_iface(root):
+    """ooui.inc's UI_IFACE in the copy (guard D5)."""
+    with open(os.path.join(root, OOUI), encoding="utf-8") as f:
+        return int(re.search(r"^UI_IFACE\s*=\s*(\d+)", f.read(), re.M).group(1))
+
+
+def unlist(root, line):
+    """A line taken off unwritten.txt, as a writer does when the entry or the name is written."""
+    drop_line(root, UNWRITTEN, rf"^{re.escape(line)}\n")
 
 
 def drop_listings(root):
@@ -377,6 +422,84 @@ CASES = [
      "says the current interface version is 22"),
     ("chapter 8's table of versions short of sys.inc's (guard D2)",
      lambda r: drop_line(r, PG8, rf"^\| {oolib_iface(r)} \| "), "the table of interface versions ends at"),
+    # Guard D3: OOUI's calls
+    ("a ui_ call on ooui.inc's .global lines with no entry (guard D3)",
+     lambda r: edit(r, OOUI, ".global ui_setrange,", ".global ui_newone, ui_setrange,"),
+     "no entry ui-newone (ooui.inc's ui_newone), and it isn't in docs/tools/unwritten.txt"),
+    ("a call's entry written and taken off the list (guard D3)",
+     lambda r: (append(r, PG9, UILOAD), unlist(r, "ui-load"), run(r, "--write-index")), None),
+    ("a call's entry written and still on the list (guard D3)",
+     lambda r: (append(r, PG9, UILOAD), run(r, "--write-index")), "ui-load is written now: take it off the list"),
+    ("an entry for a call ooui.inc hasn't (guard D3)",
+     lambda r: append(r, PG9, UILOAD.replace("ui-load", "ui-frob").replace("ui_load", "ui_frob")),
+     "ui-frob: ooui.inc's .global lines have no ui_frob"),
+    ("a call on the list that names nothing (guard D3)",
+     lambda r: append(r, UNWRITTEN, "ui-frob\n"), "ui-frob names nothing in the sources"),
+    ("a call's entry with a heading that isn't its name (guard D3)",
+     lambda r: (append(r, PG9, UILOAD.replace("### ui_load:", "### UI_LOAD:")), unlist(r, "ui-load")),
+     "ui-load: the heading isn't '### ui_name: what'"),
+    ("a call's entry missing a template heading (guard D3)",
+     lambda r: (append(r, PG9, UILOAD.replace("#### Refusals\n\nNone.\n\n", "")), unlist(r, "ui-load")),
+     "ui-load: no '#### Refusals' where the call template has it"),
+    ("a built call's Since that isn't a UI_IFACE (guard D3)",
+     lambda r: (append(r, PG9, UILOAD.replace("`UI_IFACE` 1", "OODOS 0.9")), unlist(r, "ui-load")),
+     "ui-load: a built call's Since is 'UI_IFACE n'"),
+    ("a call's entry outside chapter 9 (guard D3)",
+     lambda r: (append(r, PG8, UILOAD), unlist(r, "ui-load")),
+     "ui-load: an OOUI call's entry belongs in oodos-programmers-guide's 09-user-interface.md"),
+    ("no ui_ calls on ooui.inc's .global lines (guard D3)",
+     lambda r: [drop_line(r, OOUI, r"^\.global ui_")] and [unlist(r, f"ui-{n}") for n in (
+         "open close poll show hide flags settext setvalue getvalue dirty redraw focus getfocus rect info theme "
+         "suspend resume setrange msgbox pick relist").split()],
+     "examined no ui_ calls on ooui.inc's .global lines"),
+    # Guard D4: the includes' names
+    ("a name in oolib.inc nowhere in the Programmer's Guide and off the list (guard D4)",
+     lambda r: edit(r, OOLIB, ".global GX_FONT, GX_TEXT, GX_ASSET", ".global GX_FONT, GX_TEXT, GX_ASSET, GX_NEWONE"),
+     "GX_NEWONE isn't in the Programmer's Guide as a code span, and name-GX_NEWONE isn't in docs/tools/unwritten.txt"),
+    ("an equate in oodos.inc nowhere in the Programmer's Guide and off the list (guard D4)",
+     lambda r: edit(r, INC, "F_PARSE         = 152", "F_PARSE         = 152\nSL_NEWONE       = 3"),
+     "SL_NEWONE isn't in the Programmer's Guide as a code span"),
+    ("a macro in ooui.inc not in chapter 9 and off the list (guard D4)",
+     lambda r: edit(r, OOUI, ".endmacro\n\n.endif", ".endmacro\n.macro UI_NEWONE id\n        .byte id\n.endmacro\n.endif"),
+     "UI_NEWONE isn't in the Programmer's Guide's 09-user-interface.md as a code span"),
+    ("a name written in a code span and taken off the list (guard D4)",
+     lambda r: (append(r, PG6, "\nThe prefix is `RSX_PREFIX_LEN` bytes.\n"), unlist(r, "name-RSX_PREFIX_LEN")), None),
+    ("a name written in a code span and still on the list (guard D4)",
+     lambda r: append(r, PG6, "\nThe prefix is `RSX_PREFIX_LEN` bytes.\n"),
+     "name-RSX_PREFIX_LEN is in the Programmer's Guide now: take it off the list"),
+    ("an ooui.inc name in chapter 9 and still on the list (guard D4)",
+     lambda r: append(r, PG9, "\nA record is `UW_LEN` bytes.\n"),
+     "name-UW_LEN is in the Programmer's Guide's 09-user-interface.md now: take it off the list"),
+    ("an ooui.inc name only outside chapter 9, taken off the list (guard D4)",
+     lambda r: (append(r, PG8, "\nA record is `UW_LEN` bytes.\n"), unlist(r, "name-UW_LEN")),
+     "UW_LEN isn't in the Programmer's Guide's 09-user-interface.md as a code span"),
+    ("a name only in a fenced block, taken off the list (guard D4)",
+     lambda r: (append(r, PG6, "\n```\n        lda     #RSX_PREFIX_LEN ; `RSX_PREFIX_LEN` bytes\n```\n"), unlist(r, "name-RSX_PREFIX_LEN")),
+     "RSX_PREFIX_LEN isn't in the Programmer's Guide as a code span"),
+    ("a name only in prose, not a code span, taken off the list (guard D4)",
+     lambda r: (append(r, PG6, "\nThe prefix is RSX_PREFIX_LEN bytes.\n"), unlist(r, "name-RSX_PREFIX_LEN")),
+     "RSX_PREFIX_LEN isn't in the Programmer's Guide as a code span"),
+    ("a listed name that no include defines (guard D4)",
+     lambda r: append(r, UNWRITTEN, "name-NO_SUCH\n"), "name-NO_SUCH names nothing in oodos.inc, oolib.inc or ooui.inc"),
+    ("a name listed twice (guard D4)",
+     lambda r: append(r, UNWRITTEN, "name-UW_LEN\n"), "name-UW_LEN twice"),
+    ("a private name and the include guard aren't asked for (guard D4)",
+     lambda r: edit(r, OOLIB, ".endif", "_OOLIB_OWN      = 1\n.endif"), None),
+    ("a line in an include the check can't read (guard D4)",
+     lambda r: edit(r, OOLIB, ".endif", "        lda     #1\n.endif"), "can't read 'lda     #1'"),
+    ("a name defined twice in an include (guard D4)",
+     lambda r: edit(r, OOUI, ".endmacro\n\n.endif", ".endmacro\nUW_LEN          = 16\n.endif"), "UW_LEN twice"),
+    # Guard D5: OOUI's version
+    ("chapter 9's UI_IFACE behind ooui.inc's (guard D5)",
+     lambda r: edit_re(r, PG9, r"\*\*The current `UI_IFACE` is \d+\*\*",
+                       f"**The current `UI_IFACE` is {ui_iface(r) - 1}**"),
+     "says the current UI_IFACE is"),
+    ("ooui.inc's UI_IFACE raised and chapter 9 not (guard D5)",
+     lambda r: edit_re(r, OOUI, r"(?m)^UI_IFACE        = \d+", f"UI_IFACE        = {ui_iface(r) + 1}"),
+     "says the current UI_IFACE is"),
+    ("chapter 9 with no UI_IFACE line (guard D5)",
+     lambda r: edit_re(r, PG9, r"\*\*The current `UI_IFACE` is (\d+)\*\*", r"The current `UI_IFACE` is \1"),
+     "no one line '**The current `UI_IFACE` is N**' (guard D5)"),
     ("no function numbers in oodos.inc",
      lambda r: edit(r, INC, "; BDOS functions", "; (no functions)"), "examined no function numbers in oodos.inc"),
     ("no I/O equates in backplane.inc",
