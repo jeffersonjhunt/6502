@@ -8,7 +8,7 @@ hw/ for the reasons. Where a book and the code disagree, the code is right and t
 |---|---|---|
 | [OODOS Programmer's Guide](oodos-programmers-guide/README.md) | anyone writing a `.COM` or `.PRL` program | the BDOS call, the file system, the console and the SCB, memory and banking, the program formats, every function |
 | [OO-1 Technical Reference](oo1-technical-reference/README.md) | BIOS, driver and OOLIB writers; bare-metal and ROM programs | the backplane, banking, the boot, interrupts, DMA, each card's registers, Apple II mode, the emulator |
-| [OODOS User's Guide](oodos-users-guide/README.md) | whoever types at `A>` | the command line, drives and files, the built-in commands, the utilities, errors |
+| [OODOS User's Guide](oodos-users-guide/README.md) | whoever types at `A>` | the command line, drives and files, the built-in commands, the utilities, errors, GW-BASIC |
 
 The Programmer's and User's Guides follow the outlines of CP/M 3's two guides and keep the meaning of every
 function number, but every word is ours: no Digital Research text or code goes into them, as none goes into OODOS

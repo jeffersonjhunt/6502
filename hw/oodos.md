@@ -5219,6 +5219,9 @@ from the spike's measured ratios: math 1.16, interpreter 1.27, text scanning 1.3
     - `<stdin` and `>stdout` on the command line, and EOF(0) (p. 87);
     - /M:'s second value, the largest block size;
     - Ctrl-PrtSc, the screen echoed to the printer;
+    - a character typed by its code, Alt held with the keypad's digits (Appendix D, D-1): `p6/key.s`' KX_pad gives
+      the digits whatever the modifiers; found writing the User's Guide's chapter (phase 4's branch D), not in the
+      G6 pass, and put here by the owner, 2026-11-30 (review D's D2);
     - OPEN "COM...,PE", parity checking (pp. 226-232);
     - IOCTL and IOCTL$ (pp. 139-141), and OPEN of an installed device driver (3.0), both waiting on OODOS;
     - SHELL (pp. 317-321) and ENVIRON, ENVIRON$ (pp. 81-86), 7g's questions, SHELL an OODOS interface question;
@@ -6214,7 +6217,9 @@ from the spike's measured ratios: math 1.16, interpreter 1.27, text scanning 1.3
 - **7g: the release.**
   - GWBASIC.COM and GWBASIC.OVL on the cards (`make_card.sh`), with LICENSE.TXT.
   - The User's Guide's GW-BASIC chapter (the OO-1's differences, not a BASIC manual), and the Programmer's Guide's
-    note on the blocks a program takes.
+    note on the blocks a program takes. *The chapter: roadmap phase 4's branch D (2026-11-30),
+    [the User's Guide, chapter 7](../docs/oodos-users-guide/07-gwbasic.md), from every "For the User's Guide's
+    chapter" list below and [the pass's table](gwbasic-ibm-pass.md).*
   - The demo programs for phase 8.
   - **OODOS 1.0** (the owner, 2026-11-13): the version raised, and the interfaces programs use declared stable,
     once the questions left open for 1.0 (above) are each settled or left out.
@@ -6408,7 +6413,9 @@ from the spike's measured ratios: math 1.16, interpreter 1.27, text scanning 1.3
     - **G6, the pass** (main `edb72184`, the IBM BASIC Reference 3.0 against the port, 184 rows): 145 as the manual,
       21 recorded deviations, 7 after 1.0 (G7), the two owner questions (A-8, A-13), and 11 findings in 9 rows, none
       critical or major; Appendix A's 49 messages all match. Not probed afresh: the editor's keys, ON COM's timing,
-      CIRCLE's, PAINT's and DRAW's pixels, PRINT USING's fields.
+      CIRCLE's, PAINT's and DRAW's pixels, PRINT USING's fields. The table, its findings and what came of each:
+      [gwbasic-ibm-pass.md](gwbasic-ibm-pass.md) (kept there by the owner's answer 7 to roadmap phase 4's plan,
+      2026-11-30).
     - **C1, F3 and F4:** PEN(n) with the pen off (never PEN ON, PEN OFF since, or after CLEAR or RUN) is Illegal
       function call (p. 248); the pen's trap flag is P3's, so P7's JOYFP far calls P3's new PENTST, which goes on to
       TSTCEV for PEN(0); PEN STOP leaves the pen on (7f's N31 changed, approved). F4 was no PLAY race: traced at the
