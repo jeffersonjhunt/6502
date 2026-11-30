@@ -217,8 +217,8 @@ On its own screen GW-BASIC reads the USB keyboard as a PC's, with a US layout:
 
 - **INKEY$** gives the PC's codes (Appendix D, D-6 to D-7): a character, or CHR$(0) and a scan code for the keys
   with none (the cursor keys, Home, End, Ins, Del, Page Up and Down, F1 to F10 with Shift, Ctrl and Alt, Alt with a
-  letter, a digit, - or =). Alt with the keypad's digits doesn't type a character's code: the keypad gives its
-  digits.
+  letter, a digit, - or =). Alt with the keypad's digits doesn't yet type a character's code (D-1): the keypad
+  gives its digits ([not in this release](#not-in-this-release)).
 - **Caps Lock** is on when GW-BASIC starts, and its light shows it. A key held repeats after half a second, 30
   times a second.
 - **The function keys** F1 to F10 type their texts (KEY, pp. 142-147) as they are pressed; a text that doesn't fit
@@ -395,6 +395,7 @@ in [hw/gwbasic-ibm-pass.md](../../hw/gwbasic-ibm-pass.md).
 | GET (graphics) | 115-117 | the 1983 source's where the manual is silent (an element given, a corner off the screen) | the manual is silent |
 | INPUT #, LINE INPUT #, INPUT$ | 133, 161, 135 | from a file opened for output or append, Input past end (62) | the manual's A-11, chosen |
 | INP, OUT, WAIT | 129, 234, 362 | Illegal function call | the hardware is OODOS's |
+| INKEY$ and the editor's keys | D-1 | Alt with the keypad's digits gives the digits, not a character's code: after 1.0 | the keypad always gives digits; not built yet |
 | KEY 15-20 | 142-148, E-1 | Num Lock ignored | the keypad always gives digits |
 | LINE | 155-159 | the style from bit 15 at each statement; a B box takes it on round its sides | the manual is silent |
 | LPOS | 178 | LPOS(2) and LPOS(3) are 1, past 3 Illegal function call | no LPT2: or LPT3: |
@@ -426,6 +427,7 @@ These wait for a later GW-BASIC, after OODOS 1.0:
 - `<` and `>` on the command line, and EOF(0) (p. 87);
 - /M:'s second value, the largest block (B-5);
 - Ctrl-PrtSc, the screen echoed to the printer;
+- a character typed by its code, Alt with the keypad's digits (D-1);
 - OPEN "COM..."'s PE, parity checking (pp. 226-232);
 - IOCTL and IOCTL$ (pp. 139-141), and installed device drivers;
 - SHELL (pp. 317-321), ENVIRON and ENVIRON$ (pp. 81-86): OODOS has no interface for them.

@@ -5219,6 +5219,9 @@ from the spike's measured ratios: math 1.16, interpreter 1.27, text scanning 1.3
     - `<stdin` and `>stdout` on the command line, and EOF(0) (p. 87);
     - /M:'s second value, the largest block size;
     - Ctrl-PrtSc, the screen echoed to the printer;
+    - a character typed by its code, Alt held with the keypad's digits (Appendix D, D-1): `p6/key.s`' KX_pad gives
+      the digits whatever the modifiers; found writing the User's Guide's chapter (phase 4's branch D), not in the
+      G6 pass, and put here by the owner, 2026-11-30 (review D's D2);
     - OPEN "COM...,PE", parity checking (pp. 226-232);
     - IOCTL and IOCTL$ (pp. 139-141), and OPEN of an installed device driver (3.0), both waiting on OODOS;
     - SHELL (pp. 317-321) and ENVIRON, ENVIRON$ (pp. 81-86), 7g's questions, SHELL an OODOS interface question;

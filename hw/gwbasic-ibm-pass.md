@@ -250,7 +250,7 @@ findings went through branch C's units C1-C6.
 | Appendix C: opening, I/O, LOC/LOF/EOF | C-1 to C-3 | p4 giocom, p7 com | T-com `com1_files_send_and_receive_as_the_source_says`, `loc_lof_and_eof_count_the_ring` | | AM |
 | Appendix C: control signals | C-6 to C-8 | p7 com (function 85) | T-com `rs_holds_rts_low_and_cs0_turns_flow_off`, `cs_ds_and_cd_time_out` | RTS on unless RS; CS/DS/CD waits | AM; RD (a line lost between writes: timeout, hw:6297-6300) |
 | Appendix C: errors | C-9 | p7 com | T-com `lost_bytes_are_a_communication_buffer_overflow`, `a_framing_error_or_a_break_is_a_device_io_error`, `dsr_lost_while_reading_is_a_device_fault` | | AM; RD (16-byte lag, no marked byte, hw:6314-6315) |
-| Appendix D: ASCII and CHR$ | D-1 to D-5 | the console font | fn1:50 | | AM |
+| Appendix D: ASCII and CHR$ | D-1 to D-5 | the console font; KX_pad | fn1:50 | the characters as the table; **Alt with the keypad's digits types the digits, not a character's code (D-1)**: not probed by the pass, found by phase 4's branch D | AM; G7 for the Alt code entry (the owner, 2026-11-30, review D's D2) |
 | Appendix D: extended codes | D-6 to D-7 | p6 key.s KXLAT, ALTLET | kc, kc2 | Alt letters, Alt-digits 120-129, Shift-Tab 15, F1-F10 and Shift/Ctrl/Alt 84-113, Ctrl-arrows 115-119, 132, Home..Del: all as the table; **Alt-`-` and Alt-`=` (130, 131) give nothing** | FINDING F8, fixed in C4 (130 and 131) |
 | Appendix E: scan codes (KEY 15-20) | E-1 | p6 KEYEV, usage→scan | T-sound `key_15_to_20_trap_their_own_keys` | | AM; RD (Num Lock) |
 | Ctrl-PrtSc | p. 145, v | not built | — | | G7 (hw:5212) |
