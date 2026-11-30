@@ -81,7 +81,7 @@ after the run sets MAP back by the BIOS's rule ([chapter 11](11-north-bridge-and
 
 | Stage | Block | What it tests |
 |---|---|---|
-| 0 | 23 | nothing: SEI and CLD; every card made quiet as the BIOS's Break does (every DMA channel aborted, all eight, each CARD put back to its reset value, the SD card's command abandoned, every card's interrupt enable off, the sound card's every sound stopped by CTRL's RESET, the VIA's and both UARTs' IER off, the clock's TIE off); W3 on flash block 31 and VEC on block 23, the core's own vectors, so Break is the core's; the lamps on; COM1 at 19,200 baud; the text screen, if the video card is revision 2 |
+| 0 | 23 | nothing: SEI and CLD; every card made quiet as the BIOS's Break does (every DMA channel aborted, all eight, each CARD put back to its reset value, the SD card's command abandoned, every card's interrupt enable off, the sound card's every sound stopped by CTRL's RESET, the VIA's and both UARTs' IER off, the clock's TIE off; the north bridge's tick off (TBCTL `$C0`), its mirror off (MIRCTL `$40`), its divider 1 and its window shadow off (SHCTL 0)); W3 on flash block 31 and VEC on block 23, the core's own vectors, so Break is the core's; the lamps on; COM1 at 19,200 baud; the text screen, if the video card is revision 2 |
 | 1 | 23 | the flash: the sums of blocks 21–31, each against the sum recorded when the ROM was built |
 | 2 | 23 | zero page and stack: a march over the first 512 bytes of a RAM block for W0, from block 0 up, the block also proved to have no other address landing on them; a block that fails is passed over |
 | 3 | 23 | the CPU (it must not answer the 65C816's XBA: the design's W65C02S); the data lines, walking 1s and 0s at each RAM module's first block (0, 16, 36, 48). A module whose two reads of a written 0 are both `$FF`, or differ, is `NOT ANSWERING`, and its blocks are left out of stages 4–6 |
@@ -192,8 +192,8 @@ Status: **emulated**
 **Measured at 7.16 MHz, not since.** These times were measured on the emulator at 7,159,090 Hz, before OODOS 0.24
 and ROM BIOS 0.26 moved native mode to 8.18 MHz, and haven't been measured again: at 8.18 MHz the parts counted in
 CPU cycles (the RAM and card memory tests) take about an eighth less, and the parts that wait on a clock (the
-prompt's 5 s, NB5 and NB6, the serial line) take the same; BIOS 0.23's NB13 and NB14 and BIOS 0.25's SR4 came after
-them. From CONT (or `$C815`) to the keys' line, on `backplane.machine` with
+prompt's 5 s, NB5 and NB6, the serial line) take the same; BIOS 0.23's NB13 and NB14, BIOS 0.24's stage 8 rewritten for DMA revision 3, and BIOS 0.25's SR4
+came after them. From CONT (or `$C815`) to the keys' line, on `backplane.machine` with
 every card: **a quick run 60.3 s and a full run 171.6 s with BIOS 0.21** (stage 10 on sound card revision 3; BIOS
 0.20 on north bridge revision 3 took 61.6 s for a quick run, BIOS 0.19 58.7 s, and BIOS 0.19's full run 171.8 s).
 The prompt, unanswered, waits 5.97 s. Both were measured
