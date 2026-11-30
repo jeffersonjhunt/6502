@@ -46,6 +46,7 @@
 .import WIDTH, COLOR, CLS, SCREEN, LOCATE, KEY, PSET, PRESET, CIRCLE, PAINT, DRAW, VIEW, WINDOW
 .import SYNCHR, FRMEVL, FRCSNG, PUSHF, POPR, GETBYT, SCRMOD, GFLG, FCERR
 .import SOUND, BEEP, PLAYS, DATES, TIMES, TIMERS
+.import CALLS, CALLSL
 
 .code
 
@@ -264,7 +265,7 @@ STMDSP:         S       ENDST          ; END
                 S       LINE           ; LINE (LINE INPUT, and 7e1's graphics LINE: p8/gwmain.s)
                 S       WHILE          ; WHILE
                 S       WEND           ; WEND
-                S       ADVERR         ; CALL (7g)
+                S       CALLS          ; CALL (p8/call.s, 7g: CALL86.ASM's CALLS)
                 S       SNERR          ; (padding)
                 S       SNERR          ; (padding)
                 S       SNERR          ; (padding)

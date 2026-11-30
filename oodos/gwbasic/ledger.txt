@@ -1258,7 +1258,8 @@ GWMAIN.ASM ERRORS -> p3/gwmain.s ERRORSP # its resident stub res/far3.s ERRORS
 GWMAIN.ASM RESUME -> p3/gwmain.s RESUMEP # its resident stub res/far3.s RESUME
 GWMAIN.ASM AUTO -> p3/gwmain.s AUTOP # its stub res/far3.s AUTO: NEWSTT's return dropped, MAIN
 GWMAIN.ASM RESEQ -> p3/gwmain.s RESEQP # its stub res/far3.s RESEQ: NEWSTT's return dropped, READY
-CALL86.ASM CALLS -> later 7g: CALL
+CALL86.ASM CALLS -> p8/call.s CALLS # CALL (7g): DEF SEG x 16 + the offset, run only below $0C000 (the CPU's own) by JSR; A the count, X/Y the list on the BASIC stack in CALL's order (reversed at CALLST); SARYFL as an address at or past ARYTAB; PRODIR inline
+CALL86.ASM CALLS1 -> p8/call.s CALLS1 # the source's carry kept in CLFLG's bit 7, set for CALLS (4-byte entries) where the 8086's carry is clear
 FIVEO.ASM WRITE -> p3/fiveo.s WRITEP # its resident stub res/far3.s WRITE; WRITE # (FILGET) 7c's
 GWMAIN.ASM OPTION -> p3/gwmain.s OPTIONP # OPTION BASE; its resident stub res/far3.s OPTION
 GWMAIN.ASM RANDOM -> p3/gwmain.s RANDOMP # RANDOMIZE; its resident stub res/far3.s RANDOM; OO-1: a seed past the integers taken (the IBM manual's p. 286), its single's bytes folded
