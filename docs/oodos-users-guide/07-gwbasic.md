@@ -232,8 +232,12 @@ On its own screen GW-BASIC reads the USB keyboard as a PC's, with a US layout:
 - **STICK** (p. 329) reads the game port's controllers from 0 to 255 on each axis, where a PC's joystick reads
   about 1 to 200. **STRIG** (pp. 334-336) reads their buttons, as the manual says.
 
-**TIMER** (p. 344) is the seconds since midnight to the millisecond, so the difference of two TIMERs is the time
-between them. The first TIMER of a session waits for the clock's next second, up to a second, to take its base.
+**TIMER** (p. 344) is the seconds since midnight, counted to the millisecond, so the difference of two TIMERs is
+the time between them. It is a single precision number, though, which holds the millisecond only until 16,384 s
+(4:33 in the morning); after that its steps are 1/512 s, from 32,768 s (9:06) 1/256 s, and from 65,536 s (18:12)
+1/128 s, about 8 ms. TIMER takes its base, the clock's time against OODOS's millisecond counter, by waiting for the
+clock's next second: up to a second, once at the session's first TIMER, and again at the first TIMER after the
+clock is set (TIME$=, DATE$=, or another program), after midnight, or when the two have drifted apart.
 **DATE$** (p. 57) takes only the years 2000 to 2099, in four digits; the manual's 1980 to 1999, and a year of two
 digits, are Illegal function call, as the OO-1's clock holds no other. Setting **TIME$** or DATE$ sets the
 clock's seconds to 0 (pp. 342-343).
