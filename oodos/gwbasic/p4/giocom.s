@@ -23,7 +23,8 @@
 ;   CKCMER          an OEM routine's error made BASIC's
 ;
 ; OO-1 (hw/oodos.md, decision 12): COM1 is AUX:, **polled**, through the OEM's
-; INICOM, SNDCOM, RECCOM, STACOM and TRMCOM (p4/oem.s): output by function
+; INICOM, SNDCOM, RECCOM, STACOM and TRMCOM (P7's p7/com.s since 7g's M7,
+; far called, the DCB's options handed over in the zero page): output by function
 ; 4, input by function 3 when function 7 says a byte waits. As built, LOC is
 ; 0 or 1 (the byte backed up) and LOF the room in that one place. The
 ; speed, parity, data and stop bits are parsed, checked and kept in the DCB
@@ -46,7 +47,6 @@
 .import DERBFM, DERIFN, DERFAO, DERBRN, INIFDB, SCDBIN, DEVBIN, DEVBOT, FILOPT
 .import CRIFEL, UPDPOS, CRDL, CRDH, BXVEC, INCHSI, BCHRSI, GETDAT, FILMOD
 .import MAKINT, POLKEY, ERROR
-.import INICOM, RECCOM, SNDCOM, STACOM, TRMCOM
 
 ; The DCB's _CMFLG bits.
 CMBIN           = $01                  ; binary (no ASC option)
@@ -96,7 +96,7 @@ RET14:          RTS
 
 ; GCOMSZ (160): STACOM for the unit: DX the bytes waiting, CX the room.
 GCOMSZ:         LDX     CMDEV
-                JSR     STACOM
+                FJSR    STACOM
                 CMP     #0
                 BNE     CKCMER
                 RTS
@@ -158,7 +158,13 @@ NORTSO:         LDA     CMSTOPB
                 BCC     STPNDF         ; 4 or 5 data bits
                 INC     CMSTOPB        ; 2
 STPNDF:         STZ     CMPOS          ; the column 0
-                JSR     INICOM         ; A: $FF Bad file name, else an error
+                LDX     #CMFLG - CMBAUD ; OO-1 (7g, M7): the DCB's CMBAUD to
+:               LDA     CMBAUD,X       ; CMFLG into RDL-RDI+1 for P7's INICOM
+                STA     RDL,X          ; (p7/com.s), which can't read P4's RAM
+                DEX
+                BPL     :-
+                LDX     CMDEV
+                FJSR    INICOM         ; A: $FF Bad file name, else an error
                 CMP     #$FF
                 BEQ     ERIFN1
                 JSR     CKCMER
@@ -519,9 +525,9 @@ COMCLS:         STZ     CMFDB
                 BEQ     COMCLX
                 LDA     #ASCCTZ
                 LDX     CMDEV
-                JSR     SNDCOM
+                FJSR    SNDCOM
 COMCLX:         LDX     CMDEV
-                JSR     TRMCOM
+                FJSR    TRMCOM
                 JMP     CKCMER
 
 ; COMSWD (657): the width, DL.
@@ -595,7 +601,7 @@ RNDNXT:         INC     RBL
 ; clear. (RECCOM's error: CKCMER's, never on the OO-1.)
 COMSIN:
 CSWAIT:         LDX     CMDEV
-                JSR     RECCOM         ; C: a byte in A
+                FJSR    RECCOM         ; C: a byte in A
                 BCS     CSGOT1
                 JSR     POLKEY         ; let ^C in
                 BRA     CSWAIT
@@ -668,7 +674,7 @@ CMOUTX:         RTS
 ; CMROUT (838): A to the port (SNDCOM), its error to CKCMER. A kept.
 CMROUT:         PHA
                 LDX     CMDEV
-                JSR     SNDCOM         ; A: its error
+                FJSR    SNDCOM         ; A: its error
                 JSR     CKCMER
                 PLA
                 RTS
@@ -694,6 +700,7 @@ CMFLG:          .res    1              ; _CMFLG: CMBIN to CMCRF
 CMWID:          .res    1              ; _CMWID: the width
 CMPOS:          .res    1              ; _CMPOS: the column
 CMFDB:          .res    2              ; _CMFDB: the file's FDB, 0 none
+.assert CMFLG - CMBAUD = 11, error, "CM1DCB: CMBAUD to CMFLG, 12 bytes, as p7/com.s takes them"
 ; What the 8086 keeps on its stack and in AH.
 CMAL:           .res    1              ; COMOPN's device id
 CMCX:           .res    2              ; and length

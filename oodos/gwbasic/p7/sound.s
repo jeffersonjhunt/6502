@@ -62,6 +62,13 @@
 ;@entry TIMONP
 ;@entry TIMOFP
 ;@entry PLONP
+; 7g's (p7/com.s: the OEM's COM routines, M7), after them, so the entries
+; before them keep their places.
+;@entry INICOM
+;@entry SNDCOM
+;@entry RECCOM
+;@entry STACOM
+;@entry TRMCOM
 .export SNDINI, SNDRST, SOUNDP, BEEPP, BELLP, DONOTE, MSNOW, MSN
 .export BEATS, MSCALE, MMODE, NOTELN, NOTE1L, OCTAVE, NOTEHZ, NOTEU, DOSND, DRVON
 .export PLYST, BLKNEW, FLUSH, GWCNT, TH0

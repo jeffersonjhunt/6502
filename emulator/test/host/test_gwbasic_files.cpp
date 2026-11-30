@@ -1769,7 +1769,7 @@ TEST(com1_files_go_to_and_from_aux_by_hand)
     REQUIRE(r.ok);
     start(r);
     const std::map<std::string, uint16_t> p4 = link_labels("p4.lbl");
-    REQUIRE(p4.count("CMBAUD") == 1 && p4.count("CMSTOPB") == 1);
+    REQUIRE(p4.count("CMBAUD") == 1 && p4.count("CMSTOPB") == 1 && p4.count("CMROUT") == 1);
     for (const char *bad : {"COM1:1234", "COM1:0", "COM1:123456", "COM1:300,X", "COM1:300,N,9", "COM1:300,N,3",
                             "COM1:300,N,8,3", "COM1:300,N,8,1.6", "COM1:300,N,8,1,XY", "COM1:,,,,ASC,BIN", "COM1:,,,,LX",
                             "COM1:300 N", "COM1:,,,,BIX"})
@@ -1777,22 +1777,35 @@ TEST(com1_files_go_to_and_from_aux_by_hand)
     CHECK_EQ(command(r, "OPEN \"COM2:\" AS #1"), std::string("Device unavailable\r\n"));
     CHECK_EQ(command(r, "OPEN \"COM1:\" AS #1:OPEN \"COM1:\" AS #2"), std::string("File already open\r\n"));
     CHECK_EQ(command(r, "CLOSE"), std::string());
-    // The DCB as PCOMOP leaves it, read at the file's first byte out (W3 then P4's).
+    // The DCB as PCOMOP leaves it, read at the file's first byte out, as P4's CMROUT starts (W3 then P4's: since
+    // 7g's M7 the BDOS's AUX: call is made from P7, so the DCB is read before CMROUT far calls SNDCOM).
     struct Dcb
     {
         unsigned baud, data, parity, stop;
     } dcb{};
     auto peek = [&](const char *l, unsigned k = 0) { return r.machine->bus().peek(static_cast<uint16_t>(p4.at(l) + k)); };
+    const std::vector<uint8_t> image = file("p4.bin");
+    REQUIRE(image.size() > 4 + 3 * 8);
+    auto in_p4 = [&] { // W3 holds P4: its jump table's first 8 entries are P4's image's
+        for (uint16_t a = 4; a < 4 + 3 * 8; ++a)
+            if (r.machine->bus().peek(static_cast<uint16_t>(0xC800 + a)) != image[a])
+                return false;
+        return true;
+    };
     auto aux = [&](const std::string &line) {
         std::string got;
         dcb = {};
+        bool first = true;
         r.watch = [&](uint16_t pc) {
             const Registers g = r.cpu->regs();
-            if (pc != 0x0203 || g.y != 4)
-                return;
-            if (got.empty())
+            if (pc == p4.at("CMROUT") && first && in_p4())
+            {
+                first = false;
                 dcb = {static_cast<unsigned>(peek("CMBAUD") | peek("CMBAUD", 1) << 8), peek("CMBYTSZ"), peek("CMPARIT"),
                        peek("CMSTOPB")};
+            }
+            if (pc != 0x0203 || g.y != 4)
+                return;
             got += static_cast<char>(g.a);
         };
         const std::string printed = command(r, line);

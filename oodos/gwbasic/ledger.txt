@@ -1760,7 +1760,7 @@ FIVEO.ASM DNCMDS -> p8/chain.s DNCMDS
 FIVEO.ASM DNCMDA -> p8/chain.s DNCMDA
 FIVEO.ASM DNCCLS -> p8/chain.s DNCCLS # NTMDLT's JMP OKGETM and JMP CHNENT, and SAVFRE's store, in P4's p4/fiveo.s CHNSTP (a far call, F3's M4)
 # 7c: LPRINT and COM1: the devices as files (block P4: GIOTBL.ASM's table, GIOLPT.ASM, GIOCOM.ASM, GIOSCN.ASM,
-# GIOKYB.ASM, GIOCON.ASM; the OEM's COM routines on AUX:, p4/oem.s; COM and LCOPY in P3, their stubs in the home block)
+# GIOKYB.ASM, GIOCON.ASM; the OEM's COM routines on AUX:, p4/oem.s (P7's p7/com.s since 7g's M7); COM and LCOPY in P3, their stubs in the home block)
 GIOTBL.ASM _DVTBL -> p4/giotbl.s DEVTBL
 GIOTBL.ASM _DVPTR -> p4/giotbl.s DVPTR # OO-1: each entry the device's jump (DSKJ ...), which indexes its table; LPT2, LPT3, COM2 0
 GIOTBL.ASM _DVINI -> p4/giotbl.s DVINI # OO-1: LPT2's, LPT3's and COM2's RETs (no DCB)
@@ -1775,8 +1775,8 @@ GIOCOM.ASM COMDSP -> p4/giocom.s COMDSP
 GIOCOM.ASM COMINI -> p4/giocom.s COMINI
 GIOCOM.ASM COMTRM -> p4/giocom.s COMSCW # a RET
 GIOCOM.ASM POLCM1 -> later 7g: POLCOM's (ON COM deferred, 7f's answer 24)
-GIOCOM.ASM GCOMSZ -> p4/giocom.s GCOMSZ # STACOM the OEM's (p4/oem.s): AUX:'s status, function 7
-GIOCOM.ASM CKCMER -> p4/giocom.s CKCMER # COMOPN in its routine: INICOM the OEM's (p4/oem.s); OO-1: the speed and the rest kept, not set (the owner, 2026-11-14)
+GIOCOM.ASM GCOMSZ -> p4/giocom.s GCOMSZ # STACOM the OEM's (p7/com.s, far called: 7g's M7): AUX:'s status, function 7
+GIOCOM.ASM CKCMER -> p4/giocom.s CKCMER # COMOPN in its routine: INICOM the OEM's (p7/com.s, far called, the DCB's options in the zero page: 7g's M7); OO-1: the speed and the rest kept, not set (the owner, 2026-11-14)
 GIOCOM.ASM PCOMOP -> p4/giocom.s PCOMOP # LPARM's options in its routine
 GIOCOM.ASM LPTRYS -> p4/giocom.s LPTRYS # LPRBIN, LPRASC, TSTCOD in its routine
 GIOCOM.ASM SYNPRM -> p4/giocom.s SYNPRM # CHKPRM (unused) left out
@@ -1817,7 +1817,7 @@ GIOCOM.ASM LPRBIN -> p4/giocom.s LPRBIN
 GIOCOM.ASM PARIFN -> p4/giocom.s PARIFN
 GIOCOM.ASM LPARM -> p4/giocom.s LPARM
 GIOCOM.ASM GETPRX -> p4/giocom.s GETPRX
-GWSTS.ASM TRMCOM -> p8/far6.s SCNINT # SCNINT's (P6's until 7e5's M6); GIOCOM.ASM's TRMCOM is another, the OEM's COM end (an EXTRN): p4/oem.s TRMCOM
+GWSTS.ASM TRMCOM -> p8/far6.s SCNINT # SCNINT's (P6's until 7e5's M6); GIOCOM.ASM's TRMCOM is another, the OEM's COM end (an EXTRN): p7/com.s TRMCOM (p4/oem.s's until 7g's M7)
 GWSTS.ASM TKEYOF -> dropped: SCNTRM's key line off at SYSTEM; the warm boot shows the console's screen again
 # 7d1: the text screen (block P6: SCNDRV.ASM's driver and editor, SCNEDT.ASM's INLIN, the OEM's text routines
 # on the card's port with a row cache, the keyboard from the event queue; hw/oodos.md, 7d1 as built)
