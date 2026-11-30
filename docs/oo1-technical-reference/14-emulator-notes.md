@@ -315,9 +315,10 @@ emulator; each link goes to the note.
     ([`$C507`](07-sound.md#reg-c507)). The USB card's request isn't wired. The serial card's request is (`drq`), its stream chosen by DMASTREAM;
     nothing in OODOS uses it yet ([Transfers for a card](05-dma.md#transfers-for-a-card), [`$C40C`](05-dma.md#reg-c40c)).
 - **Video** ([chapter 6](06-video.md))
-  - A whole sprite table copied by DMA takes about 143 µs, at two cycles a byte, where hw/design.md says about
-    72 µs ([Sprites](06-video.md#sprites)). With WIDE (*proposed*, B4), two cycles a word, it takes about 72 µs, but
-    nothing in the BIOS or OODOS sets WIDE yet.
+  - A whole sprite table copied by DMA takes about 125 µs at 8.18 MHz, at two cycles a byte, where hw/design.md
+    says about 72 µs ([Sprites](06-video.md#sprites)). With WIDE (*proposed*, B4), two cycles a word, it takes about
+    63 µs; OODOS sets WIDE on channels 1, 2 and 3 since OODOS 0.21, and the BIOS nowhere
+    ([16-bit transfers](05-dma.md#16-bit-transfers)).
   - The card reads the palette from video memory for every line, where the design copies it into the card when
     PALBASE changes ([The palette](06-video.md#the-palette)).
   - The card interrupts on ISR AND IEN, where the design's register table says any pending ISR bit

@@ -431,9 +431,9 @@ memory; the mode works as this chapter describes:
 
 Status: **emulated**
 
-The mode's clock is the 14.31818 MHz crystal divided by 14, with every 65th cycle stretched to 16 crystal periods:
-65 cycles in 912 periods, a scan line, 1,020,484 Hz on average ([chapter 1](01-overview.md#clocks)). The north
-bridge picks it with APPLE.
+The mode's clock is the 57.2727 MHz master divided by 56, with every 65th cycle stretched to 64 master periods:
+65 cycles in 3,648 periods, a scan line, the Apple's 912 periods of 14.31818 MHz, 1,020,484 Hz on average
+([chapter 1](01-overview.md#clocks)). The north bridge picks it with APPLE.
 
 **In the emulator** the mode fixes the clock at 1,020,484 Hz (`APPLE_HZ`), whatever the app was set to, and the
 cards are told it, so the paddle timers, the speaker, the Disk II's sequencer and the real-time clock keep real

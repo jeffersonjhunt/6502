@@ -230,7 +230,8 @@ A program keeps its table in ordinary RAM and copies it into card memory in the 
 demo does. Through the data port on channel 1 ([below](#the-data-port)), as the demo sends it, a cycle a byte, its
 96 bytes take 98 cycles, about 14 µs. A memory-to-memory copy into the aperture takes two cycles a byte
 ([chapter 5](05-dma.md#memory-to-memory)), or one with WIDE and the two addresses of one parity (*proposed*, B4:
-[chapter 5](05-dma.md#16-bit-transfers)), which nothing sets yet. Two
+[chapter 5](05-dma.md#16-bit-transfers)), as OODOS's copies on channel 3 have since OODOS 0.21 (the BIOS's move
+bytes). Two
 tables and a SPRBASE write to flip between them also work, but SPRBASE is latched at line 480: written before it, the
 flip shows on the next frame; written in the vertical blank, a frame later.
 
