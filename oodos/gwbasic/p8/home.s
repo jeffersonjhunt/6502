@@ -46,6 +46,7 @@
 .import WIDTH, COLOR, CLS, SCREEN, LOCATE, KEY, PSET, PRESET, CIRCLE, PAINT, DRAW, VIEW, WINDOW
 .import SYNCHR, FRMEVL, FRCSNG, PUSHF, POPR, GETBYT, SCRMOD, GFLG, FCERR
 .import SOUND, BEEP, PLAYS, DATES, TIMES, TIMERS
+.import CALLS, CALLSL
 
 .code
 
@@ -235,13 +236,13 @@ STMDSP:         S       ENDST          ; END
                 S       LIST           ; LIST
                 S       SCRATH         ; NEW
                 S       ONGOTO         ; ON
-                S       ADVERR         ; WAIT (refused, 7g)
+                S       FCERR          ; WAIT: refused, Illegal function call (7g, question 13)
                 S       DEF            ; DEF
                 S       POKE           ; POKE (p8/far3.s)
                 S       CONT           ; CONT
                 S       SNERR          ; (padding)
                 S       SNERR          ; (padding)
-                S       ADVERR         ; OUT (refused, 7g)
+                S       FCERR          ; OUT: refused, Illegal function call (7g, question 13)
                 S       LPRINT         ; LPRINT
                 S       LLIST          ; LLIST
                 S       SNERR          ; (padding)
@@ -264,7 +265,7 @@ STMDSP:         S       ENDST          ; END
                 S       LINE           ; LINE (LINE INPUT, and 7e1's graphics LINE: p8/gwmain.s)
                 S       WHILE          ; WHILE
                 S       WEND           ; WEND
-                S       ADVERR         ; CALL (7g)
+                S       CALLS          ; CALL (p8/call.s, 7g: CALL86.ASM's CALLS)
                 S       SNERR          ; (padding)
                 S       SNERR          ; (padding)
                 S       SNERR          ; (padding)
@@ -336,7 +337,7 @@ STMDSX:         S       FILES          ; FILES
                 S       SNERR          ; PALETTE: the source's (GWSTS.ASM PALETE: JMP SNERR; dropped, the IBM spec's G13)
 .assert * - STMDSX = 2 * (LCOPY_XS - FILES_XS), error, "STMDSX: PALETTE before LCOPY"
                 S       LCOPY          ; LCOPY (p8/far3.s)
-                S       ADVERR         ; CALLS
+                S       CALLSL         ; CALLS (p8/call.s, 7g: CALL86.ASM's CALLSL)
 .assert * - STMDSX = 2 * NUMSTX, error, "STMDSX: one entry an extended statement"
 ; HSUM (7g): the poll's sum at HPOLL's last (above), right after STMDSX, so
 ; the resident NEWSTT reads it in W3 (gwbasic.inc's HOMSUM).

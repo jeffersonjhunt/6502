@@ -13,6 +13,7 @@
 ; each pixel shown 2 x 2; 2 SCREEN 2, 640 x 200 in 2, layer 0 mono 640 x
 ; 480, graphics row y on rows 2y and 2y + 1, each pixel shown 1 x 2. Both
 ; 400 lines, centred by VSCROLL; GW-BASIC's text over them on layer 1.
+; 7e5's SCREEN 10-12 and 7g's SCREEN 13 are the OO-1's (p5/gfx.s's tables).
 
 ; p5/gfx.s
 .global GMODEV, GMX, GGRP, GBASE, GMAXX, GMAXY, GRPSIZ, PIXSIZ, GETFBC, SETATR, CPAT, GTASPC, PIXMSK, CPATOF, PIXBIT
@@ -37,6 +38,7 @@ GM_MONO         = 2                    ;   SCREEN 2: the doubled mono rows
 GM_M10          = 3                    ;   7e5, the OO-1's: SCREEN 10, bitmap 256
 GM_M11          = 4                    ;   SCREEN 11, bitmap 512
 GM_M12          = 5                    ;   SCREEN 12, mono 640 x 480
+GM_M13          = 6                    ;   7g, the OO-1's: SCREEN 13, bitmap 640
 TILES           = 1000                 ; SCREEN 1: the frame's tiles, then the blank one
 T1PAGES         = 126                  ;   its tiles' card pages (1,001 x 32 bytes, 32,032)
 T1BYTES         = (TILES + 1) * 32

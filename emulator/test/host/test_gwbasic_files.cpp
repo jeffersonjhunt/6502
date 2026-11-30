@@ -52,6 +52,7 @@
 #include "video_card.h"
 #include "gw_timing.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -2448,9 +2449,10 @@ TEST(oodos_memory_peeks_0_and_refuses_pokes)
     CHECK_EQ(r.phys(0x60010), s6);
 }
 
-// T11 (the OEM table: CALL and USR, "a 6502 routine in the TPA (segment 0); any other segment refused"): under DEF
-// SEG=&H100, USR is Illegal function call and its routine isn't run (it would INC M%); after DEF SEG, it runs as
-// before. A build whose USRFNP ignores SAVSEG runs it.
+// T11 (the OEM table: CALL and USR, "a 6502 routine in the TPA (segment 0); any other segment refused"; 7g: the
+// 20-bit address below $0C000, CALL's rule): under DEF SEG=&HC00 (the routine's address $0C000 + P, past the CPU's
+// own: 7g's approved change, from &H100, which now names the CPU's $1000 + P), USR is Illegal function call and its
+// routine isn't run (it would INC M%); after DEF SEG, it runs as before. A build whose USRFNP ignores SAVSEG runs it.
 TEST(usr_under_another_segment_is_refused)
 {
     CcpRig r;
@@ -2460,9 +2462,319 @@ TEST(usr_under_another_segment_is_refused)
               "20 POKE P,&HEE:POKE P+1,Q AND 255:POKE P+2,INT(Q/256):POKE P+3,&H60", // INC M% / RTS
               "30 DEF USR=P"});
     CHECK_EQ(command(r, "RUN"), std::string());
-    CHECK_EQ(command(r, "DEF SEG=&H100:X=USR(0)"), std::string("Illegal function call\r\n"));
+    CHECK_EQ(command(r, "DEF SEG=&HC00:X=USR(0)"), std::string("Illegal function call\r\n"));
     CHECK_EQ(command(r, "PRINT M%"), std::string(" 0 \r\n"));
     CHECK_EQ(command(r, "DEF SEG:X=USR(0):PRINT M%"), std::string(" 1 \r\n"));
+}
+
+// --- 7g: CALL and CALLS (the plan's G3, question 5) -------------------------------------------------------------------
+
+namespace
+{
+    /// The CALL cases' fixed routine place: CLEAR ,&HA000 keeps GW-BASIC's workspace below $A000, so a routine
+    /// POKEd at $A000 stays put while variables are made (an array moves up with each new simple variable).
+    /// `code`'s bytes at $A000, M% at `m` ("Q": VARPTR(M%)) where a byte of `code` is 256 + 0 (its low) or 256 + 1.
+    std::vector<std::string> at_a000(const std::vector<int> &code)
+    {
+        std::string data;
+        for (const int b : code)
+            data += (data.empty() ? "" : ",") + std::to_string(b);
+        return {"10 CLEAR ,&HA000:M%=0:H=&HA000:Q=VARPTR(M%):I=0:K=0:N=0:X=0",
+                "20 FOR I=0 TO " + std::to_string(code.size() - 1) +
+                    ":READ K:IF K>255 THEN K=INT(Q/256)*(K-256)+(Q-256*INT(Q/256))*(257-K)",
+                "30 POKE H+I,K:NEXT", "40 DATA " + data};
+    }
+} // namespace
+
+// G3a (7g; CALL86.ASM's CALL, the OO-1's address rule and convention, question 5): CALL runs a routine at DEF SEG's
+// segment x 16 + the name's value, the 20-bit address PEEK takes, where that is the CPU's own (below $0C000): a
+// routine POKEd into an integer array (INC M% / RTS) called at VARPTR's address under segment 0, under DEF
+// SEG=VARPTR\16 with the rest as the offset, under DEF SEG=&H100 with the offset 4,096 less, and under DEF SEG=&HFFFF
+// with 16 more (wrapping at 1 MB); each returns to the statement after. Guards a CALL that runs the wrong address, or
+// never returns. Seen failing with SAVSEG ignored (the offset alone called: the second CALL ran nothing of the
+// routine's, M% 1 where 2 was wanted).
+TEST(call_runs_the_routine_at_def_seg_s_address)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    start(r);
+    enter(r, {"10 S=0:O=0:M%=0:Q=VARPTR(M%):DIM A%(3):P=VARPTR(A%(0))",
+              "20 POKE P,&HEE:POKE P+1,Q-256*INT(Q/256):POKE P+2,INT(Q/256):POKE P+3,&H60", // INC M% / RTS
+              "30 S=INT(P/16):O=P-16*S"});
+    CHECK_EQ(command(r, "RUN"), std::string());
+    CHECK_EQ(command(r, "CALL P:PRINT M%"), std::string(" 1 \r\n"));
+    CHECK_EQ(command(r, "DEF SEG=S:CALL O:DEF SEG:PRINT M%"), std::string(" 2 \r\n"));
+    CHECK_EQ(command(r, "DEF SEG=&H100:O=P-4096:CALL O:DEF SEG:PRINT M%"), std::string(" 3 \r\n"));
+    CHECK_EQ(command(r, "DEF SEG=&HFFFF:O=P+16:CALL O:DEF SEG:PRINT M%;\"NEXT\""), std::string(" 4 NEXT\r\n"));
+}
+
+// G3a (7g; R15 of the plan's review): CALL hands its routine A the count and X/Y the list, on the BASIC stack, an
+// entry a parameter in CALL's order, each its variable's address as VARPTR gives it (a number's first byte, a
+// string's descriptor): a routine at $A000 copies A and the list's first 20 bytes into R%(); an integer, a single, a
+// double, a string and an array element, then CALL with none (A 0). The string's entry names its descriptor: its
+// length 5. Guards a routine that reads the wrong variable. Seen failing with (a) the list left in the BASIC stack's
+// order (the last first: the 8086's), (b) A the count less one.
+TEST(call_passes_each_variable_s_address_in_order)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    start(r);
+    // STX $00 / STY $01 / STA R%(0) / LDY #19 / LDA ($00),Y / STA R%(1),Y / DEY / BPL / RTS
+    enter(r, {"10 CLEAR ,&HA000:X%=5:Y!=1.5:Z#=2:S$=\"HELLO\":H=&HA000:D=0:E=0:I=0:K=0:DIM A%(15),R%(15)",
+              "20 D=VARPTR(R%(0)):E=D+2:FOR I=0 TO 17:READ K:POKE H+I,K:NEXT",
+              "30 POKE H+5,D-256*INT(D/256):POKE H+6,INT(D/256):POKE H+12,E-256*INT(E/256):POKE H+13,INT(E/256)",
+              "40 DATA 134,0,132,1,141,0,0,160,19,177,0,153,0,0,136,16,248,96",
+              "50 CALL H(X%,Y!,Z#,S$,A%(2)):GOSUB 100",
+              "60 PRINT VARPTR(X%);VARPTR(Y!);VARPTR(Z#);VARPTR(S$);VARPTR(A%(2));PEEK(R%(4))",
+              "70 CALL H:PRINT R%(0):END",
+              "100 FOR I=0 TO 5:PRINT R%(I);:NEXT:PRINT:RETURN"});
+    const std::string out = command(r, "RUN");
+    std::istringstream s(out);
+    std::vector<long> got, want;
+    std::string l1, l2, l3;
+    std::getline(s, l1);
+    std::getline(s, l2);
+    std::getline(s, l3);
+    for (std::istringstream a(l1); a.good();)
+        if (long v; a >> v)
+            got.push_back(v);
+    for (std::istringstream a(l2); a.good();)
+        if (long v; a >> v)
+            want.push_back(v);
+    REQUIRE(got.size() == 6 && want.size() == 6);
+    CHECK_EQ(got[0], 5L);
+    for (size_t i = 1; i < 6; ++i)
+        CHECK_EQ(got[i], want[i - 1]);
+    CHECK_EQ(want[5], 5L); // the string's entry: its descriptor, its length first
+    CHECK_EQ(l3, std::string(" 0 \r"));
+}
+
+// G3a (7g; question 5): CALL runs nothing past the CPU's own memory: with the offset 16 under DEF SEG=&HC00 ($0C010,
+// the I/O page's), &H8000 (bank 8), &H9000 (bank 9) and &HBFF ($0C000 exactly), and at $C800 under segment 0
+// (GW-BASIC's own banked window: the home block), each Illegal function call with the routine's M% as it was; after
+// DEF SEG it runs. Guards a CALL that jumps into the I/O page, GW-BASIC's blocks or another bank's addresses. Seen
+// failing with the $C000 test left out (DEF SEG=&HC00:CALL N ran the I/O page's bytes as code, no error).
+TEST(call_refuses_past_the_cpu_s_own)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    start(r);
+    enter(r, at_a000({0xEE, 256, 257, 0x60})); // INC M% / RTS
+    CHECK_EQ(command(r, "RUN"), std::string());
+    CHECK_EQ(command(r, "N=16:X=&HC800"), std::string());
+    for (const char *bad : {"DEF SEG=&HC00:CALL N", "DEF SEG=&H8000:CALL N", "DEF SEG=&H9000:CALL N",
+                            "DEF SEG=&HBFF:CALL N", "DEF SEG:CALL X"})
+        CHECK_EQ(command(r, bad), std::string("Illegal function call\r\n"));
+    CHECK_EQ(command(r, "DEF SEG:PRINT M%"), std::string(" 0 \r\n"));
+    CHECK_EQ(command(r, "CALL H:PRINT M%"), std::string(" 1 \r\n"));
+}
+
+// G3a (7g; CALL86.ASM's GETPAR, SARYFL): a parameter that makes a new simple variable after an array element is
+// Illegal function call (the arrays move up with it, so the element's address already in the list would be stale),
+// and nothing runs; one made before any array element, or an existing one after it, is passed. Guards a routine
+// handed a moved array element's old address. Seen failing with the ARYTAB test left out (the routine ran).
+TEST(call_keeps_the_source_s_array_rule)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    start(r);
+    std::vector<std::string> prog = at_a000({0xEE, 256, 257, 0x60});
+    prog[0] += ":DIM A%(3)";
+    enter(r, prog);
+    CHECK_EQ(command(r, "RUN"), std::string());
+    CHECK_EQ(command(r, "CALL H(NEW1,A%(1)):CALL H(A%(1),X):PRINT M%"), std::string(" 2 \r\n"));
+    CHECK_EQ(command(r, "CALL H(A%(1),NEW2)"), std::string("Illegal function call\r\n"));
+    CHECK_EQ(command(r, "PRINT M%"), std::string(" 2 \r\n"));
+}
+
+// G3a (7g; the review's B4, CALL86.ASM's GETSTK before the list): a CALL with no list still checks the stacks' room:
+// with the BASIC stack's floor (STKLOW, zero page $88) put by hand above every address it can hold, CALL H is Out of
+// memory and nothing runs; with the floor back, it runs. Guards a CALL that runs its routine on a stack with no room
+// left. Seen failing with CALLS2's GETSTK removed (the routine ran: M% 1).
+TEST(call_with_no_list_checks_the_stacks)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    start(r);
+    enter(r, at_a000({0xEE, 256, 257, 0x60})); // INC M% / RTS
+    CHECK_EQ(command(r, "RUN"), std::string());
+    const uint8_t lo = r.phys(0x88), hi = r.phys(0x89);
+    r.poke(0x88, 0xFF);
+    r.poke(0x89, 0xFF);
+    CHECK_EQ(command(r, "CALL H"), std::string("Out of memory\r\n"));
+    r.poke(0x88, lo);
+    r.poke(0x89, hi);
+    CHECK_EQ(command(r, "PRINT M%"), std::string(" 0 \r\n"));
+    CHECK_EQ(command(r, "CALL H:PRINT M%"), std::string(" 1 \r\n"));
+}
+
+// G3a (7g; the convention): a routine may call the BDOS (JSR $0203, function 2: a character out), which keeps W3, and
+// CALL goes on with the statement after it; its 6502 stack (S at its first instruction, recorded) leaves it more than
+// the 32 bytes the plan promised. Guards a routine's BDOS call that loses GW-BASIC's block. No mutant of CALL's: what
+// it guards is OODOS's (the BDOS keeps W3) and the convention's.
+TEST(a_routine_that_calls_the_bdos_comes_back)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    start(r);
+    // LDA #'Q' / LDY #C_WRITE / JSR BDOS / TSX / STX M% / RTS
+    enter(r, at_a000({0xA9, 'Q', 0xA0, 2, 0x20, 0x03, 0x02, 0xBA, 0x8E, 256, 257, 0x60}));
+    CHECK_EQ(command(r, "RUN"), std::string());
+    CHECK_EQ(command(r, "CALL H:PRINT \"NEXT\""), std::string("QNEXT\r\n"));
+    const std::string s = command(r, "PRINT M%");
+    const long sp = std::stol(s);
+    std::printf("  a CALLed routine's S at its first instruction: $%02lX (%ld bytes of page 1 below it)\n", sp, sp + 1);
+    CHECK(sp >= 0x40 && sp <= 0xFF);
+}
+
+// G3a (7g; CALL86.ASM's PRODIR): CALL in direct mode under a protected program (SAVE ,P, LOAD) is Illegal function
+// call, and nothing runs; the program's own CALL runs. Guards a protected program's routine called from the prompt.
+// Seen failing with PRODIR left out (the routine ran: M% 2).
+TEST(call_in_direct_mode_of_a_protected_program)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    start(r);
+    std::vector<std::string> prog = at_a000({0xEE, 256, 257, 0x60});
+    prog.push_back("50 CALL H:PRINT M%");
+    enter(r, prog);
+    CHECK_EQ(command(r, "SAVE \"CP\",P"), std::string());
+    CHECK_EQ(command(r, "LOAD \"CP\""), std::string());
+    CHECK_EQ(command(r, "RUN"), std::string(" 1 \r\n"));
+    CHECK_EQ(command(r, "CALL H"), std::string("Illegal function call\r\n"));
+    CHECK_EQ(command(r, "PRINT M%"), std::string(" 1 \r\n"));
+    CHECK_EQ(command(r, "NEW"), std::string());
+}
+
+// G3a (7g; the plan's G3 cycles, records, not gates): CALL's cost less the interrupts, the least of 20: from the
+// statement's routine (the home block's CALLS) to the routine's first instruction, with no parameters and with three
+// integers (each parameter's PTRGET, its entry and its share of the list's turn), and from the routine's RTS (an RTS
+// alone at $A000) back to NEWSTT. Bounds only against a run gone astray.
+TEST(call_costs_are_recorded)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    start(r);
+    const std::map<std::string, uint16_t> lab = link_labels("gwbasic.lbl"), p8 = link_labels("p8.lbl");
+    REQUIRE(lab.count("NEWSTT") == 1 && p8.count("CALLS") == 1);
+    const uint16_t calls = p8.at("CALLS"), newstt = lab.at("NEWSTT");
+    auto cost = [&](const std::string &stmt, uint64_t &back) {
+        CHECK_EQ(command(r, "NEW"), std::string());
+        enter(r, {"10 CLEAR ,&HA000:H=&HA000:A%=0:B%=0:C%=0:POKE H,&H60:FOR I%=1 TO 20:" + stmt + ":NEXT"});
+        gw_timing::LeftOut left(r, false);
+        uint64_t from = 0, best = ~0ull;
+        int state = 0; // 1: in CALL, to the routine; 2: past its RTS, to NEWSTT
+        back = ~0ull;
+        r.watch = [&](uint16_t pc) {
+            if (left.inside(pc, state != 0))
+                return;
+            if (state == 0 && pc == calls)
+            {
+                from = r.cpu->cycles();
+                left.out = 0;
+                state = 1;
+            }
+            else if (state == 1 && pc == 0xA000)
+            {
+                best = std::min<uint64_t>(best, r.cpu->cycles() - from - left.out);
+                from = r.cpu->cycles();
+                left.out = 0;
+                state = 2;
+            }
+            else if (state == 2 && pc == newstt)
+            {
+                back = std::min<uint64_t>(back, r.cpu->cycles() - from - left.out);
+                state = 0;
+            }
+        };
+        CHECK_EQ(command(r, "RUN"), std::string());
+        r.watch = nullptr;
+        return best;
+    };
+    uint64_t b0 = 0, b3 = 0;
+    const uint64_t c0 = cost("CALL H", b0), c3 = cost("CALL H(A%,B%,C%)", b3);
+    std::printf("  CALL, less the interrupts: to the routine %llu cycles with no parameters, %llu with three (%llu "
+                "each); its RTS back to NEWSTT %llu\n",
+                static_cast<unsigned long long>(c0), static_cast<unsigned long long>(c3),
+                static_cast<unsigned long long>((c3 - c0) / 3), static_cast<unsigned long long>(b0));
+    CHECK(c0 > 100 && c0 < 20000);
+    CHECK(c3 > c0 && c3 < 40000);
+    CHECK(b0 > 10 && b0 < 2000);
+}
+
+// G3b (7g; CALL86.ASM's CALLSL): CALLS is CALL with 4-byte entries, the offset and then the segment, which is 0 on the
+// OO-1 (every variable in segment 0): the same routine, the same variables, the entries' words address, 0, address,
+// 0. Guards a CALLS routine that steps through its list by 4 and reads garbage. Seen failing with CALLS's entries 2
+// bytes (CALL's).
+TEST(calls_passes_offset_and_segment)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    start(r);
+    enter(r, {"10 CLEAR ,&HA000:X%=5:Y!=1.5:Z#=2:S$=\"HELLO\":H=&HA000:D=0:E=0:I=0:K=0:DIM A%(15),R%(15)",
+              "20 D=VARPTR(R%(0)):E=D+2:FOR I=0 TO 17:READ K:POKE H+I,K:NEXT",
+              "30 POKE H+5,D-256*INT(D/256):POKE H+6,INT(D/256):POKE H+12,E-256*INT(E/256):POKE H+13,INT(E/256)",
+              "40 DATA 134,0,132,1,141,0,0,160,19,177,0,153,0,0,136,16,248,96",
+              "50 CALLS H(X%,Y!,Z#,S$,A%(2))",
+              "60 FOR I=0 TO 10:PRINT R%(I);:NEXT:PRINT",
+              "70 PRINT VARPTR(X%);VARPTR(Y!);VARPTR(Z#);VARPTR(S$);VARPTR(A%(2))"});
+    const std::string out = command(r, "RUN");
+    std::istringstream s(out);
+    std::vector<long> got, want;
+    std::string l1, l2;
+    std::getline(s, l1);
+    std::getline(s, l2);
+    for (std::istringstream a(l1); a.good();)
+        if (long v; a >> v)
+            got.push_back(v);
+    for (std::istringstream a(l2); a.good();)
+        if (long v; a >> v)
+            want.push_back(v);
+    REQUIRE(got.size() == 11 && want.size() == 5);
+    CHECK_EQ(got[0], 5L);
+    for (size_t i = 0; i < 5; ++i)
+    {
+        CHECK_EQ(got[1 + 2 * i], want[i]);
+        CHECK_EQ(got[2 + 2 * i], 0L);
+    }
+}
+
+// G3c (7g; question 5, the plan's review R9): USR takes CALL's address rule, DEF SEG's segment x 16 + DEF USR's offset,
+// the 20-bit address, run where it is the CPU's own: under DEF SEG=&H100 a routine at VARPTR's address named by the
+// offset 4,096 less runs (INC M%), and under DEF SEG=&HFFFF by 16 more (wrapping at 1 MB); a routine named in segment 0
+// at $C800 (GW-BASIC's own banked window, the home block) is Illegal function call, as one under DEF SEG=&HC00 is
+// (T11). Guards a USR that runs the wrong address. Seen failing with 7c's rule, segment 0 alone (the first USR
+// Illegal function call).
+TEST(usr_runs_where_def_seg_names_the_cpu_s_own)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    start(r);
+    enter(r, {"10 X=0:M%=0:Q=VARPTR(M%):DIM A%(3):P=VARPTR(A%(0))",
+              "20 POKE P,&HEE:POKE P+1,Q AND 255:POKE P+2,INT(Q/256):POKE P+3,&H60", // INC M% / RTS
+              "30 DEF USR=P-4096:DEF USR1=P+16:DEF USR2=&HC800"});
+    CHECK_EQ(command(r, "RUN"), std::string());
+    CHECK_EQ(command(r, "DEF SEG=&H100:X=USR(0):DEF SEG:PRINT M%"), std::string(" 1 \r\n"));
+    CHECK_EQ(command(r, "DEF SEG=&HFFFF:X=USR1(0):DEF SEG:PRINT M%"), std::string(" 2 \r\n"));
+    CHECK_EQ(command(r, "X=USR2(0)"), std::string("Illegal function call\r\n"));
+    CHECK_EQ(command(r, "PRINT M%"), std::string(" 2 \r\n"));
+}
+
+
+// G3d (7g; phase 7's question 13, the OEM table): WAIT, OUT and INP are Illegal function call, typed and in a program
+// (the OO-1's ports are its cards' registers, OODOS's to drive: AGENTS.md), where they were Advanced feature (INP
+// already Illegal function call). Guards a program's OUT reported as a feature still to come. Seen failing with OUT's
+// STMDSP entry ADVERR again.
+TEST(wait_out_and_inp_are_illegal_function_call)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    start(r);
+    CHECK_EQ(command(r, "WAIT 1,2"), std::string("Illegal function call\r\n"));
+    CHECK_EQ(command(r, "OUT 1,2"), std::string("Illegal function call\r\n"));
+    CHECK_EQ(command(r, "PRINT INP(1)"), std::string("Illegal function call\r\n"));
+    enter(r, {"10 PRINT 1", "20 OUT &H3F8,65", "30 PRINT 2"});
+    CHECK_EQ(command(r, "RUN"), std::string(" 1 \r\nIllegal function call in 20\r\n"));
 }
 
 // PEEK's cost on each route (7c's tail, measured for hw/oodos.md): the cycles from FUNDSP's F_PEEK to LABBCK (the

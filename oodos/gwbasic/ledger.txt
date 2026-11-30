@@ -1247,10 +1247,10 @@ GIO86.ASM NUMQ1 -> OEM res/oem.s PKQUE # inline
 # STMDSP's statements (res/tables.s: here ADVERR, Advanced Feature, until their sub-phase).
 BIMISC.ASM CLEAR -> p3/bimisc.s CLEARP # its resident stub res/far3.s CLEAR, which then jumps to CLEARC (GCLERC)
 GWMAIN.ASM ONGOTO -> p3/gwmain.s ONGOTOP # its resident stub res/far3.s ONGOTO; ON event GOSUB (ONGSB0-RSTRAP) step e's (below)
-GWEVAL.ASM FNWAIT -> later 7g: WAIT, refused (question 13)
+GWEVAL.ASM FNWAIT -> dropped: refused (7g; phase 7's question 13, the OEM table): the OO-1's ports are its cards', OODOS's to drive; STMDSP's WAIT is FCERR, Illegal function call
 GWEVAL.ASM DEF -> p3/gweval.s DEFP # its stub p8/far3.s DEF; DEF SEG alone segment 0, the port's DS
 GWMAIN.ASM POKE -> p3/poke.s POKEP # its stub p8/far3.s POKE; segment 0 below $C000 direct, else POKFLT's place, the OEM's p5/seed.s DSBYTE; bank 8 the screen page in screen mode, 7d3
-GWEVAL.ASM FNOUT -> later 7g: OUT, refused (question 13)
+GWEVAL.ASM FNOUT -> dropped: refused (7g; question 13), as WAIT: STMDSP's OUT is FCERR
 GIO86.ASM WIDTHS -> p8/far6.s WIDTH # its tail P4's p4/gio86.s DEVSWD (the FDB and the device table are P4's); WIDTH n[,m] and the screen's devices in screen mode only; the device's name evaluated twice (FRMEVL, then NAMSCN)
 BIMISC.ASM SWAP -> p3/bimisc.s SWAPP # its resident stub res/far3.s SWAP
 BIMISC.ASM ERASE -> p3/bimisc.s ERASEP # its resident stub res/far3.s ERASE
@@ -1258,7 +1258,8 @@ GWMAIN.ASM ERRORS -> p3/gwmain.s ERRORSP # its resident stub res/far3.s ERRORS
 GWMAIN.ASM RESUME -> p3/gwmain.s RESUMEP # its resident stub res/far3.s RESUME
 GWMAIN.ASM AUTO -> p3/gwmain.s AUTOP # its stub res/far3.s AUTO: NEWSTT's return dropped, MAIN
 GWMAIN.ASM RESEQ -> p3/gwmain.s RESEQP # its stub res/far3.s RESEQ: NEWSTT's return dropped, READY
-CALL86.ASM CALLS -> later 7g: CALL
+CALL86.ASM CALLS -> p8/call.s CALLS # CALL (7g): DEF SEG x 16 + the offset, run only below $0C000 (the CPU's own) by JSR; A the count, X/Y the list on the BASIC stack in CALL's order (reversed at CALLST); SARYFL as an address at or past ARYTAB; PRODIR inline
+CALL86.ASM CALLS1 -> p8/call.s CALLS1 # the source's carry kept in CLFLG's bit 7, set for CALLS (4-byte entries) where the 8086's carry is clear
 FIVEO.ASM WRITE -> p3/fiveo.s WRITEP # its resident stub res/far3.s WRITE; WRITE # (FILGET) 7c's
 GWMAIN.ASM OPTION -> p3/gwmain.s OPTIONP # OPTION BASE; its resident stub res/far3.s OPTION
 GWMAIN.ASM RANDOM -> p3/gwmain.s RANDOMP # RANDOMIZE; its resident stub res/far3.s RANDOM; OO-1: a seed past the integers taken (the IBM manual's p. 286), its single's bytes folded
@@ -1290,7 +1291,7 @@ GWSTS.ASM KEYS -> p6/gwsts.s KEYSP # its stub p8/far6.s KEY: screen mode only, A
 GWSTS.ASM LOCATE -> p6/gwsts.s LOCATP # its stub p8/far6.s LOCATE, which parses it (7e5's M6)
 #
 # FUNDSP's functions (res/tables.s: here NOTSPK, Illegal function call).
-GWEVAL.ASM FNINP -> later 7g: INP, refused (question 13)
+GWEVAL.ASM FNINP -> dropped: refused (7g; question 13), as WAIT: FUNDSP's INP is NOTSPK, Illegal function call
 GIOSCN.ASM POS -> res/oem.s F_SPOS # FUNDSP's; CSRX is TTYPOS + 1; Illegal function call in console mode, as before
 GWMAIN.ASM PEEK -> p1/peek.s PEEKP # FUNDSP's resident F_PEEK (res/bistrs.s); PRODIR inline; segment 0 below $C000 direct, else PEKFLT's place, the OEM's p5/seed.s DSBYTE; bank 8 the screen page in screen mode, 7d3
 GIOLPT.ASM LPOS -> p4/giolpt.s LPOSP # its resident stub res/far4.s LPOS (FUNDSP's); OO-1 (the IBM manual's p. 178): 0 and 1 LPT1's, 2 and 3 1 (no driver), past 3 Illegal function call
@@ -1391,7 +1392,7 @@ GWSTS.ASM WINDOW -> OEM p8/far5.s WINDOW # 7e4, from the IBM manual (pp. 370-374
 GWSTS.ASM PMAP -> OEM p8/home.s PMAPH # 7e4, from the IBM manual (pp. 256-257): a function, ERDEVP's dispatch from EVALX, P1's PMAPP; as a statement Syntax error; the word added to P2's table (VIEWRD)
 GWSTS.ASM PALETE -> res/gwmain.s SNERR # the source's JMP SNERR (STMDSX's PALETTE entry); PALETTE dropped (the IBM spec's G13), no word in P2's table
 GWSTS.ASM LCOPYS -> p3/gwsts.s LCOPYP # its stub p8/far3.s LCOPY; LCPY (the OEM's screen copy) the OEM's p6/oem.s LCPYP in screen mode (7d2), Advanced Feature in console mode
-CALL86.ASM CALLSL -> later 7g: CALLS
+CALL86.ASM CALLSL -> p8/call.s CALLSL # CALLS (7g): CALL's, each entry 4 bytes, the offset then the segment (0: every variable is in segment 0)
 DSKCOM.ASM CVI -> p3/dskcom.s CVI # FUNDSX's, from EVALNF by one far call
 DSKCOM.ASM CVS -> p3/dskcom.s CVS
 DSKCOM.ASM CVD -> p3/dskcom.s CVD

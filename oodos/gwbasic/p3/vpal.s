@@ -31,7 +31,8 @@
 ;            odd (0: none given). Carry set (Illegal function call) for a
 ;            third parameter and in SCREEN 2. 7e5: SCREEN 10 and 11 COLOR
 ;            [background] (the owner's answer 3), a second parameter Illegal
-;            function call; A 0; SCREEN 12 as SCREEN 2
+;            function call; A 0; SCREEN 12 as SCREEN 2. 7g: SCREEN 13 as
+;            SCREEN 10 (COLOR [background])
 
 .include "gwbasic.inc"
 
@@ -193,7 +194,7 @@ VCOLOR:         LDX     RAL
                 CPX     #3
                 BCC     @fc            ; SCREEN 2
                 CPX     #5
-                BCS     @fc            ; SCREEN 12
+                BEQ     @fc            ; SCREEN 12 (7g: 13, mode 6, as 10 and 11)
 @ok:            STY     T0
                 CMP     T0             ; one too many: the manual's form has two
                 BCS     @fc

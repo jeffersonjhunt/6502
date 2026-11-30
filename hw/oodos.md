@@ -6316,6 +6316,84 @@ from the spike's measured ratios: math 1.16, interpreter 1.27, text scanning 1.3
       are refused; speeds past 19,200 refused; PE refused (after 1.0); a line lost between writes is a timeout at
       the next write, not a Device fault.
 
+  - **As built, branch B** (2026-11-30, `feat/gwbasic-7g-gfx` off main `03f6587d`, branch A merged: G2a-G2c and
+    G3a-G3d as the plan and review r1's R8, R9 and R15-R17 laid them out).
+    - **G2a, SCREEN 13's mode** (question 4): P5's mode 6, bitmap 640 (layer type 6): 640 x 480 at a byte a pixel,
+      rows of 1,024 bytes with 640 shown, the whole screen, unscrolled; its page 1,920 card pages, cleared in eight
+      pieces of 61,440; SCREEN 10's own fixed palette, the same pages, entry 0 the background; the text over it 80 x
+      30 on layer 1 in entry 255, white (PALOFS 15, as SCREEN 10's); aspect 1, the cursor at (320,240); COLOR
+      [background] (VCOLOR as SCREEN 10's), a second parameter Illegal function call; WIDTH 80 alone (40, or rows but
+      30, Illegal function call), as SCREEN 12. MAP13 is y x 1,024 + x by shifts; DOWN13 and UP13 move by 1,024; CPATOF
+      takes 13 as 10. NEWBNK, on every mode's pixel path, now makes the bank's card page bank x 64 in 16 bits (banks
+      0-29), where it carried bit 2 alone (0-7): 3 or 4 cycles more a bank mapped. SCRSTT refuses 14 on.
+    - **G2b, the page's other uses:** DEF SEG `&H8000`'s reach in SCREEN 13 is the whole 64 KB (DSRCH 0, as SCREEN
+      11's): byte k the page's byte k, rows 0-63 with their unshown bytes; GET, PUT, PAINT's tiles and SCREEN( take
+      SCREEN 10's 8-bit routes (their tables' mode 6 entries, G2a), a whole row's GET in pieces through TXBUF.
+    - **G2c, the cycles:** SCREEN 13: PSET (X%,Y%),1 4,080 cycles (the gate 9,000), the corner-to-corner LINE 138,162
+      (200,000), the 80 x 30 scroll first in a fresh session 11,901 (16,500, SCREEN 12's); for the record the first SCREEN 13 802,488 cycles (1,920 pages allocated, 491,520 bytes cleared by DMA), a later one 658,241, CLS 614,231, a whole PAINT from the centre 59,471,534, CIRCLE r=100 545,902, the 100-move DRAW 321,482, a 48 x 48 GET 145,599 and PUT 225,270 (each with its interrupts, timed()'s).
+      The existing gates re-measured with NEWBNK widened (before, main's figures, then after): PSET in SCREEN 2 2,483 -> 2,505 (9,000), in 10, 11, 12 2,648, 1,920, 3,079 -> 2,656, 1,920, 3,084 (9,000); LINE corner to corner in SCREEN 2 143,922 -> 143,241 (200,000), in 10, 11, 12 43,570, 92,171, 119,703 -> 43,652, 92,240, 119,833 (100,000, 170,000, 200,000); CIRCLE in SCREEN 2 356,045 -> 357,300 (400,000); a whole SCREEN 2 PAINT 29,544,688 -> 29,422,896 (40,000,000), with a tile 30,803,432 -> 31,005,957 (50,000,000); the 100-move DRAW 352,258 -> 352,701 (500,000); PSET under VIEW 2,490 -> 2,506 (9,000), under WINDOW 9,961 -> 9,969 (15,000); the 16 x 16 sprite's PUT XOR and GET 79,530 and 67,829 -> 79,932 and 67,891 (100,000); the whole SCREEN 2 GET and PUT 770,900 and 927,916 -> 772,191 and 929,239 (1,500,000); the 16 KB BLOADs 1,024,511 and 2,073,481 -> 1,025,808 and 2,067,907 (1,500,000, 2,500,000); PEEK and POKE of SCREEN 2's page 4,524 and 3,774 -> 4,523 and 3,768 (6,000); the 80 x 30 scroll in SCREEN 12 11,900 -> 11,901 (16,500), 40 x 30 in SCREEN 10 8,237 -> 8,237 (14,000); the whole-window scroll 9,947 -> 9,947 (14,000) and PRINT of 80 characters 20,664 -> 20,660 (30,000) in test_gwbasic_screen (most with their interrupts: a few cycles either way is the ticks). None exceeded,
+      none moved.
+    - **SCREEN 13 against SCREEN 10** (review B2, the owner's "as recommended"): G53's PSET 4,080 and LINE about
+      216 cycles a step looked dear beside G46's SCREEN 10 figures, 2,656 and about 171. Measured once with each mode
+      set before its pairs and the interrupts left out (`gw_timing::LeftOut`), PSET is 3,955 in SCREEN 10 and 3,976
+      in 13, and the corner-to-corner LINE 56,341 (220 a step) and 134,605 (210 a step): SCREEN 13's path costs
+      what its code says (MAP13's shifts and NEWBNK, tens of cycles), and no interrupt load or stolen cycles come
+      with bitmap 640 (the emulator takes cycles from the CPU only for DMA, which a PSET doesn't start). The gap is
+      G46's method: its pairs for SCREEN 10-12 start from another mode, so the first run of each pair sets the mode
+      up and clears its page and the second doesn't, and that cost, spread over the pair's statements, comes off
+      the figure (G46's own pairing, repeated from SCREEN 13 in G53, gives SCREEN 10's PSET as 2,656 again). G46's
+      figures for 10-12 are so many low, its gates loose but sound (a true PSET of about 3,960 under 9,000); G53's
+      pairs start in SCREEN 13, so its figures are the statements' own with their interrupts. G46 is left as
+      it is, for the owner to rule on (its method, not this branch's code).
+    - **G3a, CALL** (CALL86.ASM's CALLS, `p8/call.s`, STMDSP's slot; question 5): the name a simple variable
+      (PTRGET with SUBFLG `$80`), its value FRQINT's integer, the offset; DEF SEG's segment x 16 + the offset, the
+      20-bit address PEEK takes, wrapping at 1 MB; run only below `$0C000` (the CPU's own: blocks 0-2), by JSR,
+      anything else Illegal function call with nothing run (GW-BASIC's own banked window at `$C800`, the I/O page,
+      common memory, the program's other banks, bank 8). The parameters' addresses pushed on the BASIC stack (GETSTK
+      for each entry), then the list turned round into CALL's order (R15: the stack grows down, so the last pushed is
+      at SSP; the entries swapped end for end). The source's SARYFL kept in the home block: an address at or past
+      ARYTAB is an array element, and a new simple variable after one (ARYTAB moved) is Illegal function call, so the
+      resident PTRGET is unchanged. PRODIR inline. The routine: A the count, X/Y the list, 2-byte entries; it may
+      change A, X, Y, the flags, `$00-$0F` and the FAC (`$28-$30`), keeps the rest of `$00-$EF`, returns by RTS with
+      D clear; the text pointer kept on the 6502's stack, the list taken off the BASIC stack after. GETSTK runs once
+      before the list as the source's does (review B4), so a CALL with no list checks the stacks too: S at `$40`
+      or more. Its S at its first instruction `$F2`, 243 bytes of page 1 under it (more than the 32 bytes the plan
+      promised).
+    - **G3b, CALLS** (CALL86.ASM's CALLSL, STMDSX's last slot): CALL's, each entry 4 bytes, the offset then the
+      segment, 0.
+    - **G3c, USR on CALL's rule** (question 5): DEF SEG x 16 + DEF USR's offset, below `$0C000`, by JSR; USR's
+      convention comment aligned with CALL's zero page rule (R16). One difference stays (review B3, accepted): USR
+      refuses the offset `&HFFFF` before the segment is added, as it marks a USR never DEFined, where CALL under DEF
+      SEG `&HF001` or more wraps `&HFFFF` below `$0C000` and runs it.
+    - **G3d:** WAIT and OUT are STMDSP's FCERR, Illegal function call (they were Advanced feature); INP was already
+      Illegal function call (FUNDSP's NOTSPK). The ledger's lines dropped: refused.
+    - **What a CALL to a valid address can do** (the brief's question, not a new rule): the address rule keeps a
+      CALL out of GW-BASIC's own banked window (`$C800-$F7FF` in W3), the I/O page and every other bank. Below
+      `$C000` it runs whatever is there: GW-BASIC's resident core (`$0300` to the workspace), its fixed RAM, the
+      BASIC stack, a variable's bytes, an undefined name's 0 (zero page as code) all run as the program asks, and
+      can break GW-BASIC or OODOS, as a wrong CALL can on a PC (the plan's risk 11; the convention is documentation,
+      not enforcement). A routine left in an array moves when a new simple variable is made, so a CALL by an address
+      taken before (or a CALL whose own parameter list makes one before any array element) jumps to the old place:
+      the source's behaviour too; the tests keep their routines at a fixed place under `CLEAR ,&HA000`.
+    - **Room** (none crossed): free for BASIC 34,773 (unchanged; the line 34,768); P1 3,133, P2 6,404, P3 3,071 (USR's rule, 38 bytes), P4 1,233, P5 888 (SCREEN 13, 98 bytes), P6 622, P7
+      5,648, P8 3,994 (CALL and CALLS, 343 bytes with review B4's GETSTK).
+    - **Cycles of CALL** (records, less the interrupts): from the home block's CALLS to the routine's first instruction 1,181 cycles with no parameters, 665 more a parameter (three integers: 3,178); from its RTS back to NEWSTT 40 (call_costs_are_recorded).
+    - **Tests:** test_gwbasic_gfx G47-G53 (screen_13_sets_up_bitmap_640, _draws_as_screen_10_does, _draws_past_row_255_and_bank_15, _text_and_width, _get_put_and_tiles, _def_seg_page, _is_timed; gwbasic/gfx47.bas new); test_gwbasic_files: call_runs_the_routine_at_def_seg_s_address, call_passes_each_variable_s_address_in_order, calls_passes_offset_and_segment, call_refuses_past_the_cpu_s_own, call_keeps_the_source_s_array_rule, a_routine_that_calls_the_bdos_comes_back, call_in_direct_mode_of_a_protected_program, call_with_no_list_checks_the_stacks (review B4), call_costs_are_recorded, usr_runs_where_def_seg_names_the_cpu_s_own (R9), wait_out_and_inp_are_illegal_function_call. Each unit's mutants seen failing on their cases (the commits list them: 16 in all, with review B4's). The approved expectation changes alone: G39's first refused mode SCREEN 14; test_gwbasic_core's CALLS line DEF SEG=&HC00:CALLS A, Illegal function call (R8); T11 under DEF SEG=&HC00.
+    - **Not done in branch B:** the new SCREEN 13 gates are the plan's (9,000, 200,000, 16,500), matching G46's for SCREEN 10-12, not the measured figure plus 4 (review B1): the figures are steady to tens of cycles (PSET 4,080 and 4,079 in two runs, the scroll 11,901 and 11,900), but LINE moved by 44 (138,162 and 138,206), so measured + 4 doesn't fit it; the plan's gates still catch NEWBNK remapping at every point (some 640 GX_VMAP calls more a LINE, past 200,000); the plan's "hidden columns skipped" mutant has no code to mutate (DEF SEG's byte k is linear by construction), MAP13's row mutant stands for it; DEF SEG's "past the reach" has nothing past it in SCREEN 13 (the reach is the whole segment, as in SCREEN 11); the books (phase 4); bitmap 640 is proposed hardware, so SCREEN 13 runs in the emulator only.
+    - **For the User's Guide's chapter** (phase 4): SCREEN 13 is an OO-1 extension past the IBM manual's 0-2 (as
+      10-12 are), 640 x 480 at 256 colours in SCREEN 10's fixed palette, one page, 80 x 30 text, WIDTH 80 alone,
+      `COLOR [background]`, DEF SEG `&H8000` reaching the page's first 64 KB (rows 0-63, 1,024 bytes a row, the 384
+      unshown bytes of each included); later Microsoft BASICs used SCREEN 13 for 320 x 200 at 256 colours, so a
+      listing written for them draws in the top-left quarter here. CALL and CALLS: DEF SEG x 16 + the offset, run
+      only below `&H0C000` (else Illegal function call); the routine 6502 code entered by JSR with A the count and
+      X/Y the list (on GW-BASIC's BASIC stack, in CALL's order, the first at +0; each entry a variable's address as
+      VARPTR gives it, 2 bytes, CALLS 4 with the segment 0); it may change A, X, Y, `$00-$0F` and the FAC and must
+      keep the rest of `$00-$EF`, leave `$F0-$FF`, the windows and the vectors alone, and return by RTS with D clear
+      and I as it was; it may call the BDOS; a routine in an array moves with it (make every variable before taking
+      its address). USR takes the same address rule, but its offset `&HFFFF` is always refused (it marks a USR never
+      defined), where CALL under DEF SEG `&HF001` or more wraps `&HFFFF` below `&H0C000` and runs. WAIT, OUT and
+      INP are Illegal function call.
+
 **Totals:** about 10.1 KB resident and 62–68 KB banked, against the spike's 65–73 KB in all.
 
 #### The OEM layer ####
@@ -6369,8 +6447,8 @@ functions alone, with a layout-1 area (the clocks, no keys) and no STICK, STRIG 
 | LPRINT, LLIST | LST: (function 5) | LST: is the serial card's LPT since OODOS 0.23: a printer's BUSY waited out, and with none (SLCT low) the bytes dropped |
 | DEF SEG, PEEK, POKE | see below | FARPEEK, FARPOKE and FARMOVE ([Far calls](#far-calls)) aren't needed ([question 11](#phase-7s-questions)). *As built (7c's tail):* P5's `DSBYTE`, as below. *As built (7d3):* bank 8 in screen mode is the active page, by `DM_VREAD` and `DM_VWRITE` (below). *As built (7e3):* in SCREEN 1 and 2 the PC's CGA page (below), through the aperture |
 | BLOAD, BSAVE | `DM_LOAD` into a staging buffer, then `DM_COPY` past the 7-byte header; BSAVE a record at a time through the buffer (`DM_COPY`, function 21) | no DMA write of a file: none needed. *As built (7c's tail):* BLOAD's whole records by `DM_LOAD` straight to their place, the rest of record 0 and the last part record by `DM_COPY` from the file's buffer; BSAVE by `DM_COPY` into the buffer a piece at a time; the run checked whole first by P5's `DSRUN`; disk files only. *As built (7d3):* a run on the screen page staged in bank 8's RAM (`DSRUN`'s `DM_VREAD`, then BLOAD's `DSPUT`, a `DM_VWRITE`); P4 unchanged. *As built (7e2):* those checks and copies are the home block's (`DSRUNH`, `DSPUTH`), P5's state by its `DSINFO`. *As built (7e3):* SCREEN 1 and 2's page staged the same way, `$80000-$83FFF`, converted to and from the card by P5's `DSGRUN` |
-| CALL, USR | a 6502 routine in the TPA (segment 0) | any other segment refused: code in a block is GW-BASIC's own |
-| INP, OUT, WAIT | — | refused (Illegal function call), as the hardware is OODOS's (AGENTS.md); [question 13](#phase-7s-questions) |
+| CALL, USR | a 6502 routine in the TPA (segment 0) | any other segment refused: code in a block is GW-BASIC's own. *As built (7g):* CALL, CALLS and USR run a routine where DEF SEG x 16 + the offset, the 20-bit address, is the CPU's own (below `$0C000`), by JSR; anything else refused |
+| INP, OUT, WAIT | — | refused (Illegal function call), as the hardware is OODOS's (AGENTS.md); [question 13](#phase-7s-questions). *As built (7g):* WAIT and OUT STMDSP's FCERR, INP FUNDSP's NOTSPK |
 
 **DEF SEG and the 20-bit address.** A segment × 16 + an offset is a physical address, wrapping at 1 MB as an
 8088's does. Segment 0, DEF SEG's default here, is physical `$00000`. That is the program's blocks 0–2, so for

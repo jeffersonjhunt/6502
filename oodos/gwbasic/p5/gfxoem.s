@@ -240,21 +240,22 @@ MAPC:           STA     CMASK
                 LDA     T3
                 ; (on into NEWBNK)
 
-; NEWBNK: the page's bank A (0-2; 7e5: to the mode's last, GNBNK's, 0-7) in
-; slot 1 and W1 (GX_VMAP), CBANK A; GXP kept. A bank off the page (past the
-; screen: no pixel is drawn there) is only noted.
+; NEWBNK: the page's bank A (0-2; 7e5: to the mode's last, GNBNK's, 0-7;
+; 7g: 0-29, SCREEN 13's) in slot 1 and W1 (GX_VMAP), CBANK A; GXP kept. A
+; bank off the page (past the screen: no pixel is drawn there) is only noted.
 NEWBNK:         STA     CBANK
                 LDX     GMODEV
                 CMP     GNBNK - 1,X
                 BCS     @x
                 STA     MAPBANK
-                LSR     A              ; x 64 card pages: (A AND 3) x 64, C bit 2
+                LSR     A              ; x 64 card pages, 16 bits (7g: banks 0-29):
+                LSR     A              ; the high byte A / 4,
+                TAX
+                LDA     MAPBANK        ; the low (A AND 3) x 64, C clear after
+                AND     #3
+                LSR     A
                 ROR     A
                 ROR     A
-                LDX     #0
-                BCC     :+
-                INX                    ;   (7e5: x 256 pages for banks 4-7)
-:               CLC
                 ADC     GBASE
                 TAY
                 TXA
@@ -308,7 +309,6 @@ MAP12:          LDA     RDL            ; y x 16
                 JSR     MSHL
                 LDX     #2             ; + y x 64
                 JMP     MROW
-
 ; REMAP: after STOREC, the cursor's bank mapped if a move left another.
 REMAP:          LDA     CBANK
                 CMP     MAPBANK
@@ -597,6 +597,34 @@ LEFT10:         LDA     #1
 UP256:          DEC     GXP + 1
                 JMP     BANKDN
 MV2:            RTS
+; 7g (G2a): SCREEN 13, bitmap 640, a byte a pixel, 1,024 bytes a row: the
+; offset y x 1,024 + x, its bytes T1 x's low, T2 y's low 6 bits x 4 and x's
+; high, T3 y / 64 (no multiply: y shifted).
+MAP13:          LDA     RDH
+                STA     T3
+                LDA     RDL
+                ASL     A
+                ROL     T3
+                ASL     A
+                ROL     T3
+                ORA     RCH
+                STA     T2
+                LDA     RCL
+                STA     T1
+                LDA     #$FF
+                JMP     MAPC
+
+; 7g: SCREEN 13's rows, 1,024 bytes: GXP's high byte by 4.
+DOWN13:         LDA     #4
+                CLC
+                ADC     GXP + 1
+                STA     GXP + 1
+                JMP     BANKUP
+UP13:           LDA     GXP + 1
+                SEC
+                SBC     #4
+                STA     GXP + 1
+                JMP     BANKDN
 
 ; --- PAINT's (7e2, U1): SCANR, SCANL, TUPC, TDOWNC, PNTINI, PSTOR -------------------------
 
@@ -1374,20 +1402,21 @@ GOPP:           LDX     GPACT
 
 .segment "RODATA"
 ; By mode, 1 and 2.
-; 7e5: and 3-5, SCREEN 10, 11, 12 (one row a pixel: SETT, no twin).
-MAPV:           .word   MAPT, MAPM, MAP10, MAP11, MAP12
-SETV:           .word   SETT, SETM, SETT, SETT, SETT
-RIGHTV:         .word   RIGHTT, RIGHTM, RIGHT10, RIGHT11, RIGHTM
-LEFTV:          .word   LEFTT, LEFTM, LEFT10, LEFT11, LEFTM
-DOWNV:          .word   DOWNT, DOWNM, DOWN256, DOWN256, DOWN12
-UPV:            .word   UPT, UPM, UP256, UP256, UP12
+; 7e5: and 3-5, SCREEN 10, 11, 12 (one row a pixel: SETT, no twin); 7g: and
+; 6, SCREEN 13 (SCREEN 10's but for its rows of 1,024 and its 30 banks).
+MAPV:           .word   MAPT, MAPM, MAP10, MAP11, MAP12, MAP13
+SETV:           .word   SETT, SETM, SETT, SETT, SETT, SETT
+RIGHTV:         .word   RIGHTT, RIGHTM, RIGHT10, RIGHT11, RIGHTM, RIGHT10
+LEFTV:          .word   LEFTT, LEFTM, LEFT10, LEFT11, LEFTM, LEFT10
+DOWNV:          .word   DOWNT, DOWNM, DOWN256, DOWN256, DOWN12, DOWN13
+UPV:            .word   UPT, UPM, UP256, UP256, UP12, UP13
 BIT7:           .byte   $80, $40, $20, $10, $08, $04, $02, $01
-NSFST:          .byte   $F0, $80, $FF, $F0, $80 ; NSETCX's: a byte's first pixel (7e5:
-NSLST:          .byte   $0F, $01, $FF, $0F, $01 ;   bytes, by GMODEV from 1), its last,
-NSPPB:          .byte   2, 8, 1, 2, 8  ;   its pixels
-GNBNK:          .byte   3, 3, 4, 8, 3  ; 7e5: the page's banks (NEWBNK)
-TPNT:           .byte   4, 8, 1, 2, 8  ; 7e5: a tile byte's pixels (TSET: 8 / the bits)
-GOUBT:          .byte   $33, $FF, $FF, $FF, $FF ; 7e3: GBPRE's complement, by mode (1-5)
+NSFST:          .byte   $F0, $80, $FF, $F0, $80, $FF ; NSETCX's: a byte's first pixel (7e5:
+NSLST:          .byte   $0F, $01, $FF, $0F, $01, $FF ;   bytes, by GMODEV from 1), its last,
+NSPPB:          .byte   2, 8, 1, 2, 8, 1 ;   its pixels
+GNBNK:          .byte   3, 3, 4, 8, 3, 30 ; 7e5: the page's banks (NEWBNK; 7g: SCREEN 13's 30)
+TPNT:           .byte   4, 8, 1, 2, 8, 1 ; 7e5: a tile byte's pixels (TSET: 8 / the bits)
+GOUBT:          .byte   $33, $FF, $FF, $FF, $FF, $FF ; 7e3: GBPRE's complement, by mode (1-6)
 GOPT:           .word   GBOR, GBAND, GBPRE, GBPS, GBXOR ; 7e3: GOPB's, by action
 ; 7e3: T16, a CGA nibble (two pixels, the left in bits 3-2) as a tile byte
 ; (the left pixel's nibble high).

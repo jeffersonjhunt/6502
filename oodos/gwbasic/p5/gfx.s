@@ -488,13 +488,16 @@ SETATR:         LDX     GMODEV
 
 ; CPATOF (7e5): A an attribute (at most the mode's last) as a byte with it
 ; in every pixel: in each nibble in SCREEN 1 (a 4-bit tile's) and SCREEN 11,
-; in every bit in SCREEN 2 and 12, SCREEN 10's the byte itself. Y kept.
+; in every bit in SCREEN 2 and 12, SCREEN 10's (7g: and 13's) the byte
+; itself. Y kept.
 CPATOF:         LDX     GMODEV
                 CPX     #GM_TILE
                 BEQ     @n
                 CPX     #GM_M11        ; 7e5: SCREEN 11 a nibble a pixel too
                 BEQ     @n
                 CPX     #GM_M10        ;   SCREEN 10 a byte: itself
+                BEQ     @x
+                CPX     #GM_M13        ;   7g: SCREEN 13's too
                 BEQ     @x
                 TAX                    ; a bit a pixel: 0 or every bit
                 BEQ     @x
@@ -539,22 +542,25 @@ GTASPC:         LDX     GMX
 ; 5, 150 pages, a row 80 bytes); none scrolled; SCREEN 10's colours its own
 ; palette's entries (PALOFS 15 for the text over it: entry 255), SCREEN
 ; 11's GW-BASIC's group 0 (the console's CGA colours), SCREEN 12's group 3.
-GSIZE:          .word   T1PAGES + MAPPAGES, M2PAGES, 240, 480, M2PAGES
-GBYTES:         .word   T1BYTES, M2BYTES, 61440, 61440, M2BYTES
-GVS:            .word   256 - 20, 480 - 40, 0, 0, 0
-GMAXT:          .word   319, 639, 255, 511, 639
-GMAXYT:         .word   199, 199, 239, 479, 479 ; 7e5: the last y
-GCONF:          .byte   $22, $05, $03, $04, $05 ; 7e5: bytes, by GMODEV from 1
-GMAP:           .byte   T1PAGES, 0, 0, 0, 0
-GGRPT:          .byte   2, 3, 15, 0, 3
-GPCS:           .byte   1, 1, 1, 2, 1  ;   GPAGE's pieces
-GPLX:           .byte   0, 0, 2, 0, 0  ;   the palette (GPALS's): GW-BASIC's, SCREEN 10's
-; By mode, 0-5.
-PIXBIT:         .byte   0, 2, 1, 8, 4, 1
-PIXFG:          .byte   0, 3, 1, 255, 15, 1
-PIXMSK:         .byte   0, 3, 1, 255, 15, 1 ; the last colour
-ASPBX:          .word   256, 213, 107, 256, 256, 256 ; GTASPC, by mode (GMX); 7e5: the
-ASPDX:          .word   256, 307, 614, 256, 256, 256 ;   OO-1's, 1 (7e's answer 4)
+; 7g (G2a, question 4): and SCREEN 13, mode 6, bitmap 640 (type 6, 1,920
+; pages: 1,024-byte rows, 640 shown, the whole screen; eight pieces of
+; 61,440 to clear), a byte a pixel in SCREEN 10's palette, as SCREEN 10.
+GSIZE:          .word   T1PAGES + MAPPAGES, M2PAGES, 240, 480, M2PAGES, 1920
+GBYTES:         .word   T1BYTES, M2BYTES, 61440, 61440, M2BYTES, 61440
+GVS:            .word   256 - 20, 480 - 40, 0, 0, 0, 0
+GMAXT:          .word   319, 639, 255, 511, 639, 639
+GMAXYT:         .word   199, 199, 239, 479, 479, 479 ; 7e5: the last y
+GCONF:          .byte   $22, $05, $03, $04, $05, $06 ; 7e5: bytes, by GMODEV from 1
+GMAP:           .byte   T1PAGES, 0, 0, 0, 0, 0
+GGRPT:          .byte   2, 3, 15, 0, 3, 15
+GPCS:           .byte   1, 1, 1, 2, 1, 8 ;   GPAGE's pieces
+GPLX:           .byte   0, 0, 2, 0, 0, 2 ; the palette (GPALS's): GW-BASIC's, SCREEN 10's
+; By mode, 0-5 (7g: 0-6).
+PIXBIT:         .byte   0, 2, 1, 8, 4, 1, 8
+PIXFG:          .byte   0, 3, 1, 255, 15, 1, 255
+PIXMSK:         .byte   0, 3, 1, 255, 15, 1, 255 ; the last colour
+ASPBX:          .word   256, 213, 107, 256, 256, 256, 256 ; GTASPC, by mode (GMX); 7e5: the
+ASPDX:          .word   256, 307, 614, 256, 256, 256, 256 ;   OO-1's, 1 (7e's answer 4)
 
 .segment "BRAM"
 GMODEV:         .res    1              ; the mode: GM_TEXT, GM_TILE, GM_MONO
@@ -564,7 +570,7 @@ GGRP:           .res    1              ; the graphics' palette group (PALOFS)
 GBASE:          .res    2              ; the mode's page (a card page, on a card bank)
 GMAXX:          .res    2              ; its last x
 GMAXY:          .res    2              ;   and y (7e5)
-GPAGES:         .res    10             ; SCREEN 1's, 2's (7e5: 10's, 11's, 12's) pages (0: none yet)
+GPAGES:         .res    12             ; SCREEN 1's, 2's (7e5: 10's, 11's, 12's; 7g: 13's) pages (0: none yet)
 GPALS:                                 ; the palettes (0: none yet):
 GPAL:           .res    2              ;   GW-BASIC's
 GPAL10:         .res    2              ;   SCREEN 10's own (7e5)
