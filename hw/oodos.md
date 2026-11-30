@@ -6437,6 +6437,25 @@ from the spike's measured ratios: math 1.16, interpreter 1.27, text scanning 1.3
       "Undefined line". A-8 and A-13 recorded correctly (above, "Found, for the owner"): ON ERROR traps a float
       division by zero and overflow, as the source's TRAPER and PC-BASIC do (answer 2 (b)). RANDOMIZE 3 and 4 closed
       as a recorded deviation (answer 1). /C: stays read and ignored (answer 5; the list below).
+    - **G4, OODOS 1.0's demo card** (the owner's answer 7, review r1's R7: the committed `sd/demo.sparse` unchanged
+      until phase 5 switches it; held from the site till then): `oodos/tools/make_card.sh --gwbasic` builds GW-BASIC
+      in the card's container and puts on the demo card's A:, user 0, GWBASIC.COM, GWBASIC.OVL, LICENSE.TXT
+      (`oodos/gwbasic/LICENSE`, its MIT licence) and each of `basic/`'s programs (CR LF text, ^Z to the record's end,
+      the typographic quotes and the ellipsis made ASCII, a name past 8 letters cut to 8: FRACTALG), and README.TXT
+      gains GW-BASIC's lines; the stamp then counts `oodos/gwbasic` and `basic/` too. `--out DIR` writes the cards
+      elsewhere (tried so: the test card came out byte for byte the committed one, and the 1.0 demo card held 41
+      files on A:). Two demos written for the card, original work: `basic/tune.bas` (four phrases of our own by
+      PLAY, in MF) and `basic/sunset13.bas` (a sky, a sun, the sea and its path in SCREEN 13, the palette's 6 x 8 x 5
+      colours). `test_gwbasic_demos` (new; labels gwbasic, oodos, bios, sd, backplane, video, sound, usb; about 50
+      s) builds the same card on the fly (the demo card, the files put on A: before OODOS logs it in) and runs each
+      program from it: ADDBIG, CPI, FIB, FRACTAL, INTEREST, MONTEPI, PI and SUPERFIB in console mode against PC-BASIC
+      (`gwbasic_demos/`, by `oracle.sh`; `interest.differ`: the source's integer power, XTON's squares, rounds
+      1.005^12 to 1.0616779 where PC-BASIC gets 1.0616777, three cents apart), LIFE's gliders, TUNE's 27 notes and
+      SUNSET13's pixels; LIFEGFX and FRACTALG stay `test_gwbasic_gfx`'s. `tools/test-map.txt`: `basic/` chooses the
+      suite. The ledger's last `later 7g` lines, SHELL and ENVIRON, are "dropped: after 1.0" (O11). The User's
+      Guide's "The demo card" paragraph and `test_oodos_boot`'s demo card case are phase 5's, with the switch.
+    - **G10:** the two REM lines that named AppleSoft (`basic/addbig.bas`, `basic/pi.bas`) already say "in BASIC"
+      (the owner's commit `b017aeba`, 2026-11-23); nothing left to change.
     - **For the owner** (C1's finding): TIMER's fraction is the ms counter's time since TIMER first saw the current
       second (the owner's answer 7 to 7f's plan), so a difference of two TIMERs is off by up to a second when no TIMER
       ran across a second's turn: the pass's `PLAY "D"` "back at 1.000 s" was sent at 0.502 s, and its "first note

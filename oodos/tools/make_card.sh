@@ -69,6 +69,20 @@
 #                      OOUI's demo, which loads it)
 #   /OODOS/B.IMG       oodos-8m, label mode 0x31, empty: B: to work on
 #
+# OODOS 1.0's demo card (hw/oodos.md, 7g's G4): with --gwbasic, the demo card's A:
+# also holds, in user 0 (not SYS), GWBASIC.COM and GWBASIC.OVL (oodos/gwbasic,
+# built here), LICENSE.TXT (oodos/gwbasic/LICENSE, its MIT licence) and each of
+# basic/'s programs (TUNE.BAS and SUNSET13.BAS, written for the card, among them;
+# a name past 8 letters cut to 8, as DOS would: FRACTALGFX is FRACTALG), as text,
+# CR LF, ^Z to the end of the last record, the typographic quotes and the ellipsis
+# made ASCII; and README.TXT gains GW-BASIC's lines. The stamp then counts
+# oodos/gwbasic and basic/ too. The committed demo.sparse is made without it until
+# phase 5 switches the card (the owner, 2026-11-29: held from the site till 1.0);
+# test_gwbasic_demos builds the same card on the fly. --out DIR writes both cards
+# there instead (a directory the Docker daemon's host shares, as the default is):
+#
+#   oodos/tools/make_card.sh [--gwbasic] [--out DIR]
+#
 # A binary file's byte i is ((i >> 7) * 31 + i * 7 + seed) & 0xFF, a
 # different run in each record; test_oodos_card.cpp and interop.sh know the
 # same, and the text files' words.
@@ -77,11 +91,23 @@ set -eu
 image=debian:bookworm@sha256:854dd8ab51d62866dbd8f5431d15ce77b12983a2a4a1e1fe43a2395dc7ef9f61
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 out="$root/emulator/test/host/sd"
+gwbasic=0
+while [ $# -gt 0 ]; do
+    case $1 in
+    --gwbasic) gwbasic=1 ;;
+    --out) [ $# -ge 2 ] || { echo "make_card: --out needs a directory" >&2; exit 2; }; out=$(cd "$2" && pwd); shift ;;
+    *) echo "usage: make_card.sh [--gwbasic] [--out DIR]" >&2; exit 2 ;;
+    esac
+    shift
+done
 # What the container copies in (below), and so what's on the cards: a commit
 # elsewhere in oodos/ (its tests, its README) leaves the stamp as it was.
 src="oodos/Makefile oodos/include oodos/sys oodos/ldr oodos/examples oodos/cfg oodos/tools
      oodos/utils oodos/rsx oodos/lib oodos/ui oodos/uiprog oodos/demo oodos/card oodos/diskdefs backplane/bios/backplane.inc
      backplane/oohw"
+if [ "$gwbasic" = 1 ]; then
+    src="$src oodos/gwbasic basic"
+fi
 # shellcheck disable=SC2086 # src is a list of paths
 stamp=$(cd "$root" && TZ=UTC git -c safe.directory='*' log -1 --format=%cd \
     --date=format-local:'%Y-%m-%d %H:%M:%S' -- $src)
@@ -94,8 +120,9 @@ if [ -n "$(cd "$root" && git -c safe.directory='*' status --porcelain -- $src)" 
     echo "make_card: the card's sources have uncommitted changes; the demo card is stamped $stamp, the last commit's" >&2
 fi
 echo "the demo card's stamps: $stamp"
-docker run --rm -i -e DEMO_STAMP="$stamp" -v "$(hostpath "$root/oodos"):/o:ro" \
-    -v "$(hostpath "$root/backplane/bios"):/b:ro" -v "$(hostpath "$root/backplane/oohw"):/h:ro" -v "$(hostpath "$out"):/out" "$image" sh -eu <<'INNER'
+docker run --rm -i -e DEMO_STAMP="$stamp" -e GWBASIC="$gwbasic" -v "$(hostpath "$root/oodos"):/o:ro" \
+    -v "$(hostpath "$root/backplane/bios"):/b:ro" -v "$(hostpath "$root/backplane/oohw"):/h:ro" \
+    -v "$(hostpath "$root/basic"):/bas:ro" -v "$(hostpath "$out"):/out" "$image" sh -eu <<'INNER'
 apt-get -qq update >/dev/null
 apt-get -qq install -y dosfstools mtools fdisk cpmtools cc65 make python3 faketime >/dev/null
 echo "debian $(cat /etc/debian_version); the packages:"
@@ -118,6 +145,17 @@ import sys
 name, lines = sys.argv[1], sys.argv[2:]
 b = ''.join(l + '\r\n' for l in lines).encode('ascii')
 open(name, 'wb').write(b + b'\x1a' * (128 - len(b) % 128))
+PY
+# A text file from the repo as a CP/M one (--gwbasic's): the typographic quotes and
+# the ellipsis made ASCII (anything else past ASCII refused), CR LF lines, ^Z after
+# the last to the end of its record, as text.py.
+cat > cpmtext.py <<'PY'
+import sys
+t = open(sys.argv[1], encoding='utf-8').read()
+for a, b in (('\u2018', "'"), ('\u2019', "'"), ('\u201c', '"'), ('\u201d', '"'), ('\u2026', '...')):
+    t = t.replace(a, b)
+b = t.replace('\r\n', '\n').replace('\n', '\r\n').encode('ascii')
+open(sys.argv[2], 'wb').write(b + b'\x1a' * (128 - len(b) % 128))
 PY
 # mkfs.fat's boot code (dosfstools, GPL) zeroed, as make_sd_images.sh does.
 cat > noboot.py <<'PY'
@@ -167,6 +205,22 @@ cp src/oodos/build/hello.prl HELLO.PRL
 cp src/oodos/sys/build/writeoo1.com WRITEOO1.COM
 cp src/oodos/build/OOUI.BNK OOUI.BNK
 cp src/oodos/build/uidemo.com UIDEMO.COM
+# --gwbasic: GW-BASIC, its licence and basic/'s programs, for the demo card.
+gwfiles=
+if [ "$GWBASIC" = 1 ]; then
+  cp -r /o/gwbasic src/oodos/
+  rm -rf src/oodos/gwbasic/build
+  make -s -C src/oodos/gwbasic BUILD=build
+  cp src/oodos/gwbasic/build/GWBASIC.COM src/oodos/gwbasic/build/GWBASIC.OVL .
+  python3 cpmtext.py src/oodos/gwbasic/LICENSE LICENSE.TXT
+  mkdir gwbas
+  for f in /bas/*.bas; do
+    n=$(basename "$f" .bas | tr a-z A-Z | cut -c1-8)
+    if [ -e "gwbas/$n.BAS" ]; then echo "make_card: two programs named $n" >&2; exit 1; fi
+    python3 cpmtext.py "$f" "gwbas/$n.BAS"
+  done
+  gwfiles="GWBASIC.COM GWBASIC.OVL LICENSE.TXT $(ls gwbas/*.BAS | tr '\n' ' ')"
+fi
 
 # A.IMG: made, its label's mode set to 0x31 (oodos/README.md), the files in.
 cp /o/diskdefs diskdefs
@@ -270,7 +324,29 @@ python3 text.py demo/README.TXT \
     "START, on the front panel, boots OODOS again. A key during the logo" \
     "at power-on goes to the Woz Monitor instead, and so does a power-on" \
     "with no card."
-demo_at cpmcp -f oodos-8m demo/A.IMG demo/README.TXT OODOS.SYS HELLO.COM $utils OOUI.BNK UIDEMO.COM 0:
+if [ "$GWBASIC" = 1 ]; then
+  python3 - demo/README.TXT <<'PY'
+import sys
+name = sys.argv[1]
+old = open(name, 'rb').read().split(b'\x1a')[0].decode('ascii')
+sec = ''.join(l + '\r\n' for l in (
+    "GW-BASIC: at A>, type GWBASIC; at its Ok, FILES \"*.BAS\" lists the",
+    "programs here, RUN \"TUNE\" runs one, LIST shows it, SYSTEM comes back:",
+    "  TUNE            a short tune of our own, played by PLAY",
+    "  SUNSET13        a picture in SCREEN 13: 640 x 480, 256 colours",
+    "  LIFE, LIFEGFX   Conway's Game of Life, on text or in graphics",
+    "  FRACTAL, FRACTALG  the Mandelbrot set, in digits or in graphics",
+    "  FIB, SUPERFIB, ADDBIG, PI, MONTEPI, CPI, INTEREST  more to run",
+    "TYPE LICENSE.TXT at A> shows GW-BASIC's licence (MIT).",
+    ""))
+mark = "START, on the front panel"
+assert mark in old
+b = old.replace(mark, sec + mark, 1).encode('ascii')
+open(name, 'wb').write(b + b'\x1a' * (128 - len(b) % 128))
+PY
+fi
+# shellcheck disable=SC2086 # gwfiles is a list (empty without --gwbasic)
+demo_at cpmcp -f oodos-8m demo/A.IMG demo/README.TXT OODOS.SYS HELLO.COM $utils OOUI.BNK UIDEMO.COM $gwfiles 0:
 demo_at cpmchattr -f oodos-8m demo/A.IMG s 0:HELLO.COM
 for u in $utils; do demo_at cpmchattr -f oodos-8m demo/A.IMG s "0:$u"; done
 fsck.cpm -f oodos-8m -n demo/A.IMG

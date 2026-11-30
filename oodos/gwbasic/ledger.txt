@@ -1385,8 +1385,8 @@ GWSTS.ASM IOCTL -> res/todo_i1.s ADVERR # the source's: IOCTL falls into ADVERR 
 GWSTS.ASM CHDIR -> OEM p3/oem.s DIRHK # the directory hook (P3's since the IBM spec's fix-up's review round 1) (the owner's, 2026-11-13), its home stub p8/far4.s CHDIR; the word added to P2's table (OO-1)
 GWSTS.ASM MKDIR -> OEM p3/oem.s DIRHK # the directory hook (P3's since the IBM spec's fix-up's review round 1) (the owner's, 2026-11-13), its home stub p8/far4.s MKDIR; the word added to P2's table (OO-1)
 GWSTS.ASM RMDIR -> OEM p3/oem.s DIRHK # the directory hook (P3's since the IBM spec's fix-up's review round 1) (the owner's, 2026-11-13), its home stub p8/far4.s RMDIR; the word added to P2's table (OO-1)
-GWSTS.ASM SHELL -> later 7g: SHELL (a question for 7g)
-GWSTS.ASM ENVIRON -> later 7g: ENVIRON, ENVIRON$ (a question for 7g)
+GWSTS.ASM SHELL -> dropped: after 1.0 (O11; 7g's G4: no later 7g line left)
+GWSTS.ASM ENVIRON -> dropped: after 1.0 (O11): ENVIRON, ENVIRON$
 GWSTS.ASM VIEW -> OEM p8/far5.s VIEW # 7e4, from the IBM manual (pp. 357-361; the source's falls into ADVERR): the home block's parse and checks, P5's GVIEW (p5/gfx.s) the viewport; the word added to P2's table (VIEWRD, the owner's answer 10)
 GWSTS.ASM WINDOW -> OEM p8/far5.s WINDOW # 7e4, from the IBM manual (pp. 370-374): the home block's parse, P1's WINSET (p1/window.s) the map; the word added to P2's table (VIEWRD)
 GWSTS.ASM PMAP -> OEM p8/home.s PMAPH # 7e4, from the IBM manual (pp. 256-257): a function, ERDEVP's dispatch from EVALX, P1's PMAPP; as a statement Syntax error; the word added to P2's table (VIEWRD)
