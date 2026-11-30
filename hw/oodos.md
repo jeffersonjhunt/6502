@@ -6214,7 +6214,9 @@ from the spike's measured ratios: math 1.16, interpreter 1.27, text scanning 1.3
 - **7g: the release.**
   - GWBASIC.COM and GWBASIC.OVL on the cards (`make_card.sh`), with LICENSE.TXT.
   - The User's Guide's GW-BASIC chapter (the OO-1's differences, not a BASIC manual), and the Programmer's Guide's
-    note on the blocks a program takes.
+    note on the blocks a program takes. *The chapter: roadmap phase 4's branch D (2026-11-30),
+    [the User's Guide, chapter 7](../docs/oodos-users-guide/07-gwbasic.md), from every "For the User's Guide's
+    chapter" list below and [the pass's table](gwbasic-ibm-pass.md).*
   - The demo programs for phase 8.
   - **OODOS 1.0** (the owner, 2026-11-13): the version raised, and the interfaces programs use declared stable,
     once the questions left open for 1.0 (above) are each settled or left out.

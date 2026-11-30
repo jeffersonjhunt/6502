@@ -16,7 +16,7 @@ card, is that licence. The OO-1's own parts are the OO-1's, under its own MIT li
 GW-BASIC is two files, `GWBASIC.COM` and `GWBASIC.OVL`. GWBASIC.COM looks for GWBASIC.OVL on the drive it came
 from, in the current user number, so keep them together and start GW-BASIC in their user. A card built with
 GW-BASIC holds them on A:, user 0, with `LICENSE.TXT` and the demonstration programs
-(below). On any other card, copy the two files to it as any others
+([below](#programs-to-try)). On any other card, copy the two files to it as any others
 ([chapter 1](01-introduction.md#what-oodos-is)). Then, at the prompt:
 
 ```
@@ -356,3 +356,136 @@ is Illegal function call, and so is the offset `&HFFFF` under any segment, since
 
 **WAIT, OUT and INP** (pp. 362, 234, 129) are Illegal function call. The OO-1's hardware is OODOS's, reached
 through its functions, and a CALLed routine keeps to that too.
+
+## The differences, in one table
+
+Every place the OO-1's GW-BASIC knowingly differs from the manual, or decides what the manual leaves open, with
+the reason in a few words. The sections above say more about most of them; the record of each is in
+[hw/oodos.md](../../hw/oodos.md#the-sub-phases), and the pass that checked them against the manual, entry by entry,
+in [hw/gwbasic-ibm-pass.md](../../hw/gwbasic-ibm-pass.md).
+
+| Statement | Page | On the OO-1 | Why |
+|---|---|---|---|
+| The command line | 220-221, B-5, C-3 | /F: and /C: read and ignored; /S: up to 32,767; /M:'s second value not taken | three files, and OODOS's serial buffers |
+| File names | — | CP/M's: 8 characters and a type of 3; a long name with no type runs into the type; SYS files left alone | OODOS's files |
+| BLOAD, BSAVE | 11, 15 | the run is linear from the 20-bit address, not wrapped in its segment; refused whole where it meets OODOS's memory or bank 8 past the screen; disk files only; a short file to the screen ends at its last record's first ^Z | the OO-1's memory; CP/M's files are whole records |
+| CALL, CALLS | 17, B-1 to B-29 | 6502 code below `&H0C000`, by the convention above | the OO-1's CPU |
+| CHAIN | 20-22 | a CHAIN without MERGE keeps OPTION BASE | the source's; the manual names only MERGE |
+| CHDIR, MKDIR, RMDIR | 23, 189, 301 | only the root: CHDIR to it is done, the rest Path not found or Path/file access error | OODOS has no directories |
+| CIRCLE | 28-31 | its pixels, and a negative radius, the 1983 source's | the manual is silent |
+| CLEAR | 32-33 | m sets how much of GW-BASIC's fixed 512-byte stack is used, and doesn't shorten BASIC's memory | the stack has a fixed place |
+| COLOR (text) | 38-41 | values past 31 and 15 keep their low bits | the manual is silent on what they show |
+| COMMON | 47 | the 1983 source's in the cases the manual leaves open | the manual is silent |
+| DATE$ | 57 | the years 2000-2099 alone, in four digits; a set makes the clock's seconds 0 | the OO-1's clock |
+| DEF SEG, PEEK, POKE | 62, 246, 260 | segments name the OO-1's memory: the screen at `&H8000`, not `&HB800`; OODOS's memory read as 0 or refused | the OO-1's memory |
+| DEF USR, USR | 66, 346-350 | 6502 code below `&H0C000`; the offset `&HFFFF` refused | the OO-1's CPU |
+| DRAW | 72-77 | C past the last colour is the last; TA's arithmetic and rounding the OO-1's | the manual is silent |
+| ERDEV, ERDEV$ | 91-93 | OODOS's physical error and its drive | no PC devices |
+| FILES | 102 | a heading `A:\` and the bytes free | no directories |
+| GET, PUT (files) | 113, 279 | records to 16,777,215, within 32 MB; a drive fills first | CP/M 3's largest file |
+| GET (graphics) | 115-117 | the 1983 source's where the manual is silent (an element given, a corner off the screen) | the manual is silent |
+| INPUT #, LINE INPUT #, INPUT$ | 133, 161, 135 | from a file opened for output or append, Input past end (62) | the manual's A-11, chosen |
+| INP, OUT, WAIT | 129, 234, 362 | Illegal function call | the hardware is OODOS's |
+| KEY 15-20 | 142-148, E-1 | Num Lock ignored | the keypad always gives digits |
+| LINE | 155-159 | the style from bit 15 at each statement; a B box takes it on round its sides | the manual is silent |
+| LPOS | 178 | LPOS(2) and LPOS(3) are 1, past 3 Illegal function call | no LPT2: or LPT3: |
+| ON COM(n) | 198 | traps when bytes arrive; a burst of exactly 256 between statements, or bytes at the OPEN with the trap already on, not trapped | OODOS counts the bytes |
+| ON ERROR | 201, A-8, A-13 | a division by zero and an overflow in floating point are trapped (ERR 11 and 6), where the manual says they can't be | the 1983 source's, kept |
+| ON PEN, PEN | 209, 247-249 | ON PEN never traps; PEN(n) is 0 while PEN is ON | no light pen |
+| OPEN | 220-223 | LEN past /S:'s value Illegal function call | the most a record may be |
+| OPEN "COM | 226-231, C-9 | speeds to 19,200; 4 data bits, and 1.5 stop bits with 6-8, Illegal function call; PE Bad file name; an error raised within 16 bytes, the byte unmarked; a line lost between writes a timeout | the serial card and OODOS's buffer |
+| PAINT | 236-245 | the tile's background CHR$(0) when none is given; off the screen, the cursor moves | the manual is silent |
+| PLAY | 250-254 | P0 Illegal function call; MN and MS shorten the note in place | one voice, a note at a time |
+| PLAY(n) | 255 | counts the note sounding with those waiting | the manual is silent |
+| PMAP, WINDOW | 256, 370-374 | the way back from a pixel to the window is the OO-1's, chosen for accuracy | the manual is silent |
+| PSET, PRESET and the other graphics | 277 | a colour past the mode's last is the last | the manual is silent |
+| PUT (graphics) | 281-285 | a comma with no action after it is Syntax error | the manual's form |
+| RANDOMIZE, RND | 286-287, 303-305 | the 1983 source's generator: a seed gives the same numbers each time, but not those printed on p. 287 | the source's, kept |
+| SCREEN, WIDTH, CLS, COLOR | 36, 43, 312, 366 | SCREEN 10-13, `WIDTH n,m`, row 30, `CLS n`, `COLOR [background]`: the OO-1's own, past the manual | the OO-1's video card |
+| SOUND | 323-325 | past 20,000 Hz a rest; a tick 54,925 microseconds | the sound card's tone generator |
+| STRING$ | 337 | of a null string, Illegal function call | the source's |
+| TIME$ | 342-343 | a set makes the seconds 0 | the OO-1's clock |
+| VIEW | 356-361 | RUN, CLEAR, NEW and a change of mode end VIEW and WINDOW; CLS in a viewport leaves the text; VIEW SCREEN with WINDOW as above | the manual is silent |
+
+## Not in this release
+
+These wait for a later GW-BASIC, after OODOS 1.0:
+
+- DELETE of a line to the program's end (`DELETE 100-`, p. 68);
+- /D, and with it double-precision ATN, COS, EXP, LOG, SIN, SQR and TAN (pp. 6, 50, 98, 177, 322, 328, 341):
+  they are single precision;
+- `<` and `>` on the command line, and EOF(0) (p. 87);
+- /M:'s second value, the largest block (B-5);
+- Ctrl-PrtSc, the screen echoed to the printer;
+- OPEN "COM..."'s PE, parity checking (pp. 226-232);
+- IOCTL and IOCTL$ (pp. 139-141), and installed device drivers;
+- SHELL (pp. 317-321), ENVIRON and ENVIRON$ (pp. 81-86): OODOS has no interface for them.
+
+Cassette BASIC's statements (MOTOR, CAS1:) aren't the OO-1's, as they aren't Advanced BASIC's.
+
+## Programs to try
+
+These are in the OO-1's sources, in `basic/`, and a card built with GW-BASIC has them on A: beside it
+(`FRACTALGFX.BAS` as `FRACTALG.BAS`). Each runs from its name: `GWBASIC TUNE`, or `RUN "TUNE"` at `Ok`.
+
+| Program | What it does | Needs |
+|---|---|---|
+| `ADDBIG.BAS` | adds two numbers of any length, as strings | |
+| `CPI.BAS` | points on the unit circle, stepping by pi | |
+| `FIB.BAS`, `SUPERFIB.BAS` | the Fibonacci numbers, to 255 and to 1,200 terms, as long as they get | |
+| `FRACTAL.BAS` | the Mandelbrot set in characters | |
+| `FRACTALG.BAS` | the Mandelbrot set in SCREEN 1; any key stops it | the screen |
+| `INTEREST.BAS` | a loan's payments | |
+| `LIFE.BAS`, `LIFEGFX.BAS` | Conway's Life, in SCREEN 0 and in SCREEN 1; any key stops it | the screen |
+| `MONTEPI.BAS` | pi by random points | |
+| `PI.BAS` | the digits of pi, by a spigot | |
+| `SUNSET13.BAS` | a sunset in SCREEN 13 | the screen; SCREEN 13 (the emulator) |
+| `TUNE.BAS` | a tune of our own, by PLAY | the sound card |
+
+Two were written for the OO-1. TUNE plays four phrases in music foreground, each PLAY waiting for its notes:
+
+<!-- listing: ../../basic/tune.bas -->
+```
+10 REM TUNE.BAS: a short tune of our own for PLAY, on the OO-1's sound card
+20 REM Four phrases in music foreground (MF): each PLAY waits for its notes.
+30 REM The notes are PLAY's language: a letter a note, > and < an octave up or down,
+40 REM a number after a note its length (4 a quarter, 2 a half; L8 sets eighths).
+50 CLS: PRINT "TUNE: four phrases, each up an arpeggio and down again"
+60 PLAY "MF T132 O4 L8"
+70 FOR P=1 TO 4
+80 READ A$: PRINT "Phrase";P;": ";A$
+90 PLAY A$
+100 NEXT P
+110 PRINT "The end."
+120 END
+130 DATA "C E G > C < B G E4", "D F A > D < C A F4"
+140 DATA "E G B > E < D B G4", "C G E C < G > C2"
+```
+
+SUNSET13 draws in SCREEN 13, with colours from its fixed palette, then waits for a key:
+
+<!-- listing: ../../basic/sunset13.bas -->
+```
+10 REM SUNSET13.BAS: a picture in SCREEN 13, the OO-1's 640 x 480 in 256 colours
+20 REM SCREEN 13 has SCREEN 10's palette: 0-15 the CGA colours, then colour
+30 REM 16 + 40*R + 5*G + B for red 0-5, green 0-7 and blue 0-4.
+40 REM A sky in twelve bands, a sun on the horizon, the sea and the sun's path on it.
+50 SCREEN 13: CLS
+60 FOR K=0 TO 11
+70 R=K\2: G=K MOD 2+K\4: B=4-K\3
+80 LINE (0,K*25)-(639,K*25+24),16+40*R+5*G+B,BF
+90 NEXT K
+100 CIRCLE (320,300),80,252: PAINT (320,260),252,252
+110 FOR K=0 TO 8
+120 LINE (0,300+K*20)-(639,319+K*20),16+5*(2-K\4)+4-K\3,BF
+130 NEXT K
+140 FOR K=0 TO 8
+150 W=64-K*7: LINE (320-W,306+K*20)-(320+W,309+K*20),252,BF
+160 NEXT K
+170 LOCATE 2,32: PRINT "Sunset, SCREEN 13"
+180 LOCATE 29,26: PRINT "Press a key for the text screen";
+190 A$=INPUT$(1)
+200 SCREEN 0: WIDTH 80: END
+```
+
+Both run in `test_gwbasic_demos`, from a card built as above, so what is shown here is what is tested.
