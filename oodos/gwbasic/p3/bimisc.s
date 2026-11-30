@@ -29,7 +29,10 @@
 ; an error. CLEAR's JMP GCLERC is the stub's, not the block's: CLEARC's
 ; STKINI resets the 6502's stack. GOTRP's JMP GOSUB2 is the poll's too: GOTRP
 ; returns C set, and the resident poll jumps (a jump from here into the
-; statement loop would leave the far call's frame on the 6502's stack).
+; statement loop would leave the far call's frame on the 6502's stack). OO-1
+; (7g): GOSUB2's work, the entry and the text pointer, is done here before
+; GOTRP returns, the resident poll jumping to GONE4 (the resident room for
+; ON COM's gate).
 
 .include "gwbasic.inc"
 
@@ -42,7 +45,7 @@
 .export ONTRP, OFFTRP, STPTRP, RSTTRP, REQTRP, SETTRP, FRETRP, INITRP, GOTRP, TRPCNT
 .import CHRGTR, SYNCHR, PTRGET, SPUSH, SPOP, SPUSHA, SPOPA, TMERR, FCERR, SNERR
 .import OMERR, INTID2, SUBFLG, MEMSIZ, TOPMEM, BSTACK, FRMQNT, CLSALL
-.import ONEFLG, GETSTK, TRPTBL, TIMREQ, TIMON, EVTRP
+.import ONEFLG, GETSTK, TRPTBL, TIMREQ, TIMON, EVTRP, GOSPSH
 
 CLRMIN          = 2 * 110 + 20         ; (2*NUMLEV)+20: OEM.H's NUMLEV, 110
 
@@ -458,10 +461,10 @@ INITP0:         STA     TRPTBL,X       ; the flag, and the line's pointer too
 ; ERROR's handler (ONEFLG), nor in a direct statement (CURLIN 65535): C
 ; clear. Else the first trap in TRPTBL that is on and requested and not
 ; stopped, and has a GOSUB line (one at line 0 is passed over), is freed and
-; stopped, the BASIC stack's room checked (GETSTK, as GOSUB's), and C set
-; back with DX its line's pointer and CX its flag's address: the resident
-; poll then jumps to GOSUB2 (the far call rule: the 8086 drops its return
-; and jumps to GOSUB2 from here). None: C clear. TXTPTR is kept for GOSUB2.
+; stopped, the BASIC stack's room checked (GETSTK, as GOSUB's), and GOSUB2's
+; entry made (OO-1, 7g: below, from here), C set back: the resident poll
+; then jumps to GONE4 (the far call rule: the 8086 drops its return and
+; jumps to GOSUB2 from here). None: C clear.
 GOTRP:          LDA     TIMREQ         ; OO-1 (7f): the tick hook's ON TIMER: its
                 BEQ     :+             ; ONGSBF given back, and TIMER's request
                 STZ     TIMREQ         ; as a source's (EVTRP: it counts ONGSBF
@@ -518,8 +521,23 @@ GOTRP2:         LDY     #1             ; DX: the trap's GOSUB line
                 STA     RCL
                 LDA     RBH
                 STA     RCH
+; GOSUB2 (GWMAIN.ASM 2073; OO-1, 7g: P3's, the resident poll's room for ON
+; COM's gate): the entry for an event's GOSUB, DX the line's pointer (its
+; link), CX the trap's flag address (P3's, which RETURN hands back to P3:
+; RTNTRP), and TXTPTR the text where NEWSTT was; TXTPTR then the line,
+; SAVTXT just before it. C set: the resident poll's JMP GONE4 runs it.
+GOSUB2:         JSR     GOSPSH         ; the entry: text, CURLIN, CX, GOSUB
+                LDA     RDL            ; HL: the subroutine's text
+                STA     TXTPTR
+                SEC                    ; SAVTXT one before it (NEWSTT's INX)
+                SBC     #1
+                STA     SAVTXT
+                LDA     RDH
+                STA     TXTPTR+1
+                SBC     #0
+                STA     SAVTXT+1
                 SEC
-                RTS                    ; JMP GOSUB2: the poll's
+                RTS
 
 ; TRPCNT (OO-1: the project's own): TRPON nonzero if any trap in the table is
 ; on, else 0. X is used.

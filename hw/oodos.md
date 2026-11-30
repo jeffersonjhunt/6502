@@ -6209,6 +6209,112 @@ from the spike's measured ratios: math 1.16, interpreter 1.27, text scanning 1.3
   - The demo programs for phase 8.
   - **OODOS 1.0** (the owner, 2026-11-13): the version raised, and the interfaces programs use declared stable,
     once the questions left open for 1.0 (above) are each settled or left out.
+  - **7g: the plan** (2026-11-29, for main `4a0e8557`: OODOS 0.25, OOLIB interface 24, OOUI 3, ROM BIOS 0.26; the
+    owner's answers "as recommended", and review r1's R1-R18 folded in, 2026-11-30). Roadmap phase 3: G9 (this
+    recount) first, then G1 (ON COM and COM files on the TL16C552A) on branch A, `feat/gwbasic-7g-com`; G2 (SCREEN
+    13) and G3 (CALL, CALLS) on branch B; G6 (the pass against the manual) and G4 (the cards) on branch C. 7g raises
+    no OODOS, OOLIB or OOUI interface.
+    - **The room at the start** (`make -C oodos/gwbasic sizes` at `4a0e8557`): free for BASIC 34,772 (resident
+      11,462 bytes of code and tables, 2,139 of fixed RAM, LOWRAM 435; the loader's 979 reclaimed); P1 3,133 free,
+      P2 6,404, P3 3,172, P4 1,265, P5 999, P6 623, P7 6,672, P8 4,435. The home table holds 6 of its 9 entries.
+    - **The stop lines** (the space plan's 7g column, unchanged; a unit that leaves a block under its line stops
+      for the owner): free for BASIC 34,768 (at the line is accepted: R2), P1 2,500, P2 6,000, P3 3,000, P4 1,000,
+      P5 512, P6 600, P7 4,000, P8 3,500.
+    - **The cycles at the start** (re-measured on main's fast build, one run of test_gwbasic_screen and
+      test_gwbasic_stmts; records, no gate moved): the whole-window scroll 9,947 without its handlers (the cap
+      14,000; 9,949 at OODOS 0.22), 10,133 with them; PRINT of 80 characters 20,665 (30,000); NEWSTT 5.00 cycles a
+      statement with no trap on, 18.00 with one, 18.00 with ON TIMER armed (15-24); a key with no trap, A 297 and F1
+      354 (310, 370). Not re-run for the recount, their latest records standing: SCREEN 12's 80 x 30 scroll 15,976
+      (16,500), CHAIN 61,739, PEEK and POKE of the screen page 4,669 and 4,059, a PLAY note in MB about 3,480, TIMER
+      8,402.
+    - **M7** (question 1): P4 can't hold G1's OEM layer (about 560 bytes against 265 over its line), and the
+      translated device (`p4/giocom.s`) must stay beside the file layer whose RAM its OPEN parses; so the OO-1's own
+      COM routines (INICOM, SNDCOM, RECCOM, STACOM, TRMCOM, about 100 bytes on main) move to block P7
+      (`p7/com.s`), with G1's new OEM code, far called from P4 (six sites: SNDCOM twice), the DCB's options handed
+      over in the zero page (R4: CMBAUD to CMFLG, 12 bytes, into RDL to RDI+1, by a copy loop), about 284 cycles a
+      COM byte for the crossing.
+    - **The trap's gate** (R1, R2): ON COM(n)'s per-statement test stays in the resident core, comparing the
+      receive counts (`EV_RXCNT`, `EV_RXCNT2`) and COMARM with their last values, and far calls the home block's
+      HPOLL only on a change: no JSR into the home block, no rules.py exception. COMARM is a LOWRAM byte (`$5F` is
+      SNDUSE since 7f); free for BASIC at the line is accepted, below it is a stop.
+    - **Review r1's other changes** (the owner's dispositions, "as recommended"): OPEN keeps CON:'s devices and the
+      line before it sets anything, so every failure (a CS, DS or CD timeout, ^C in the wait) puts them back, and a
+      retry never keeps what an earlier OPEN set (R3); the console-mode event area costs about 30 cycles a byte
+      received and the frame counter at each blank, nothing a tick (`EV_MS` is the bridge's DMA mirror: R5); ON COM
+      and a CS, DS or CD timeout tested in console mode, on COM2 (R6); 4 data bits, and 1.5 stop bits with 6-8, are
+      Illegal function call (R10); the modem lines checked before each byte written, by CS, DS and CD (R11); OPEN
+      empties the ring (`SR_FLUSH`: R12); the trap's count taken afresh only when COM(n) goes from OFF to ON, not
+      from STOP (R13); a burst of exactly 256 bytes between two polls is missed (R18, recorded).
+  - **As built, branch A** (2026-11-30, `feat/gwbasic-7g-com` off main `4a0e8557`: U0, G1a-G1e as the plan and
+    review r1 laid them out; COM2 after the owner's word of 2026-11-30, below).
+    - **G1a (M7):** INICOM, SNDCOM, RECCOM, STACOM and TRMCOM moved whole to `p7/com.s`; P4 far calls them at six
+      sites, COMOPN copying CMBAUD to CMFLG into RDL to RDI+1 for INICOM. Behaviour unchanged.
+    - **G1b, the line:** OPEN "COMn:" sets the port's line by function 85 (the speed as its divisor of 115,200,
+      the PC's: 300 is 384; the data bits; the stop bits, 2 with 5 data bits the chip's 1.5; N, O, E, and M and S
+      as stick parity); RS holds RTS low with flow control off, CS0 turns flow off, else RTS/CTS. 4 data bits, and
+      1.5 stop bits with 6-8, are Illegal function call (R10). The port's line and, for COM1, CON:'s vectors are
+      kept once before anything is set (R3); SR_FLUSH empties the ring (R12); COM1's TTY leaves CON:'s input and
+      output while the file is open, and COM1 is Device unavailable where that would leave CON: with no device, as
+      in console mode, whose CON: output is TTY alone (R14). CLOSE (and CLSALL) puts DTR and RTS, the line and the
+      vectors back.
+    - **G1c, the data:** SR_READ, SR_WRITE (tried again while the FIFO or flow control holds it), SR_STATUS's
+      block for LOC (the bytes waiting) and LOF (the room: 255 less LOC). The errors (C-9): the status taken at
+      LOC, LOF and EOF, when a read finds the ring empty, and every 16th byte; a lost count risen or the chip's
+      overrun is Communication buffer overflow, framing or a break Device I/O error, parity ignored, DSR or DCD lost
+      on a read (DS or CD given) Device fault; each kept and raised at the read after. CS, DS and CD waited for
+      at OPEN, each its ms (MSNOW), then Device timeout with everything put back (R3); and before each byte written
+      (R11): a watched line still down past its ms is Device timeout (CKCMER's 3; CLOSE's ^Z ignores it, as the
+      source's COMCLS).
+    - **G1d, the trap:** the resident gate (R1): `TRPTST | COMARM`; 0, the old path; bit 7 (COMARM's look bit),
+      a far call to HPOLL; else the sum with `EV_RXCNT` and `EV_RXCNT2` against HSUM, the home block's byte after
+      STMDSX, and HPOLL only on a change. To fit, GOSUB2's work moved into P3's GOTRP2 (the poll jumps to GONE4 on
+      C set). HPOLL (`p8/home.s`): the test trigger first, then each port: afresh after OPEN or COM(n) OFF to ON
+      (not from STOP: R13), kept in step with no file open, else on a change P3's EVTRP. Console mode opens a
+      16-byte layout 1 area (question 2, R6). SYSTEM's SNDINI puts back an OPEN that ^C broke off (P7's COMRST, R3).
+    - **Room** (none crossed): free for BASIC 34,773 (resident 11,460 bytes of code and tables, fixed RAM 2,140,
+      LOWRAM 436; the line 34,768), P1 3,133, P2 6,404, P3 3,109, P4 1,233, P5 986, P6 623, P7 5,648, P8 4,337
+      (HOMTAB 7 of 9: HPOLL).
+    - **Cycles:** NEWSTT 5.01 with no trap on, 22.02 with one on and no COM file, 22.02 with ON TIMER armed (the
+      gate 15-24 kept; 18.00 on main); with a COM file open and ON COM(1) armed, nothing coming, 42.02 (a new gate,
+      80; 40.03 before review A1's CLC). Every earlier figure re-measured held: the whole-window scroll 9,947 without its handlers (14,000), PRINT
+      80 20,663 (30,000), a key A 297 and F1 354 (310, 370). Records, no gate (`com_costs_are_recorded`, less the
+      interrupts): a COM byte read, P4's COMSIN, 1,198 cycles (the far call to P7, SR_READ, the status every 16th
+      byte); a byte written, P4's CMROUT, 1,175 with CS0 and DS0 (SR_WRITE alone) and 2,975 with CS and DS watched
+      (SR_STATUS first); HPOLL as a byte comes in with ON COM(1) armed, its far call to P3's EVTRP included, 513 (the
+      resident gate's far call to it, about 284, on top).
+    - **Tests:** test_gwbasic_com (new; labels gwbasic, oodos, bios, sd, backplane, serial, usb, video; screen mode,
+      programs run from M:), 28 cases, each change's mutant seen failing on its case (the commits list them);
+      test_gwbasic_files' console-mode COM case cut to the parse's refusals and COM1's Device unavailable, its COM1
+      send and receive lines moved to test_gwbasic_com (the approved expectation changes; R10's `9600,N,8,1.5`
+      now Illegal function call).
+    - **COM2** (the owner, 2026-11-30, "as recommended"): its driver, DVPTR's and DVINI's entries and GCMDCB, which
+      swaps the unit's DCB into CM1DCB's place (CM2SAV the other's), from the dispatch's COMJ and COM2J. So OPEN
+      "COM2:" opens: `test_gwbasic_files`' d_com program records it as the owner's approved difference from
+      PC-BASIC (`gwbasic/d_com.differ`; PC-BASIC's machine has no COM2: "err 68 80"), and the console-mode case's
+      COM2 line is File already open on a second OPEN (the plan's approved change of :1777). A 7f fault found on the
+      way: P7's FTCB, function 80's FT_COUNT block for console mode's ms, was 5 bytes where the block form fills 9,
+      so its frames ran over the 4 bytes after it (since 7g, p7/com.s's SRPORT): now 9.
+    - **Accepted as recorded** (the owner, 2026-11-30): a modem line lost between writes (C-10 item 3a, Device fault)
+      isn't seen, as OODOS gives GW-BASIC no modem-status interrupt; a line down at a write is waited for, then Device
+      timeout. The R13 mutant (the count taken afresh on STOP to ON) changes nothing a program can see, since the poll
+      runs on under STOP and keeps the count: it has no case.
+    - **Review round of branch A** (the owner, 2026-11-30, "as recommended"): A1, the poll's sum carried between its
+      adds, so COM1's count going 255 to 0 left it as it was and ON COM(1) missed every 256th byte: a CLC before the
+      second add, in the resident gate and in HPOLL (1 resident byte, 2 cycles). A2, CLOSE sets COMARM's look bit, as
+      OPEN and COM(n) ON do (an open bit's fall could meet the other port's count's rise in one statement). A3, COM2
+      takes TTY2 out of CON: while open as COM1 takes TTY, Device unavailable where CON: would be left with no device,
+      put back at CLOSE, at a failed OPEN and by COMRST. A4, accepted and recorded (beside R18): with a trap armed
+      before the OPEN, bytes that come between INICOM's flush and the first poll after the OPEN are taken as already
+      seen (the count is taken afresh at that poll, not at the flush), so a device's greeting at line-up (as DSR or DCD
+      rises and the OPEN's wait ends) isn't trapped until it sends again.
+    - **For the User's Guide's chapter** (phase 4): COM's options reach the line (a plain OPEN "COM1:" is 300
+      7-E-1); COM1 leaves CON: while open, and COM2 likewise TTY2, neither opened where CON: would have no device
+      left; ON COM traps when bytes come in (the edge), not while bytes wait, and a burst of exactly 256 between two
+      statements is missed; with the trap armed before the OPEN, bytes at line-up (between the OPEN's flush and its
+      first poll) don't trap (A4); an error
+      on a byte surfaces within 16 bytes, and the bad byte isn't marked; 4 data bits, and 1.5 stop bits with 6-8,
+      are refused; speeds past 19,200 refused; PE refused (after 1.0); a line lost between writes is a timeout at
+      the next write, not a Device fault.
 
 **Totals:** about 10.1 KB resident and 62–68 KB banked, against the spike's 65–73 KB in all.
 

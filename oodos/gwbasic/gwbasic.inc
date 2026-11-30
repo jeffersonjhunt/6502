@@ -233,6 +233,16 @@ USDH            = $5E                  ; DH: the field's flags (PUFOUT's A)
 TRPON           = $EC                  ; OO-1: nonzero while any event trap is on (T_ON)
 TRPTST          = $ED                  ; test only: a trap trigger for the poll (p3/trptst.s); the sources raise theirs by EVTRP
 
+; 7g (G1, ON COM(n)): COMARM, a LOWRAM byte (res/oem.s; no zero page byte is
+; free: 7g's review r1, R2), which NEWSTT's poll tests with TRPTST: bits 0-1
+; COM1 and COM2 open (P4's COMOPN sets them, COMCLS clears them), bits 2-3
+; their counts to be taken afresh, not trapped (P4 at OPEN, P3 as COM(n) goes
+; from OFF to ON: R13), bit 7 "look" with either (so the poll far calls the
+; home block's HPOLL at once, which clears 2-3 and 7).
+CA_OPEN         = $01                  ; COM1's; COM2's the next bit up
+CA_FRESH        = $04                  ; COM1's; COM2's the next bit up
+CA_LOOK         = $80
+
 ; --- 7c's, the file layer ($DA-$DD) ---------------------------------------------
 ;
 ; The sequential files (block P4, hw/oodos.md, "The plan, phase 7": 7c, V1's
@@ -707,6 +717,9 @@ BLK_END         = $F800                ; common memory from here: the north brid
 .include "homent.inc"
 .endif
 HOMTAB          = BLK_BASE + $20       ; the home block's STMDSP (home.cfg)
+; 7g: HSUM, the home block's byte after STMDSX (p8/home.s), the poll's sum at
+; its last HPOLL, read by the resident NEWSTT in W3 as GONE2 reads STMDSP.
+HOMSUM          = HOMTAB + 2 * (LOCATE_TK - END_TK + 1) + 2 * (CALLS_XS - FILES_XS + 1)
 HOMPAGE         = 8                    ; the home block's page
 
 ; Long branches: a branch past +-127 bytes, as a short one round a JMP.

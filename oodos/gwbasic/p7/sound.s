@@ -62,11 +62,18 @@
 ;@entry TIMONP
 ;@entry TIMOFP
 ;@entry PLONP
+; 7g's (p7/com.s: the OEM's COM routines, M7), after them, so the entries
+; before them keep their places.
+;@entry INICOM
+;@entry SNDCOM
+;@entry RECCOM
+;@entry STACOM
+;@entry TRMCOM
 .export SNDINI, SNDRST, SOUNDP, BEEPP, BELLP, DONOTE, MSNOW, MSN
 .export BEATS, MSCALE, MMODE, NOTELN, NOTE1L, OCTAVE, NOTEHZ, NOTEU, DOSND, DRVON
 .export PLYST, BLKNEW, FLUSH, GWCNT, TH0
 .import FCERR, SNERR, ADVERR, GETIN2, SYNCHR, FRMEVL, CHRGTR, FRCSNG, FMULS, CHKINT
-.import SCRMOD, EVAREA, TIMON, TIMOFP, PLYN
+.import SCRMOD, EVAREA, TIMON, TIMOFP, PLYN, COMRST
 .include "oolib.inc"
 
 .exportzp MUP                          ; mu.s's (lib/zpmu.s's), at gwbasic.inc's address
@@ -77,7 +84,8 @@
 
 ; SNDINI: BEATS 120, MSCALE 3 (MN), MMODE 0 (MF), NOTELN and NOTE1L 4,
 ; OCTAVE 4; then the sound off (SNDRST's) and, OO-1, music quit.
-SNDINI:         LDA     #120
+SNDINI:         JSR     COMRST         ; 7g: an OPEN ^C broke off, put back (R3)
+                LDA     #120
                 STA     BEATS
                 LDA     #3
                 STA     MSCALE
@@ -628,7 +636,10 @@ NOTE1L:         .byte   4              ; this note's
 OCTAVE:         .byte   4              ; O
 
 .data
-FTCB:           .byte   FT_COUNT, 0, 0, 0, 0 ; function 80's FT_COUNT block (console mode's ms)
+; FTCB: function 80's FT_COUNT block (console mode's ms). OO-1 (7g): the
+; block form fills +1-8 (the ms, then the frames), so 9 bytes: 7f's 5 let
+; the frames run over the 4 bytes after it (since 7g p7/com.s's, its port).
+FTCB:           .byte   FT_COUNT, 0, 0, 0, 0, 0, 0, 0, 0
 
 .segment "BRAM"
 ; DONOTE's

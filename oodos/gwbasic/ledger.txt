@@ -946,7 +946,7 @@ GIOKYB.ASM KYBINI -> OEM res/oem.s KYBINI
 GIOKYB.ASM PKQUE -> OEM res/oem.s PKQUE
 GIOKYB.ASM CHSNS -> OEM res/oem.s CHSNS
 GIOKYB.ASM INKEY -> OEM res/oem.s INKEY # one-byte keys, and in screen mode the PC's two-byte keys (0 and a scan code)
-GWSTS.ASM CHKINT -> OEM res/oem.s CHKINT # POLKEY once in 16 statements; POLCOM later 7g (ON COM deferred, 7f's answer 24), POLPEN dropped (no pen), POLSTR as P7's STREV
+GWSTS.ASM CHKINT -> OEM res/oem.s CHKINT # POLKEY once in 16 statements; POLCOM as the home block's HPOLL (7g: NEWSTT's poll, res/gwmain.s TRPOLL), POLPEN dropped (no pen), POLSTR as P7's STREV
 GWSTS.ASM SNDINI -> p7/sound.s SNDINI # INITRP's far call (CLEARC), and SYSTEM's; OO-1: the driver quit (the owner's answer 5)
 GWSTS.ASM SNDRST -> p7/sound.s SNDRST # the resident ITSCTC's far call, and SOUND x,0's: MU_STOP of voice 0
 GENGRP.ASM GRPRST -> p5/gengrp.s GRPRST # the resident CLEARC far calls it in screen mode (7e1); DRAW's scale and angle (DRWSCL, DRWANG) and TA's state (DRWTA, OO-1) cleared, P5's since 7e2
@@ -969,7 +969,7 @@ GWSTS.ASM POLSTR -> OEM p7/event.s STREV # 7f: on each EK_CTL event, not polled:
 GWSTS.ASM EOSCH1 -> p3/gwsts.s EOSCH1 # EOSCHK's DECW before it in P3 too (its line above: DELETE's, P2's inline)
 GWSTS.ASM EVADR -> p3/gwsts.s EVADR # 16 bits, as the 8086's AX
 GWSTS.ASM EVSET -> p3/gwsts.s EVSET
-GIOCOM.ASM POLCOM -> later 7g: ON COM(n)'s trap deferred (the owner, 2026-11-21, 7f's answer 24) until OODOS gives AUX: an interrupt-filled receive buffer (phase 7's question 12 reopened); COM(n) ON/OFF/STOP set the flag, nothing raises it
+GIOCOM.ASM POLCOM -> OEM p8/home.s HPOLL # 7g: far called by NEWSTT's poll when the ports' receive counts (EV_RXCNT, EV_RXCNT2) or COMARM move; a trap when bytes come in (the manual's edge, not the source's level: the plan's question 2)
 GIO86.ASM PTRDSP -> p4/gio86.s PTRDSP # a file's (FLUSHR's); the console's and LPT1's are the OEM's OUTDO
 GIO86.ASM PTRGPS -> OEM res/oem.s CRDONZ # the device's column
 GIO86.ASM TBLDSP -> OEM res/oem.s FINLPT # LPT1's column
@@ -1018,7 +1018,7 @@ GWMAIN.ASM NXTLOK -> p8/gwmain.s NXTLOK
 GWMAIN.ASM DECNXT -> p8/gwmain.s DECNXT
 GWMAIN.ASM TRMNXT -> p8/gwmain.s TRMNXT
 GWMAIN.ASM GOSUB -> res/gwmain.s GOSUB
-GWMAIN.ASM GOSUB2 -> res/gwmain.s GOSUB2 # reached from the poll (TRPOLL) when GOTRP returns C set; the entry made by GOSPSH, GOSUB's too
+GWMAIN.ASM GOSUB2 -> p3/bimisc.s GOSUB2 # OO-1, 7g: P3's, at GOTRP's end (the resident poll's room for ON COM's gate); the poll jumps to GONE4 when GOTRP returns C set; the entry made by GOSPSH, GOSUB's too
 GWMAIN.ASM RETURN -> p8/gwmain.s RETURN
 GWMAIN.ASM RTRNOK -> p8/gwmain.s RTRNOK # SAVSTK left past the token, as the 8086's
 GWMAIN.ASM NOTEVT -> p8/gwmain.s NOTEVT # an event's entry first: P3's RTNTRP (the F_TRPO test, RSTTRP; the flag is in P3)
@@ -1123,7 +1123,7 @@ GIO86.ASM PTRWDL -> p1/gio86.s PTRWDC
 GIO86.ASM PTRWID -> p1/gio86.s PTRWDC # LINLEN (the console's, LPT1's); a disk file's, 255 (OO-1: F_WID never changes)
 GIO86.ASM PTRWD1 -> p1/gio86.s PTRWDC
 GIO86.ASM ADRGET -> p1/gio86.s ADRGET
-BIMISC.ASM GOTRP -> p3/bimisc.s GOTRP # an entry: C set back for a trap taken, and the resident poll jumps to GOSUB2 (the far call rule)
+BIMISC.ASM GOTRP -> p3/bimisc.s GOTRP # an entry: C set back for a trap taken, its entry made (GOSUB2, 7g), and the resident poll jumps to GONE4 (the far call rule)
 BIMISC.ASM RSTTRP -> p3/bimisc.s RSTTRP # RETURN's, through p3/gwmain.s RTNTRP
 BIMISC.ASM ISLET -> res/biptrg.s PTRGT2 # inline: a letter, or Syntax error
 GWEVAL.ASM GETYPR -> res/math1.s GETYP # MATH1.ASM's $GETYP, the same code
@@ -1297,7 +1297,7 @@ GIOLPT.ASM LPOS -> p4/giolpt.s LPOSP # its resident stub res/far4.s LPOS (FUNDSP
 BIPRTU.ASM FCERR3 -> res/gwmain.s FCERR # 7f: PENF's FCERR3, which the ledger finds by its first definition, BIPRTU.ASM's: a JMP FCERR either way
 GWSTS.ASM FCERRI -> res/gwmain.s FCERR # ONESUB's and STRIGF's: CONINT's own Illegal function call
 GWSTS.ASM ONESUB -> res/gweval.s CONINT # 7f: PENF's (and STRIGF's, STICKF's): CONINT on the FAC FUNDSP's call evaluated
-GWSTS.ASM COMTRP -> later 7g: POLCOM's (ON COM deferred, 7f's answer 24)
+GWSTS.ASM COMTRP -> OEM p8/home.s HPOLL # 7g: EVTRP with COMOFF + n, from the poll
 GWSTS.ASM PENF -> p7/event.s JOYFP # PEN(0) TSTCEV; RDPEN the OEM's: no pen, 0 (the owner's answer 1 to the 7e4 plan); ONESUB as CONINT
 GWSTS.ASM STICKF -> p7/event.s JOYSS # RDSTIK the OEM's, on EV_CTL (0-255: the OEM table's); STICK(0) latches both sticks; console mode Advanced Feature (the owner's answer 4)
 GWSTS.ASM STRIGF -> p7/event.s STRIGF # RDTRIG the OEM's: an even n STREV's latch (cleared), an odd n EC_BITS now; a press that a trap took isn't latched (the manual's p. 333, the owner's answer 24 item 4), where the source tests and clears the request
@@ -1543,7 +1543,7 @@ BIMISC.ASM INITP0 -> p3/bimisc.s INITP0
 BIMISC.ASM GOTRPL -> p3/bimisc.s GOTRPL
 BIMISC.ASM GOTRP1 -> p3/bimisc.s GOTRP1
 BIMISC.ASM GOTRPX -> p3/bimisc.s GOTRPX
-BIMISC.ASM GOTRP2 -> p3/bimisc.s GOTRP2 # DX and CX back with C set for the poll's GOSUB2 (the 8086's stack shuffle and JMP)
+BIMISC.ASM GOTRP2 -> p3/bimisc.s GOTRP2 # DX and CX set, then GOSUB2 (7g: here) and C set for the poll (the 8086's stack shuffle and JMP)
 GWSTS.ASM SEVSTT -> p3/gwsts.s SEVSTT # an entry (KEYSTT, COMS, STRIGS: 7c, 7f); JGE kept signed
 GWSTS.ASM SEVST1 -> p3/gwsts.s SEVST1
 GWSTS.ASM SEVST2 -> p3/gwsts.s SEVST2
@@ -1760,7 +1760,7 @@ FIVEO.ASM DNCMDS -> p8/chain.s DNCMDS
 FIVEO.ASM DNCMDA -> p8/chain.s DNCMDA
 FIVEO.ASM DNCCLS -> p8/chain.s DNCCLS # NTMDLT's JMP OKGETM and JMP CHNENT, and SAVFRE's store, in P4's p4/fiveo.s CHNSTP (a far call, F3's M4)
 # 7c: LPRINT and COM1: the devices as files (block P4: GIOTBL.ASM's table, GIOLPT.ASM, GIOCOM.ASM, GIOSCN.ASM,
-# GIOKYB.ASM, GIOCON.ASM; the OEM's COM routines on AUX:, p4/oem.s; COM and LCOPY in P3, their stubs in the home block)
+# GIOKYB.ASM, GIOCON.ASM; the OEM's COM routines on AUX:, p4/oem.s (P7's p7/com.s since 7g's M7); COM and LCOPY in P3, their stubs in the home block)
 GIOTBL.ASM _DVTBL -> p4/giotbl.s DEVTBL
 GIOTBL.ASM _DVPTR -> p4/giotbl.s DVPTR # OO-1: each entry the device's jump (DSKJ ...), which indexes its table; LPT2, LPT3, COM2 0
 GIOTBL.ASM _DVINI -> p4/giotbl.s DVINI # OO-1: LPT2's, LPT3's and COM2's RETs (no DCB)
@@ -1774,9 +1774,9 @@ GIOLPT.ASM GLPDCB -> dropped: OO-1, LPT1's DCB alone (LINLEN+1, LPTPOS, LPCRF: r
 GIOCOM.ASM COMDSP -> p4/giocom.s COMDSP
 GIOCOM.ASM COMINI -> p4/giocom.s COMINI
 GIOCOM.ASM COMTRM -> p4/giocom.s COMSCW # a RET
-GIOCOM.ASM POLCM1 -> later 7g: POLCOM's (ON COM deferred, 7f's answer 24)
-GIOCOM.ASM GCOMSZ -> p4/giocom.s GCOMSZ # STACOM the OEM's (p4/oem.s): AUX:'s status, function 7
-GIOCOM.ASM CKCMER -> p4/giocom.s CKCMER # COMOPN in its routine: INICOM the OEM's (p4/oem.s); OO-1: the speed and the rest kept, not set (the owner, 2026-11-14)
+GIOCOM.ASM POLCM1 -> OEM p8/home.s HPOLL # 7g: a port's count against its last, the file open (COMARM's CA_OPEN: POLCM1's FDB test)
+GIOCOM.ASM GCOMSZ -> p4/giocom.s GCOMSZ # STACOM the OEM's (p7/com.s, far called: 7g's M7): AUX:'s status, function 7
+GIOCOM.ASM CKCMER -> p4/giocom.s CKCMER # COMOPN in its routine: INICOM the OEM's (p7/com.s, far called, the DCB's options in the zero page: 7g's M7); OO-1: the speed and the rest kept, not set (the owner, 2026-11-14)
 GIOCOM.ASM PCOMOP -> p4/giocom.s PCOMOP # LPARM's options in its routine
 GIOCOM.ASM LPTRYS -> p4/giocom.s LPTRYS # LPRBIN, LPRASC, TSTCOD in its routine
 GIOCOM.ASM SYNPRM -> p4/giocom.s SYNPRM # CHKPRM (unused) left out
@@ -1787,8 +1787,8 @@ GIOCOM.ASM VALGET -> p4/giocom.s VALGET # COMEOF in its routine
 GIOCOM.ASM COMLOC -> p4/giocom.s COMLOC # COMLOF, COMCLS, COMSWD, COMRND in its routine; OO-1: COMRND's count 1 to FD_SIZ (Bad record number), never past the FIELD buffer
 GIOCOM.ASM COMSIN -> p4/giocom.s COMSIN # COMSOT, CMOUT1 in its routine; RECCOM the OEM's: functions 7 and 3
 GIOCOM.ASM CMROUT -> p4/giocom.s CMROUT # COMGPS, COMGWD, COMSCW, COMGCW in its routine; SNDCOM the OEM's: function 4
-GIOCOM.ASM GCMDCB -> dropped: OO-1, COM1's DCB alone (CM1DCB); COM2 has no driver
-GIOCOM.ASM GCMUID -> dropped: OO-1, the unit 0 (COM1's) alone
+GIOCOM.ASM GCMDCB -> p4/giocom.s GCMDCB # OO-1 (7g): unit A's DCB swapped into CM1DCB's place (CM2SAV the other's), called by the dispatch (p4/giotbl.s COMJ, COM2J)
+GIOCOM.ASM GCMUID -> dropped: OO-1, the unit given by DVPTR's jump (p4/giotbl.s COMJ 0, COM2J 1)
 GIOCON.ASM CONDSP -> p4/giocon.s CONDSP # CONOPN, CONGPS in its routine
 GIOCON.ASM _RET -> p4/giocon.s CONRET # CONGWD in its routine
 GIOCON.ASM CONSOT -> p4/giocon.s CONSOT # C_DCIO: function 6; OO-1: $FD-$FF not sent (function 6's requests)
@@ -1817,7 +1817,7 @@ GIOCOM.ASM LPRBIN -> p4/giocom.s LPRBIN
 GIOCOM.ASM PARIFN -> p4/giocom.s PARIFN
 GIOCOM.ASM LPARM -> p4/giocom.s LPARM
 GIOCOM.ASM GETPRX -> p4/giocom.s GETPRX
-GWSTS.ASM TRMCOM -> p8/far6.s SCNINT # SCNINT's (P6's until 7e5's M6); GIOCOM.ASM's TRMCOM is another, the OEM's COM end (an EXTRN): p4/oem.s TRMCOM
+GWSTS.ASM TRMCOM -> p8/far6.s SCNINT # SCNINT's (P6's until 7e5's M6); GIOCOM.ASM's TRMCOM is another, the OEM's COM end (an EXTRN): p7/com.s TRMCOM (p4/oem.s's until 7g's M7)
 GWSTS.ASM TKEYOF -> dropped: SCNTRM's key line off at SYSTEM; the warm boot shows the console's screen again
 # 7d1: the text screen (block P6: SCNDRV.ASM's driver and editor, SCNEDT.ASM's INLIN, the OEM's text routines
 # on the card's port with a row cache, the keyboard from the event queue; hw/oodos.md, 7d1 as built)

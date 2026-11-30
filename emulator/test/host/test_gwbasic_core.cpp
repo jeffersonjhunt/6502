@@ -1125,7 +1125,7 @@ TEST(graphics_are_advanced_feature_in_console_mode)
 // Advanced Feature, each before its arguments (the stubs' SCRMOD test, as the graphics'): SOUND, PLAY, PLAY(n), PLAY
 // ON/STOP, STRIG(n) ON, STRIG ON, KEY(n) ON and KEY 15-20's definitions, STICK, STRIG; and the ones that don't need it work as in screen
 // mode: BEEP (function 82's SN_BEEP, 800 Hz 250 ms, its block watched: nothing printed), PEN, ON COM(1) and COM(1) ON, TIMER, DATE$, TIME$ and
-// ON TIMER (the 2nd GOSUB after 1-3 s, by FT_COUNT's ms: console mode opens no event area). Guards a statement in console mode
+// ON TIMER (the 2nd GOSUB after 1-3 s, by FT_COUNT's ms; since 7g console mode opens a layout 1 event area, for ON COM). Guards a statement in console mode
 // waiting on events that never come. Seen failing with SOUND's stub without its SCRMOD test (the driver started,
 // the note queued and MF's wait run to the clock).
 TEST(console_mode_keeps_its_guard)

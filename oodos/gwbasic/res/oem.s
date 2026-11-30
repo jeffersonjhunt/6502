@@ -57,7 +57,7 @@
 .export POLKEY, CHKINT, CHSNS, KYBINI, INKEY, SYSTEM, SYSTME, OLDMOD, FARMISS
 .export TIMHK, TIMN, TIMCNT, TIMREQ, TIMON
 .export RUNBUF, FILOPN, FREFDB, FILWID, FILDVC, LPCRF, KYBQIN, KYBQOUT, LSTCHR, SCRMOD
-.export PKQUE, EVAREA, TXBUF, TXLEN, F_SPOS, TXSYNC, STRTAB, GFLG
+.export PKQUE, EVAREA, TXBUF, TXLEN, F_SPOS, TXSYNC, STRTAB, GFLG, COMARM
 .import STROUT, CHRGTR, STRIN1, SETSTR, DSEGZ, STOPRG, CLSALL, STRINI, PUTNEW, DSCTMP, NOTSPK, SNGFLT
 
         OODOS_HEADER
@@ -761,6 +761,9 @@ SCRMOD:         .byte   0
 ; window and P3's CIRCLE test it, so no block reads another's RAM. In LOWRAM,
 ; since P5 writes it.
 GFLG:           .byte   0
+; 7g: COMARM (gwbasic.inc): the COM files open and their counts to take
+; afresh, for NEWSTT's poll; P3, P4 and P8 write it, P7 reads it.
+COMARM:         .byte   0
 .ifndef FLAT
 ; 7d1's: the event area (layout 2, 256 bytes: 16 slots), which P5's GXSTRT
 ; opens in screen mode (FT_OPEN, then GX_INIT with it); OUTDO's run for the
