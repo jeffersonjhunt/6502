@@ -58,11 +58,14 @@ must print instead: its first line, `# why`, says why, the rest is the text, lin
 Where the port follows the IBM BASIC Reference 3.0 (the owner's spec, 2026-11-19) and PC-BASIC doesn't, `NAME.differ`
 is the manual's: `e_od`, `optdd`, `optdd2`, `d_e75` (and `oodos/gwbasic/test/programs/`'s `e_dd`, `e_dd2`): the
 error messages in Appendix A's wording ("Out of data", "Duplicate definition", "Path/file access error"; the IBM spec's
-fix-up, G15), where PC-BASIC prints the 1983 source's; and `renum`, `renumu2`: RENUM's "Undefined line number 999 in
-160" (p. 293; 7g's G6, F9, the owner's answer 4), where PC-BASIC and the source say "Undefined line". `e_fn` agrees with PC-BASIC now ("FOR without NEXT"), and so do
+fix-up, G15), where PC-BASIC prints the 1983 source's; and `renum` and `renumu2`: RENUM's message for a line that
+isn't there in the manual's words (p. 293; 7g's G6, F9, the owner's answer 4), "Undefined line number 999 in 160"
+and "Undefined line number 30 in 10", where PC-BASIC and the source say "Undefined line". `e_fn` agrees with
+PC-BASIC now ("FOR without NEXT"), and so do
 `spk_rnd1`, `spk_rnd3` (0 MOD 0 is Division by zero: the manual's A-8, a default of the fix-up), `pufc3` (24 digits
-without the point, p. 272), `randomov` (RANDOMIZE 40000 is taken, p. 286), `renumu2` (RENUM changes the reference
-itself, p. 293) and `l_text` (RUN name enters a last line with no CR, p. 306): their `.differ`s are gone. `f_input`
+without the point, p. 272), `randomov` (RANDOMIZE 40000 is taken, p. 286) and `l_text` (RUN name enters a last line
+with no CR, p. 306): their `.differ`s are gone. (`renumu2`'s went too, when RENUM's change of the reference itself,
+p. 293, matched PC-BASIC; 7g gave it one again, for the message alone.) `f_input`
 and `f_write` have the manual's (pp. 133-134: an LF ends INPUT #'s item, and leading spaces, CRs and LFs are passed
 over: review round 1, F1), where PC-BASIC reads a leading LF or an empty line as an empty item.
 
