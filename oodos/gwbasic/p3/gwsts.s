@@ -40,7 +40,7 @@
 .export VARPT2P
 .export SEVSTT, SET1EV, SEVALL, EVSET, EVADR, ONGOTP, SETGSB, EVTRP, EVCLR, TSTCEV, SETEV1
 .export EOSCHK, EOSCH1, TRPTBL, COMSP, LCOPYP
-.import CHRGTR, SYNCHR, PTRGTN, STRINI, PUTNEW, FCERR, SNERR, GETBYT, ADVERR, SCRMOD, FRMEVL
+.import CHRGTR, SYNCHR, PTRGTN, STRINI, PUTNEW, FCERR, SNERR, GETBYT, ADVERR, SCRMOD, FRMEVL, COMARM
 .import ONTRP, OFFTRP, STPTRP, REQTRP, FRETRP
 
 .code
@@ -447,13 +447,42 @@ TSTEVX:         STX     RBL
 
 ; COMSP: COMS, COM(n) ON, OFF or STOP: SEVSTT for the COM class (NMCOMT
 ; events from COMOFF), TXTPTR at the "(". The trap's flag is set as the
-; source sets it; ON COM(n)'s trap from a byte waiting (POLCOM) is deferred
-; until AUX: has a receive buffer (7f's answer 24).
-COMSP:          LDA     #NMCOMT
-                STA     RCL
-                LDA     #COMOFF
-                STA     RCH
-                JMP     SEVSTT
+; source sets it. OO-1 (7g, ON COM(n): the home block's HPOLL): a port whose
+; trap goes from OFF to ON has its count taken afresh at the next poll
+; (COMARM's CA_FRESH and CA_LOOK), so bytes that came while it was off are
+; forgotten (the manual's p. 198); from STOP it isn't (7g's review r1, R13:
+; the poll kept its count, and STOP remembers).
+COMSP:          LDY     TRPTBL + 3 * (COMOFF + 1) ; the flags before (A, the
+                PHY                    ; character, kept for SEVSTT's SYNCHR)
+                LDY     TRPTBL + 3 * COMOFF
+                PHY
+.assert NMCOMT = 2, error, "COMSP: two ports"
+                LDY     #NMCOMT
+                STY     RCL
+                LDY     #COMOFF
+                STY     RCH
+                JSR     SEVSTT
+                LDX     #0             ; COM1, then COM2
+                LDY     #CA_FRESH | CA_LOOK
+@p:             PLA
+                AND     #T_ON
+                BNE     @n             ; on before: no change of count
+                LDA     TRPTBL + 3 * COMOFF,X
+                AND     #T_ON
+                BEQ     @n             ; not on now
+                TYA
+                TSB     COMARM
+@n:             TYA                    ; the next port's bit
+                AND     #$FF - CA_LOOK
+                ASL     A
+                ORA     #CA_LOOK
+                TAY
+                INX
+                INX
+                INX
+                CPX     #3 * NMCOMT
+                BNE     @p
+                RTS
 
 ; LCOPYP: LCOPYS, LCOPY [n]: n 0 if not given (a byte, GETBYT), and the
 ; statement's end; then LCPY, the OEM's copy of the screen to the printer:

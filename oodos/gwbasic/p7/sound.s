@@ -73,7 +73,7 @@
 .export BEATS, MSCALE, MMODE, NOTELN, NOTE1L, OCTAVE, NOTEHZ, NOTEU, DOSND, DRVON
 .export PLYST, BLKNEW, FLUSH, GWCNT, TH0
 .import FCERR, SNERR, ADVERR, GETIN2, SYNCHR, FRMEVL, CHRGTR, FRCSNG, FMULS, CHKINT
-.import SCRMOD, EVAREA, TIMON, TIMOFP, PLYN
+.import SCRMOD, EVAREA, TIMON, TIMOFP, PLYN, COMRST
 .include "oolib.inc"
 
 .exportzp MUP                          ; mu.s's (lib/zpmu.s's), at gwbasic.inc's address
@@ -84,7 +84,8 @@
 
 ; SNDINI: BEATS 120, MSCALE 3 (MN), MMODE 0 (MF), NOTELN and NOTE1L 4,
 ; OCTAVE 4; then the sound off (SNDRST's) and, OO-1, music quit.
-SNDINI:         LDA     #120
+SNDINI:         JSR     COMRST         ; 7g: an OPEN ^C broke off, put back (R3)
+                LDA     #120
                 STA     BEATS
                 LDA     #3
                 STA     MSCALE

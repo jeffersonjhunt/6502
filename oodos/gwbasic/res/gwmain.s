@@ -54,13 +54,15 @@
 .export USERR, ERESET, ERRESM, BAKSP, PRGEND, RUN, ENDPRG, FTSITE
 .export DOT, OLDLIN, OLDTXT, ERRTXT, ONEFLG, INITFG, REDDY, ONE
 .export GOSUB, NXTLIN, FVALSV, FORVAR, ENDFOR, FORFLG, FORCNT, SCNERR, RTNTXT
-.export NEWST1, GOSUB2, TRPON, TRPTST, CURLIN ; (the zero page ones for the label file: the tests)
+.export NEWST1, GOSPSH, TRPON, TRPTST, CURLIN ; (the zero page ones for the label file: the tests)
+.import COMARM, EVAREA
 .export LETCN2, INPCOM, LETCN4, DATSNE, DATLIN
 .import NUMCON, OUTDO, NEWSTX, ISMID, LRUN, GOGON4, GOREADY
 .ifdef FLAT
-.import STMDSP
+.import STMDSP, HSUM
 .else
 STMDSP          = HOMTAB               ; the home block's (p8/home.s), in W3
+HSUM            = HOMSUM               ; 7g: and its poll's sum
 .endif
 .import CHKINT, INEG2, SYNCHR, FRMEVL, PTRGET, DOCNVF, VMOVE, VSIGN
 .import LETSTR, ISLET2, GETIN2, DEFTBL, SPOP, STKERR, CRDONZ, FINLPT
@@ -101,32 +103,34 @@ GONLET:         JMP     LET
 ; tests ONGSBF each statement. Here NEWSTT tests TRPON alone (gwbasic.inc:
 ; nonzero while any trap is on, which P3 keeps), and only then comes here:
 ; the sources polled, then ONGSBF's test (which can be nonzero only while a
-; trap is on) and GOTRP (P3). GOTRP returns C set for a trap taken (the far
-; call rule: the 8086's GOTRP jumps to GOSUB2 itself), and the poll goes on
-; into GOSUB2; else back to NEWST1. The sources' polls are 7d-7f's; until
-; then TRPTST, the test-only trigger, stands in their place (p3/trptst.s),
-; and goes when they come.
-TRPOLL:         LDA     TRPTST         ; test only: a trigger (7d-7f: the sources' polls)
+; trap is on) and GOTRP (P3). GOTRP returns C set for a trap taken, its
+; entry made (GOSUB2's work, P3's since 7g: the far call rule, the 8086's
+; GOTRP jumping to GOSUB2 itself), and the poll goes on at GONE4; else back
+; to NEWST1. Most sources are polled elsewhere (7d-7f: the keys, the sticks
+; and PLAY in EVPOLL, TIMER by its tick hook); TRPTST, the test-only
+; trigger, stands in for any (p3/trptst.s).
+; 7g (G1, ON COM(n): the plan's R1): the poll's own source is the serial
+; ports' receive counts (the event area's EV_RXCNT, EV_RXCNT2). While the
+; trigger is clear and no COM file is open (COMARM 0) the poll costs 4
+; cycles more than 7f's; else their sum with COMARM and TRPTST, against the
+; home block's at its last poll (HSUM, in W3 as NEWSTT runs, read as GONE2
+; reads STMDSP), and a far call to its HPOLL only on a change, or with
+; COMARM's look bit (or the trigger's ops) in bit 7. HPOLL asks COM(n)'s
+; trap for each port whose count moved, and makes HSUM again.
+TRPOLL:         LDA     TRPTST         ; test only: a trigger
+                ORA     COMARM         ; 7g: or a COM file open
                 BEQ     TRPOL1
-                FJSR    TRPTSP
+                BMI     TRPOLH         ; COMARM's look bit (or the trigger's)
+                CLC
+                ADC     EVAREA + EV_RXCNT
+                ADC     EVAREA + EV_RXCNT2
+                CMP     HSUM           ; as HPOLL left it: nothing new?
+                BEQ     TRPOL1
+TRPOLH:         FJSR    HPOLL
 TRPOL1:         LDA     ONGSBF         ; NEWSTT's own test: an event's GOSUB?
                 BEQ     NEWST1
-                FJSR    GOTRP          ; possible ON GOSUB
+                FJSR    GOTRP          ; possible ON GOSUB, its entry made
                 BCC     NEWST1         ; none taken
-; GOSUB2 (GWMAIN.ASM 2073): the entry for an event's GOSUB, DX the line's
-; pointer (its link), CX the trap's flag address (P3's, which RETURN hands
-; back to P3: RTNTRP), and TXTPTR the text where NEWSTT was; then the line
-; run from its start (GONE4), SAVTXT just before it.
-GOSUB2:         JSR     GOSPSH         ; the entry: text, CURLIN, CX, GOSUB
-                LDA     RDL            ; HL: the subroutine's text
-                STA     TXTPTR
-                SEC                    ; SAVTXT one before it (NEWSTT's INX)
-                SBC     #1
-                STA     SAVTXT
-                LDA     RDH
-                STA     TXTPTR+1
-                SBC     #0
-                STA     SAVTXT+1
                 JMP     GONE4          ; continue with the subroutine
 
 NEWSTT:         LDA     TRPON          ; OO-1: any trap on? (5 cycles, none)
@@ -654,7 +658,8 @@ SKPMRF:         JSR     DATA
 
 ; GOSUB line: the entry (CURLIN, and the text after the line number, for
 ; RETURN; no event's flag, CX 0), then GOTO's search. GOSPSH makes the entry
-; from CX and TXTPTR, for GOSUB and for an event's GOSUB (GOSUB2, above).
+; from CX and TXTPTR, for GOSUB and for an event's GOSUB (GOSUB2, P3's since
+; 7g: p3/bimisc.s).
 GOSUB:          LDA     #3
                 JSR     GETSTK
                 JSR     LINGET

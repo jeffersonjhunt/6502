@@ -2,7 +2,7 @@
  * @file test_gwbasic_sound.cpp
  * @brief GW-BASIC's sound, input and events, phase 7f (hw/oodos.md, "The plan, phase 7": block P7): SOUND, BEEP,
  *        PLAY and its traps on sound card revision 3's music sequencer and tone generator, TIMER and ON TIMER, DATE$ and TIME$, STICK, STRIG and their
- *        traps, ON KEY(n) and KEY 15-20, PEN (ON COM(n)'s trap deferred: 7f's answer 24); run from OODOS's CCP on backplane.machine.
+ *        traps, ON KEY(n) and KEY 15-20, PEN (ON COM(n)'s trap: test_gwbasic_com, 7g); run from OODOS's CCP on backplane.machine.
  * @copyright Copyright (c) 2024-2026 Jefferson J. Hunt (MIT)
  *
  * As test_gwbasic_screen does: oodos/gwbasic's Makefile builds GWBASIC.COM and GWBASIC.OVL into the build tree

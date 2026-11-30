@@ -46,7 +46,7 @@
 .export COMDSP, COMINI
 .import DERBFM, DERIFN, DERFAO, DERBRN, INIFDB, SCDBIN, DEVBIN, DEVBOT, FILOPT
 .import CRIFEL, UPDPOS, CRDL, CRDH, BXVEC, INCHSI, BCHRSI, GETDAT, FILMOD
-.import MAKINT, POLKEY, ERROR
+.import MAKINT, POLKEY, ERROR, COMARM
 
 ; The DCB's _CMFLG bits.
 CMBIN           = $01                  ; binary (no ASC option)
@@ -200,6 +200,11 @@ NTRND:          LDA     FDBP           ; the DCB's FDB
                 STA     CMFDB
                 LDA     FDBP+1
                 STA     CMFDB+1
+                LDA     #CA_OPEN | CA_FRESH | CA_LOOK ; OO-1 (7g): open, for ON
+                LDX     CMDEV          ; COM(n)'s poll, its count afresh
+                BEQ     :+
+                LDA     #2 * (CA_OPEN | CA_FRESH) | CA_LOOK
+:               TSB     COMARM
                 LDA     CMFLG
                 AND     #CMBIN
                 BEQ     CMOPNX         ; ASCII
@@ -515,6 +520,11 @@ COMLOF:         JSR     COMLOC
 ; error not looked at); then TRMCOM and its error.
 COMCLS:         STZ     CMFDB
                 STZ     CMFDB+1
+                LDA     #CA_OPEN       ; OO-1 (7g): no longer open, for ON
+                LDX     CMDEV          ; COM(n)'s poll
+                BEQ     :+
+                ASL     A
+:               TRB     COMARM
                 LDY     #F_CODE
                 LDA     (FDBP),Y
                 CMP     #FC_BIN

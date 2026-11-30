@@ -31,7 +31,9 @@
 ;@entry HGONE4
 ;@entry HFINI
 ;@entry ERDEVP
-.export HREADY, HGONE4, HFINI, ERDEVP
+;@entry HPOLL
+.export HREADY, HGONE4, HFINI, ERDEVP, HPOLL, HSUM
+.import COMARM, EVAREA
 .import TOPS, GONE4, READY, FINIH, CHRGTR, MAKINT, DSEGZ, STRINI, PUTNEW, DSCTMP
 .import ENDST, GOTO, IFS, LET, REM, DATA, ELSES, PRINT, SNERR
 .import RUN, STOP, LIST, LLIST, SCRATH, CONT, TON, TOFF, DELETE, ADVERR
@@ -146,7 +148,59 @@ PMAPH:          BIT     SCRMOD
                 JMP     CHRGTR
 PMFC:           JMP     FCERR
 
+; HPOLL (OO-1, 7g: ON COM(n), the source's POLCOM and POLCM1 on the OO-1's
+; ring; the plan's G1d, question 2, the owner's "as recommended"): NEWSTT's
+; poll far calls it when TRPTST, COMARM and the ports' receive counts no
+; longer sum to HSUM, or with COMARM's look bit. The test trigger first
+; (P3's TRPTSP); then each port: its count (EV_RXCNT, EV_RXCNT2) taken
+; afresh after OPEN or COM(n) OFF to ON (CA_FRESH), kept in step while no
+; file is open (POLCM1's test of the FDB), else, if it moved since the last
+; poll, COM(n)'s trap asked (P3's EVTRP: on, a GOSUB; stopped, remembered;
+; off, nothing). So a trap comes when bytes come in (the manual's p. 198:
+; the edge, not the source's level, which traps while any wait); a burst of
+; exactly 256 between two polls is missed (7g's review r1, R18). Then
+; COMARM's fresh and look bits cleared, and HSUM made as the poll makes its
+; sum.
+HPOLL:          LDA     TRPTST         ; test only: the trigger (p3/trptst.s)
+                BEQ     :+
+                FJSR    TRPTSP
+:               LDX     #1             ; COM2, then COM1
+@p:             LDA     EVAREA + EV_RXCNT,X
+                TAY
+                LDA     COMARM
+                AND     HFRESH,X
+                BNE     @k             ; taken afresh
+                LDA     COMARM
+                AND     HOPEN,X
+                BEQ     @k             ; no file open: kept in step
+                TYA
+                CMP     RXLAST,X
+                BEQ     @n             ; nothing new
+                STA     RXLAST,X
+                PHX
+                TXA
+                CLC
+                ADC     #COMOFF
+                FJSR    EVTRP          ; COM(n+1)'s trap asked
+                PLX
+                BRA     @n
+@k:             TYA
+                STA     RXLAST,X
+@n:             DEX
+                BPL     @p
+                LDA     COMARM         ; the fresh and look bits done
+                AND     #CA_OPEN * 3
+                STA     COMARM
+                ORA     TRPTST         ; the poll's sum, as it takes it
+                CLC
+                ADC     RXLAST
+                ADC     RXLAST+1
+                STA     HSUM
+                RTS
+
 .rodata
+HFRESH:         .byte   CA_FRESH, CA_FRESH * 2
+HOPEN:          .byte   CA_OPEN, CA_OPEN * 2
 ERDSCB:         .byte   $51, 0, 0, 0   ; function 49: get SCB $51, the drive of the last physical error
 
 .segment "HOMTAB"
@@ -283,3 +337,12 @@ STMDSX:         S       FILES          ; FILES
                 S       LCOPY          ; LCOPY (p8/far3.s)
                 S       ADVERR         ; CALLS
 .assert * - STMDSX = 2 * NUMSTX, error, "STMDSX: one entry an extended statement"
+; HSUM (7g): the poll's sum at HPOLL's last (above), right after STMDSX, so
+; the resident NEWSTT reads it in W3 (gwbasic.inc's HOMSUM).
+.ifndef FLAT
+.assert * = HOMSUM, lderror, "HSUM isn't at HOMSUM (gwbasic.inc)"
+.endif
+HSUM:           .byte   0
+
+.segment "BRAM"
+RXLAST:         .res    2              ; 7g: each port's count at the last poll

@@ -17,6 +17,7 @@
 
 #include "harness.h"
 #include "oodos_rig.h"
+#include "gw_timing.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -643,6 +644,237 @@ TEST(rs_with_cs_and_cts_dropped_while_printing_is_a_device_timeout)
     press(r, usage('X').first);
     REQUIRE(until_row(r, "E 24", ms(2000)) >= 0);
     CHECK(screen(r).find("SENT") == std::string::npos);
+}
+
+// ON COM(n) (the manual's pp. 198-199; 7g's plan, G1d, question 2 "as recommended"): with COM(1) ON and its file
+// open, a trap each time bytes come in, at the next statement (NEWSTT's poll: the receive count, EV_RXCNT, against
+// its last), the routine reading what came. Guards a terminal program's ON COM handler never running. Seen failing
+// with the resident poll's ORA COMARM left out (no trap ever) and with HPOLL's EVTRP left out.
+TEST(on_com_traps_when_bytes_come_in)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    REQUIRE(start(r, "m:gwbasic m:t",
+                  {{"T", {"10 OPEN \"COM1:9600,N,8\" AS #1", "20 ON COM(1) GOSUB 100:COM(1) ON", "30 PRINT \"OPEN\"",
+                          "40 GOTO 40", "100 N=N+1:A$=INPUT$(LOC(1),#1):PRINT \"QT\";N;A$:RETURN"}}},
+                  "OPEN") >= 0);
+    r.run(ms(100));
+    CHECK(screen(r).find("QT") == std::string::npos); // nothing came: no trap
+    r.com(0).send_paced("ab");
+    REQUIRE(until_row(r, "QT 1 ab") >= 0);
+    r.run(ms(100));
+    r.com(0).send_paced("cd");
+    REQUIRE(until_row(r, "QT 2 cd") >= 0);
+}
+
+// COM(n) STOP after ON (p. 198): no trap while stopped, but bytes that come are remembered, so COM(n) ON traps at once
+// (from OFF, STOP turns nothing on: the source's STPTRP, as KEY(n) and the rest).
+// COM(n) OFF: nothing remembered, so bytes that came while it was off make no trap at COM(n) ON (the count taken
+// afresh as it goes from OFF to ON: CA_FRESH, review r1's R13), and the next bytes do. Guards a program's handler
+// called for stale input, or never called for input it was waiting on. Seen failing with HPOLL's fresh test left
+// out (a trap at ON after OFF).
+TEST(com_stop_remembers_and_com_off_forgets)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    std::map<std::string, std::vector<std::string>> progs;
+    progs["S"] = {"10 OPEN \"COM1:9600,N,8\" AS #1", "20 ON COM(1) GOSUB 100:COM(1) ON:COM(1) STOP", "30 PRINT \"STOPPED\"",
+                  "40 IF INKEY$=\"\" THEN 40", "50 COM(1) ON:PRINT \"QON\"", "60 GOTO 60",
+                  "100 A$=INPUT$(LOC(1),#1):PRINT \"QT\";A$:RETURN"};
+    progs["O"] = {"10 OPEN \"COM1:9600,N,8\" AS #1", "20 ON COM(1) GOSUB 100:COM(1) OFF", "30 PRINT \"OFF\"",
+                  "40 IF INKEY$=\"\" THEN 40", "50 COM(1) ON:PRINT \"QON\"", "60 GOTO 60",
+                  "100 A$=INPUT$(LOC(1),#1):PRINT \"QT\";A$:RETURN"};
+    REQUIRE(start(r, "m:gwbasic m:s", progs, "STOPPED") >= 0);
+    r.com(0).send_paced("xy");
+    r.run(ms(200));
+    CHECK(screen(r).find("QT") == std::string::npos);
+    press(r, usage('X').first);
+    REQUIRE(until_row(r, "QTxy") >= 0);
+    const std::string s1 = screen(r);
+    CHECK(s1.find("|QTxy|QON|") != std::string::npos); // at once: before the statement after COM(1) ON
+    r.type_usb("\x03"); // ^C: the program stopped
+    r.run(ms(300));
+    keys(r, "CLS\r");
+    keys(r, "RUN \"M:O\"\r");
+    REQUIRE(until_row(r, "OFF") >= 0);
+    r.com(0).send_paced("zz");
+    r.run(ms(200));
+    press(r, usage('X').first);
+    REQUIRE(until_row(r, "QON") >= 0);
+    r.run(ms(200));
+    CHECK(screen(r).find("QT") == std::string::npos); // what came while off: forgotten
+    r.com(0).send_paced("w");
+    REQUIRE(until_row(r, "QTzzw") >= 0); // the next bytes trap; the routine reads all that waits
+}
+
+// The trap stops itself while its routine runs (p. 199: an automatic COM(n) STOP), and RETURN turns it on again:
+// bytes that come during the routine trap again after its RETURN; bytes left unread, with none new, don't (the
+// manual's "characters have come in": the edge, a recorded OO-1 reading, where the 1983 source's POLCM1 traps
+// while any wait). Guards a handler that reads a line at a time being re-entered, or called forever for a byte it
+// left. Seen failing with HPOLL comparing nothing (a trap each statement while bytes wait).
+TEST(the_trap_stops_itself_and_return_turns_it_on)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    REQUIRE(start(r, "m:gwbasic m:t",
+                  {{"T", {"10 OPEN \"COM1:9600,N,8\" AS #1", "20 ON COM(1) GOSUB 100:COM(1) ON", "30 PRINT \"OPEN\"",
+                          "40 GOTO 40", "100 N=N+1:PRINT \"QT\";N:T=TIMER:WHILE TIMER<T+.3:WEND:RETURN"}}},
+                  "OPEN") >= 0);
+    r.com(0).send_paced("a");
+    REQUIRE(until_row(r, "QT 1") >= 0);
+    r.com(0).send_paced("b"); // during the routine
+    REQUIRE(until_row(r, "QT 2", ms(2000)) >= 0);
+    r.run(ms(1500));
+    CHECK(screen(r).find("QT 3") == std::string::npos); // "ab" unread, nothing new: no trap
+}
+
+// ON COM(1) with no file open on COM1 (the source's POLCM1 tests the DCB's FDB): bytes on the line make no trap; once
+// the file is opened, the next bytes do. And COM(2)'s trap, with COM1's file open (so the poll looks) and none on
+// COM2, takes nothing from COM2's line. Guards a trap routine reading a file that isn't open (Bad file number).
+// Seen failing with HPOLL's open test left out.
+TEST(on_com_needs_its_file_open)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    REQUIRE(start(r, "m:gwbasic m:t",
+                  {{"T", {"10 ON COM(1) GOSUB 100:COM(1) ON", "20 PRINT \"ARMED\"", "30 IF INKEY$=\"\" THEN 30",
+                          "40 OPEN \"COM1:9600,N,8\" AS #1:PRINT \"OPEN\"", "50 GOTO 50",
+                          "100 PRINT \"QT\";LOC(1):RETURN"}},
+                   {"U", {"10 OPEN \"COM1:9600,N,8\" AS #1", "20 ON COM(2) GOSUB 100:COM(2) ON", "30 PRINT \"ARMED2\"",
+                          "40 GOTO 40", "100 PRINT \"QU\":RETURN"}}},
+                  "ARMED") >= 0);
+    r.com(0).send_paced("pq");
+    r.run(ms(300));
+    CHECK(screen(r).find("QT") == std::string::npos);
+    press(r, usage('X').first);
+    REQUIRE(until_row(r, "OPEN") >= 0);
+    r.run(ms(100));
+    CHECK(screen(r).find("QT") == std::string::npos); // the OPEN's flush: nothing came since
+    r.com(0).send_paced("r");
+    REQUIRE(until_row(r, "QT 1") >= 0);
+    // And with COM1's file open (so the poll looks), COM(2)'s trap on with no COM2 file: COM2's bytes make none.
+    r.type_usb("\x03"); // ^C: the first program stopped
+    r.run(ms(300));
+    keys(r, "CLS\r");
+    keys(r, "RUN \"M:U\"\r");
+    REQUIRE(until_row(r, "ARMED2") >= 0);
+    r.com(1).send_paced("s");
+    r.run(ms(300));
+    CHECK(screen(r).find("QU") == std::string::npos);
+}
+
+// Console mode's event area (7g's plan, question 2 "as recommended"; review r1, R6): with no screen of its own,
+// GW-BASIC opens a 16-byte layout 1 area at EVAREA, so the receive counts and the ms run there too (OODOS's
+// EV_LAYOUT 1, EV_SIZE 16). Guards ON COM silently never trapping in console mode. Seen failing with GXSTRT's
+// console-mode FT_OPEN left out (EV_LAYOUT 0).
+TEST(console_mode_opens_a_layout_1_event_area)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    const std::map<std::string, uint16_t> lab = lbl_map("gwbasic.lbl");
+    REQUIRE(lab.count("EVAREA") == 1 && lab.count("NEWSTT") == 1);
+    r.scb(0x25, 0x40); // CON:'s output TTY alone: console mode
+    const std::vector<uint8_t> com = file("GWBASIC.COM"), ovl = file("GWBASIC.OVL");
+    r.put_m({{0, "GWBASIC COM", com}, {0, "GWBASIC OVL", ovl}});
+    r.to("m:gwbasic", "Ok\r\n");
+    // The area read as a statement starts (the program's windows then, not OODOS's while it waits for a key).
+    const uint16_t ev = lab.at("EVAREA");
+    std::vector<std::vector<uint8_t>> seen;
+    r.watch = [&](uint16_t pc) {
+        if (pc != lab.at("NEWSTT"))
+            return;
+        std::vector<uint8_t> a;
+        for (uint16_t k = 0; k < 16; ++k)
+            a.push_back(r.machine->bus().peek(static_cast<uint16_t>(ev + k)));
+        seen.push_back(a);
+    };
+    r.to("FOR I=1 TO 3000:NEXT", "Ok\r\n");
+    r.watch = nullptr;
+    REQUIRE(seen.size() > 2);
+    CHECK_EQ(seen.front()[0], 1);  // EV_LAYOUT
+    CHECK_EQ(seen.front()[2], 16); // EV_SIZE
+    CHECK(seen.front()[4] != seen.back()[4] || seen.front()[5] != seen.back()[5]); // EV_MS runs
+}
+
+// NEWSTT's cost with a COM file open and its trap armed, nothing coming (7g's plan, G1e; review r1, R1: the resident
+// gate compares the counts with HSUM, no far call unless they move): the cycles from NEWSTT to NEWST1 over the core
+// loop `I%=I%+1 : IF I%<n THEN 20`, n 1,000 and 3,000, the difference over the difference in visits, the interrupt
+// handlers left out (gw_timing.h). The gate: 80 (the plan's). Guards a game that reads a modem by ON COM slowed by
+// the poll. A record: the cost with one trap on and no COM file is test_gwbasic_stmts' (15-24).
+TEST(newstt_with_a_com_trap_armed_is_timed)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    const std::map<std::string, uint16_t> lab = lbl_map("gwbasic.lbl");
+    REQUIRE(lab.count("NEWSTT") == 1 && lab.count("NEWST1") == 1);
+    std::map<std::string, std::vector<std::string>> progs;
+    for (const unsigned n : {1000u, 3000u})
+        progs["N" + std::to_string(n)] = {"10 OPEN \"COM1:9600,N,8\" AS #1:ON COM(1) GOSUB 100:COM(1) ON",
+                                          "20 I%=I%+1 : IF I%<" + std::to_string(n) + " THEN 20",
+                                          "30 PRINT \"QDONE\":END", "100 RETURN"};
+    REQUIRE(start(r, "m:gwbasic", progs) >= 0);
+    auto polled = [&](unsigned n) {
+        uint64_t cycles = 0, from = 0;
+        unsigned visits = 0;
+        bool in = false;
+        gw_timing::LeftOut left(r, false);
+        r.watch = [&](uint16_t pc) {
+            if (left.inside(pc, in))
+                return;
+            if (pc == lab.at("NEWSTT"))
+            {
+                from = r.cpu->cycles();
+                left.out = 0;
+                in = true;
+            }
+            else if (pc == lab.at("NEWST1") && in)
+            {
+                in = false;
+                cycles += r.cpu->cycles() - from - left.out;
+                ++visits;
+            }
+        };
+        keys(r, "CLS\r");
+        keys(r, "RUN \"M:N" + std::to_string(n) + "\"\r");
+        CHECK(until_row(r, "QDONE", ms(20000)) >= 0);
+        r.watch = nullptr;
+        return std::make_pair(cycles, visits);
+    };
+    const auto a = polled(1000), b = polled(3000);
+    REQUIRE(b.second > a.second);
+    const double each = static_cast<double>(b.first - a.first) / (b.second - a.second);
+    std::printf("  NEWSTT with a COM file open and ON COM(1) armed, nothing coming: %.2f cycles a statement (the gate "
+                "80)\n",
+                each);
+    CHECK(each <= 80);
+}
+
+// ^C in an OPEN's wait for its lines (7g's review r1, R3): the break leaves no file open, so no CLOSE puts back what
+// the OPEN set; SYSTEM does (P7's COMRST, from SNDINI): CON:'s vectors and the line as before the OPEN, for the CCP.
+// Guards the console's terminal left with no input after a program broken off at a dead modem. Seen failing with
+// SNDINI's COMRST left out.
+TEST(a_break_in_the_open_s_wait_is_put_back_at_system)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    REQUIRE(start(r, "m:gwbasic", {{"T", {"10 PRINT \"QGO\"", "20 OPEN \"COM1:9600,N,8,1,CS10000\" AS #1",
+                                          "30 PRINT \"OPEN\""}}}) >= 0);
+    const uint16_t in = scb_word(r, 0x22), out = scb_word(r, 0x24);
+    const unsigned d0 = div(r);
+    r.com(0).set_cts(false);
+    keys(r, "RUN \"M:T\"\r");
+    REQUIRE(until_row(r, "QGO") >= 0);
+    r.run(ms(300));
+    CHECK_EQ(scb_word(r, 0x22), CRT); // the wait: TTY out, the line set
+    CHECK_EQ(div(r), 12u);
+    r.type_usb("\x03");
+    REQUIRE(until_row(r, "Break") >= 0);
+    r.com(0).set_cts(true);
+    keys(r, "SYSTEM\r");
+    r.run(ms(500));
+    CHECK_EQ(scb_word(r, 0x22), in);
+    CHECK_EQ(scb_word(r, 0x24), out);
+    CHECK_EQ(div(r), d0);
 }
 
 int main()

@@ -52,8 +52,8 @@
 
 .include "gwbasic.inc"
 
-.export INICOM, SNDCOM, RECCOM, STACOM, TRMCOM
-.import FCERR, ERROR, POLKEY, MSNOW, MSN
+.export INICOM, SNDCOM, RECCOM, STACOM, TRMCOM, COMRST
+.import FCERR, ERROR, POLKEY, MSNOW, MSN, COMARM
 
 NSPEED          = 11
 ERRDNA          = 68                   ; Device unavailable
@@ -269,6 +269,24 @@ TRMCOM:         STX     SRPORT
                 LDY     #$24
                 JSR     SETSCB
 TRMX:           LDA     #0
+                RTS
+
+; COMRST (7g's review r1, R3): SNDINI's (SYSTEM's, and CLEARC's once sound
+; was used): a port whose line INICOM kept (SAVED) with no file open on it
+; (COMARM's CA_OPEN bits), its OPEN broken off by ^C in the wait for its
+; lines, put back by TRMCOM. A port still open (CHAIN keeps the files) is
+; left alone.
+COMRST:         LDX     #1
+@p:             LDA     SAVED,X
+                BEQ     @n
+                LDA     HOPENB,X
+                AND     COMARM
+                BNE     @n
+                PHX
+                JSR     TRMCOM
+                PLX
+@n:             DEX
+                BPL     @p
                 RTS
 
 ; SERIAL: function 85's operation A on port SRPORT, by the block SRB (its
@@ -490,6 +508,7 @@ DIVS:           .word   1536, 1047, 768, 384, 192, 96, 64, 48, 24, 12, 6
 PARTAB:         .byte   0, SL_PARITY, SL_PARITY | SL_EVEN, SL_PARITY | SL_STICK
                 .byte   SL_PARITY | SL_EVEN | SL_STICK
 PBIT:           .byte   SR_COM1, SR_COM2 ; SR_INFO's bit for each port
+HOPENB:         .byte   CA_OPEN, CA_OPEN * 2 ; COMARM's open bit for each port
 ; The watched lines, 0-2: CS's CTS, DS's DSR, CD's DCD (their bits in
 ; SR_STATUS's +6, their ms in the DCB as INICOM takes it).
 LBIT:           .byte   SF_CTS, SF_DSR, SF_DCD

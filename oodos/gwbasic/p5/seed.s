@@ -137,10 +137,14 @@ GXSTRT:         LDA     #<SCBPB        ; CON:'s output (SCB $24): X its high byt
                 LDX     #0
                 LDY     #O_FRAME
                 JSR     BDOS
-                BRA     @con
+                BRA     @l1
 @none:          LDA     #0
                 TAX
                 JSR     GX_INIT
+@l1:            LDA     #<FTOPN1       ; 7g (ON COM: the plan's question 2): the
+                LDX     #>FTOPN1       ; console's event area, layout 1, for
+                LDY     #O_FRAME       ; EV_RXCNT and EV_RXCNT2
+                JSR     BDOS
                 BRA     @con
 @scr:           LDA     DSVAL
                 STA     SCRMOD         ; bit 7: the CRT, so GW-BASIC's own screen
@@ -715,6 +719,7 @@ SCRP:           .res    3              ; the scratch byte's physical address (GX
 .segment "RODATA"
 TXPAGES         = 96                   ; card pages: 8 x 12, or 4 x 20
 FTOPEN:         .byte   FT_OPEN, <EVAREA, >EVAREA, 0 ; function 80: the area, 256 bytes
+FTOPN1:         .byte   FT_OPEN, <EVAREA, >EVAREA, EV_LEN ; and console mode's, 16: layout 1
 SCBPB:          .byte   $24, 0, 0, 0   ; function 49: get SCB $24, CON:'s output vector
 D80:            .word   80 * 64, 80 * 32, 80 * 16, 80 * 8, 80 * 4, 80 * 2, 80 ; 7e3: DSGXY's \ 80
 D80N            = * - D80
