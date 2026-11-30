@@ -1404,6 +1404,24 @@ TEST(date_and_time_by_hand)
     CHECK_EQ(said(r, "PRINT DATE$"), std::string("12-31-2099"));
 }
 
+// 7g's G6, F7 (the manual's p. 343: each part given needs a digit): TIME$="0:30" sets 00:30, and ":30", "1::2",
+// "1:" and "1:2:" are Illegal function call, the time kept; a part left off at the end is still 0 ("7" is 07:00).
+// DATE$'s empty parts were already refused (0 is no month, day or year there): "/2/2030" and "1//2030" stay so.
+// Guards a typo setting the clock to midnight. Seen failing with GNUM16 taking no digits as 0 (":30" 00:30).
+TEST(time_s_parts_need_a_digit)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    REQUIRE(start(r) > 0);
+    CHECK_EQ(said(r, "TIME$=\"0:30\":PRINT LEFT$(TIME$,5)"), std::string("00:30"));
+    CHECK_EQ(said(r, "TIME$=\"7\":PRINT LEFT$(TIME$,5)"), std::string("07:00"));
+    for (const char *bad : {":30", "1::2", "1:", "1:2:"})
+        CHECK_EQ(said(r, std::string("TIME$=\"") + bad + "\""), std::string("Illegal function call"));
+    CHECK_EQ(said(r, "PRINT LEFT$(TIME$,5)"), std::string("07:00"));
+    for (const char *bad : {"/2/2030", "1//2030", "1/2/"})
+        CHECK_EQ(said(r, std::string("DATE$=\"") + bad + "\""), std::string("Illegal function call"));
+}
+
 // N34 (the owner's answer 11: TIMER at most 10,000 cycles): T=TIMER in a loop against the loop with T=0, the
 // interrupts left out (T17's method). Guards a TIMER too slow for a game's frame loop.
 TEST(timer_is_timed)

@@ -1030,6 +1030,38 @@ TEST(shifted_function_keys_aren_t_expanded)
     r.run(ms(200));
 }
 
+// 7g's G6, F8 (the manual's Appendix D): Alt and a digit give CHR$(0)+CHR$(120) to (129), and Alt and - and = go
+// on, 130 and 131; Alt and Enter or [ give nothing (the next key is the plain A's). Guards a program's Alt-minus
+// lost. Seen failing with the Alt row stopping at the digits (7d1's).
+TEST(alt_minus_and_alt_equals_are_130_and_131)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    REQUIRE(start(r) > 0);
+    enter(r, "10 A$=INKEY$:IF A$=\"\" THEN 10");
+    enter(r, "20 PRINT CHR$(91);LEN(A$);ASC(A$);ASC(RIGHT$(A$,1)):GOTO 10");
+    keys(r, "RUN\r");
+    r.run(ms(200));
+    constexpr uint8_t ALT = 0xE2;
+    for (const auto &[use, text] : std::vector<std::pair<uint8_t, std::string>>{
+             {0x1E, "[ 2  0  120"}, {0x27, "[ 2  0  129"}, {0x2D, "[ 2  0  130"}, {0x2E, "[ 2  0  131"}})
+    {
+        press(r, use, ALT);
+        r.run(ms(150));
+        CHECK_EQ(line(r, static_cast<unsigned>(last_row(r, "[ "))), text);
+    }
+    press(r, 0x28, ALT);
+    press(r, 0x2F, ALT);
+    press(r, 0x04); // A
+    r.run(ms(150));
+    const int last = last_row(r, "[ ");
+    REQUIRE(last >= 1);
+    CHECK_EQ(line(r, static_cast<unsigned>(last)), std::string("[ 1  65  65")); // (Caps Lock on at the start)
+    CHECK_EQ(line(r, static_cast<unsigned>(last - 1)), std::string("[ 2  0  131"));
+    press(r, 0x06, CTRL);
+    r.run(ms(200));
+}
+
 // SCREEN( reads a cell: PRINT "Q"; then SCREEN(r,c) is 81 and SCREEN(r,c,1) the attribute, in one statement.
 // Guards SCREEN() returning the old character. Seen failing with SCRNFP not running OUTDO's TXBUF first (the "Q"
 // still waiting to be drawn).

@@ -245,8 +245,13 @@ KX_plain:         LDA     KMOD
                 BEQ     KX_pl
                 LDA     KUSE           ; Alt and a digit: 0, 120-129
                 CMP     #$28
-                JCS     KNO
-                ADC     #120 - $1E
+                BCC     :+
+                CMP     #$2D           ; (7g's G6, F8; the manual's App. D)
+                BCC     KNO            ; Alt and - or =: 0, 130, 131
+                CMP     #$2F
+                BCS     KNO
+                SBC     #5             ; (C clear: 6 off, then ADC's C set 1 on: $2D 130)
+:               ADC     #120 - $1E
                 JMP     KTW
 KX_pl:            LDA     KUSE
                 CMP     #$2B           ; Shift-Tab: 0, 15

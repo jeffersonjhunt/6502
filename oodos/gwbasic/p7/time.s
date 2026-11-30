@@ -555,9 +555,13 @@ TIMSEP:         LDA     TSN
                 BEQ     TSXIT
                 JSR     TCH
                 CMP     #':'
-                BEQ     TNEXT
+                BEQ     @f
                 CMP     #'.'
                 JNE     DATERR
+@f:             JSR     TNEXT          ; (7g's G6, F7) a field must follow it
+                LDA     TSN
+                JEQ     DATERR
+                RTS
 TNEXT:          DEC     TSN
                 INCW    TSP
 TSXIT:          RTS
@@ -568,7 +572,9 @@ TCH:            LDA     TSP
                 LDA     (PTR2)
                 RTS
 ; GNUM8: GNUM16 at most 255, in A. GNUM16: T0-T1 the digits at TSP (none 0),
-; past 65,535 Illegal function call.
+; past 65,535 Illegal function call. OO-1 (7g's G6, F7; the manual's p. 343:
+; at least one digit): a field with no digit is Illegal function call unless
+; the string has ended (a part left off: 0).
 GNUM8:          JSR     GNUM16
                 LDA     T1
                 JNE     DATERR
@@ -576,6 +582,8 @@ GNUM8:          JSR     GNUM16
                 RTS
 GNUM16:         STZ     T0
                 STZ     T1
+                LDA     TSN            ; (7g) the bytes left at the field's start
+                STA     T4
 @l:             LDA     TSN
                 BEQ     @x
                 JSR     TCH
@@ -610,7 +618,11 @@ GNUM16:         STZ     T0
                 BRA     @l
 @ov:            PLA
 @ov1:           JMP     FCERR
-@x:             RTS
+@x:             LDA     T4             ; (7g) the string not ended, and no
+                BEQ     :+             ; digit taken: Illegal function call
+                CMP     TSN
+                BEQ     @ov1
+:               RTS
 
 ; --- ON TIMER ------------------------------------------------------------------------------
 
