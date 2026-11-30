@@ -80,7 +80,8 @@
 # phase 5 switches the card (the owner, 2026-11-29: held from the site till 1.0);
 # test_gwbasic_demos builds the same card on the fly, and compares a card this
 # makes with its own when GWBASIC_DEMO_CARD names one. --out DIR writes both cards
-# there instead (a directory the Docker daemon's host shares, as the default is):
+# there instead (a directory the Docker daemon's host shares, as the default is);
+# until phase 5, --gwbasic refuses to run without it:
 #
 #   oodos/tools/make_card.sh [--gwbasic] [--out DIR]
 #
@@ -101,6 +102,13 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
+# Until phase 5 the committed demo card stays without GW-BASIC (the owner's answer 7, 7g's review C-R4), so
+# --gwbasic writes only somewhere else.
+if [ "$gwbasic" = 1 ] && [ "$out" = "$root/emulator/test/host/sd" ]; then
+    echo "make_card: --gwbasic needs --out DIR until phase 5: the committed demo card (sd/demo.sparse) stays" >&2
+    echo "  without GW-BASIC until then. Name another directory the Docker daemon's host shares." >&2
+    exit 2
+fi
 # What the container copies in (below), and so what's on the cards: a commit
 # elsewhere in oodos/ (its tests, its README) leaves the stamp as it was.
 src="oodos/Makefile oodos/include oodos/sys oodos/ldr oodos/examples oodos/cfg oodos/tools
