@@ -32,7 +32,7 @@ Each line of `backplane.machine` is a part of the OO-1:
 | Line | What it fits |
 |---|---|
 | `cpu w65c02s` | the CPU |
-| `northbridge backplane` | the north bridge: the windows, VEC, ROM space, the I/O hole, MODE and the DS3231, with its registers at `$C680` and the clock's tick wired to /IRQ as module D ([chapter 11](11-north-bridge-and-rtc.md)). `bootsel` after it holds /BOOTSEL ([chapter 3](03-boot.md#booting-from-ram-bootsel)). The bridge is revision 3 (ID `$D3`, *proposed*), with WIN0H–WIN3H, VECH and MAP ([chapter 11](11-north-bridge-and-rtc.md#the-high-window-registers-and-map)), [the timebase](11-north-bridge-and-rtc.md#the-timebase), [the random number chip](11-north-bridge-and-rtc.md#the-random-number-chip) and [the common hole](11-north-bridge-and-rtc.md#the-common-hole). `rng_chip=locked` (the default), `unlocked` or `none` sets the random number chip the bridge finds at power-on. The chip's bytes are a fixed stream by default, the same every run, for tests; the WebUI and the terminal app take the host's random device. Any other value is refused, the token named |
+| `northbridge backplane` | the north bridge: the windows, VEC, ROM space, the I/O hole, MODE and the DS3231, with its registers at `$C680` and the clock's tick wired to /IRQ as module D ([chapter 11](11-north-bridge-and-rtc.md)). `bootsel` after it holds /BOOTSEL ([chapter 3](03-boot.md#booting-from-ram-bootsel)). The bridge is revision 4 (ID `$D4`, *proposed*), the only one, with WIN0H–WIN3H, VECH and MAP ([chapter 11](11-north-bridge-and-rtc.md#the-high-window-registers-and-map)), [the timebase](11-north-bridge-and-rtc.md#the-timebase) with its millisecond mirror and divider, [the window shadow](11-north-bridge-and-rtc.md#the-window-shadow), [the random number chip](11-north-bridge-and-rtc.md#the-random-number-chip) and [the common hole](11-north-bridge-and-rtc.md#the-common-hole). `rng_chip=locked` (the default), `unlocked` or `none` sets the random number chip the bridge finds at power-on. The chip's bytes are a fixed stream by default, the same every run, for tests; the WebUI and the terminal app take the host's random device. Any other value is refused, the token named |
 | `ram 00000-3FFFF name=ram_a` to `ram_d` | the RAM card, 1 MB at physical `$000000–$0FFFFF`, in four lines, RAM A–D, 256 KB each. Memory answers by address, so the lines carry no `module=` since B2 (*proposed*, [the 24-bit bus](#the-24-bit-bus)) |
 | `flash 00000-7FFFF space=flash name=rom_a bios.rom` | ROM A, the 512 KB flash, two chips that can be written ([below](#the-flash)), from the BIOS's image: memory `$F00000–$F7FFFF`. Its blocks 0–5, erased in `bios.rom`, take the IIe images and sets from `--apple-rom` and `--apple-chars` (since B5, *proposed*) |
 | `flash 80000-FFFFF space=flash name=rom_b -` | ROM B, the game cartridge, memory `$F80000–$FFFFFF`, two chips as ROM A: `-` is erased flash, all `$FF`. Before B5 both were `rom` lines, and `--apple-rom` filled ROM B |
@@ -439,12 +439,16 @@ None that the chapters know of. Where the emulator does less than the design, it
 
 Status: **emulated**
 
-Not bugs, but what BIOS 0.13 does, and 0.14 as well, which a program run from the monitor has to know:
+Not bugs, but what the BIOS does (BIOS 0.26, and since the version each item names), which a program run from the
+monitor has to know:
 
 - **Break turns off what the BIOS's IRQ handler can't answer:** the cards' IENs, the clock's TIE, the VIA's IER
   (`$7F`) and the console card's ISR (`$01`), the last two since BIOS 0.11
   ([IRQ and NMI](04-interrupts.md#irq-and-nmi), [Pause/Break](04-interrupts.md#pausebreak)). Under BIOS 0.10 a VIA
   interrupt or a pending panel key kept /IRQ low after Break, so a program written for it clears both itself.
+- **Break turns the north bridge's tick off** (TBCTL `$C0`), since BIOS 0.20, and its mirror (MIRCTL `$40`), its
+  divider (back to 1) and its window shadow (SHCTL 0), since BIOS 0.23
+  ([Pause/Break](04-interrupts.md#pausebreak)).
 - **Break resets the sound card,** since BIOS 0.21: one write of CTRL's RESET stops every sound on it, abandons an
   open transfer and clears IEN; the store keeps what it holds ([Silencing it](07-sound.md#silencing-it)).
 - **Nothing in the BIOS clears the video card's ISR,** so after a reset it soon reads `$03`, and after Break LINE

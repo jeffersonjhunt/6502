@@ -1,7 +1,8 @@
 # 11 The north bridge and the clock
 
-The north bridge's registers (module D, `$C680`): the windows, VEC, MODE, STATUS, the interrupt summary, the wait
-states, the windows' high bits and MAP; and the DS3231 real-time clock behind it.
+The north bridge's registers (module D, `$C680`, revision 4): the windows, VEC, MODE, STATUS, the interrupt
+summary, the wait states, the windows' high bits and MAP, the timebase, the window shadow, the random number chip
+and the common hole; and the DS3231 real-time clock behind it.
 
 The design record, for the reasons: [hw/design.md, "North bridge
 registers"](../../hw/design.md#north-bridge-registers), ["Real-time clock"](../../hw/design.md#real-time-clock).
@@ -175,14 +176,14 @@ emulator starts, and keeps it from then on:
 
 ## The timebase
 
-Status: **proposed** (north bridge revision 3, `$D3`, and revision 4's mirror and divider, `$D4`; emulated)
+Status: **proposed** (north bridge revision 4, `$D4`: the tick and counter since revision 3, the mirror and divider new in 4; emulated)
 
-The bridge gives the machine its 1 kHz tick and a millisecond counter of its own, from the master oscillator (OSC,
-14.31818 MHz), so the time base needs no card and no software counting. Revision 4 adds a divider, so the tick
+The bridge gives the machine its 1 kHz tick and a millisecond counter of its own, from OSC, the 14.31818 MHz
+oscillator ([chapter 1](01-overview.md#clocks)), so the time base needs no card and no software counting. Revision 4 adds a divider, so the tick
 interrupts only when software has work for it, and a mirror, which writes the counter into memory each tick by DMA.
 
 - **The tick.** The k-th tick comes at 157,500 k / 11 oscillator clocks (rounded down) after the counter starts: a
-  millisecond exactly over every 11, 8,181 native cycles or 8,182 (90,000 in 11 ms; 7,159 or 7,160 at 7.16 MHz).
+  millisecond exactly over every 11, 8,181 native cycles or 8,182 (90,000 in 11 ms).
 - **The divider** ([TBDIVL and TBDIVH](#reg-c6b0), revision 4). A down-counter on the tick: every n-th tick sets
   [TBCTL](#reg-c6a8)'s MSF, and with n = 0 none does. With MSIE set, MSF interrupts on [IRQH](#reg-c689) bit 5 (ID
   D). An MSF that comes while MSF is still set sets OVR too, so one interrupt can stand for several. Writing 1 to
@@ -239,7 +240,7 @@ interrupted code's W0 (and WIN1H) back at the end. Revision 4 does that switch i
 
 ## The random number chip
 
-Status: **proposed** (north bridge revision 3; emulated)
+Status: **proposed** (north bridge revision 4, `$D4`, as since revision 3; emulated)
 
 An ATECC608B on the bridge's I²C bus gives random bytes. The bridge drives it: at power-on, while /RESET is held, it
 checks that the chip answers and that its configuration is locked, and fills a pool of 32 bytes; whenever the pool
@@ -258,7 +259,7 @@ is emptied it draws the next 32 (about 26 ms), trying three times before it repo
 
 ## The common hole
 
-Status: **proposed** (north bridge revision 3; emulated)
+Status: **proposed** (north bridge revision 4, `$D4`, as since revision 3; emulated)
 
 [HOLE](#reg-c6a6) maps CPU `$F800–$FFFF` to one RAM block's top 2 KB whatever W3 holds, so common memory has one
 copy that every block W3 maps shows.
@@ -501,14 +502,14 @@ R. Writes are ignored.
 
 | Bit | Name | Meaning |
 |---|---|---|
-| 7–4 | REV | the bridge's revision: 3 (*proposed*), as NB_ID's low digit |
+| 7–4 | REV | the bridge's revision: 4 (*proposed*), as NB_ID's low digit |
 | 3–2 | | 0 |
 | 1 | POWER_ON | 1: the last hard reset was the power-on one |
 | 0 | BOOTSEL | 1: /BOOTSEL was held, so the machine booted from RAM |
 
 #### Reset
 
-`$32` after power-on, `$30` after a later hard reset. Bit 0 is also set
+`$42` after power-on, `$40` after a later hard reset. Bit 0 is also set
 with /BOOTSEL.
 
 #### Status
@@ -1506,8 +1507,8 @@ it.
 
 #### Notes
 
-The tick is 1 kHz from the master oscillator: the k-th comes 157,500 k / 11 oscillator clocks (rounded down) after
-the counter starts, so a period is 8,181 native cycles or 8,182, 90,000 in every 11 ms (at 7.16 MHz 7,159, or 7,160 twice in every 11 ms). SYNC clears when no edge
+The tick is 1 kHz from OSC, the 14.31818 MHz oscillator: the k-th comes 157,500 k / 11 oscillator clocks (rounded down) after
+the counter starts, so a period is 8,181 native cycles or 8,182, 90,000 in every 11 ms. SYNC clears when no edge
 has come from the chip for 1.1 s. Under OODOS the timebase is OODOS's: its handler acknowledges with `$A0` (MSF,
 MSIE kept). The bits' equates are `NB_TB_MSF`,
 `NB_TB_OVR`, `NB_TB_MSIE` and `NB_TB_SYNC`.
@@ -1646,7 +1647,7 @@ R, from MS0's latch.
 #### Bits
 
 All: bits 7–0 of how far into the current millisecond the latch was taken, in native cycles since the tick,
-0–8,182 in the emulator: the oscillator clocks since the tick × 4 ÷ 7 (0–7,159, halved, at 7.16 MHz). The hardware's
+0–8,182 in the emulator: the oscillator clocks since the tick × 4 ÷ 7. The hardware's
 revision 4 counts native cycles from the master, 0–8,181 ([hw/clock-8mhz.md](../../hw/clock-8mhz.md#open-questions), question 6).
 
 #### Reset
