@@ -45,7 +45,7 @@
 .export ONTRP, OFFTRP, STPTRP, RSTTRP, REQTRP, SETTRP, FRETRP, INITRP, GOTRP, TRPCNT
 .import CHRGTR, SYNCHR, PTRGET, SPUSH, SPOP, SPUSHA, SPOPA, TMERR, FCERR, SNERR
 .import OMERR, INTID2, SUBFLG, MEMSIZ, TOPMEM, BSTACK, FRMQNT, CLSALL
-.import ONEFLG, GETSTK, TRPTBL, TIMREQ, TIMON, EVTRP, GOSPSH
+.import ONEFLG, GETSTK, TRPTBL, TIMREQ, TIMON, EVTRP, GOSPSH, SAVSEG, USRTAB
 
 CLRMIN          = 2 * 110 + 20         ; (2*NUMLEV)+20: OEM.H's NUMLEV, 110
 
@@ -214,7 +214,20 @@ ERSLOP:         LDA     RBL
 ; The files are closed first (CLSALL, res/far4.s), NLONLY cleared first as
 ; the 8086 does, so file 0 goes too. CLEARC (the stub's) resets the rest, the event traps' table
 ; too (INITRP, below).
-GCLERC:         RTS                    ; BIMISC.ASM 805: to the stub's JMP CLEARC
+;
+; OO-1 (7g's G6, F2; the manual's p. 33): what DEF SEG and DEF USR set is lost
+; too, when the statement is taken (GCLERC, every way to the stub's CLEARC):
+; DEF SEG back to start-up's 0, BASIC's segment, and USR0-USR9 never DEFined
+; ($FFFF). The source's CLEAR keeps both. CLEARC itself doesn't, so RUN keeps
+; DEF SEG (the manual's p. 62) and DEF USR, and CHAIN, NEW and LOAD both.
+GCLERC:         STZ     SAVSEG         ; DEF SEG: BASIC's
+                STZ     SAVSEG+1
+                LDX     #2 * 10 - 1    ; DEF USR0-9: none
+                LDA     #$FF
+:               STA     USRTAB,X
+                DEX
+                BPL     :-
+                RTS                    ; BIMISC.ASM 805: to the stub's JMP CLEARC
 CLEARP:         PHP                    ; Z: the statement's end
                 STZ     NLONLY         ; every file closed, file 0 too
                 JSR     CLSALL
@@ -320,7 +333,7 @@ CLEART:         LDX     #RBL
                 STA     MEMSIZ
                 LDA     RBH
                 STA     MEMSIZ+1
-                RTS                    ; JMP GCLERC
+                JMP     GCLERC
 
 ; GETMPM (BIMISC.ASM 885): a formula, 0..65535, in DX; 0 is Illegal
 ; function call.

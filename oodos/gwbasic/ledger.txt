@@ -1433,7 +1433,7 @@ GWSTS.ASM SETGSB -> p3/gwsts.s SETGSB # step e's
 BIMISC.ASM GFCERR -> p3/bimisc.s GFCERR
 BIMISC.ASM LPBKNM -> p3/bimisc.s LPBKNM
 BIMISC.ASM ERSLOP -> p3/bimisc.s ERSLOP # the 8086's LAHF and SAHF round the move: PHP and PLP
-BIMISC.ASM GCLERC -> p3/bimisc.s GCLERC # an RTS: the stub's JMP CLEARC (CLEARC's STKINI resets the 6502's stack)
+BIMISC.ASM GCLERC -> p3/bimisc.s GCLERC # the RTS to the stub's JMP CLEARC (CLEARC's STKINI resets the 6502's stack); OO-1 (7g, F2): DEF SEG and DEF USR set back first, the manual's p. 33
 BIMISC.ASM CSKPCM -> p3/bimisc.s CSKPCM # n's default: MEMSIZ + 2 (OO-1: the 8086's TOPMEM; MAXMEM the TPA's top)
 BIMISC.ASM CLEARS -> p3/bimisc.s CLEARS
 BIMISC.ASM CLEART -> p3/bimisc.s CLEART # OO-1: n the workspace's top, m the fixed BASIC stack's size (at most 512)

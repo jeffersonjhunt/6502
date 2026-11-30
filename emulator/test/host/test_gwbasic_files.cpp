@@ -2761,6 +2761,50 @@ TEST(usr_runs_where_def_seg_names_the_cpu_s_own)
 }
 
 
+// 7g's G6, F2 (the manual's p. 33): CLEAR loses DEF SEG and DEF USR, as it loses the DEF types: under CLEAR ,&HA000
+// an RTS at &HA000 and 123 at &HA301; DEF USR=&HA000 runs it (USR(5) is 5) until CLEAR, then Illegal function call;
+// under DEF SEG=&HA00 PEEK(&H301) is 123 until CLEAR, then segment 0's byte (GW-BASIC's own code there). RUN keeps
+// both (DEF SEG's p. 62: not reset by RUN; DEF USR as the source keeps it). Guards a program that sets them again after CLEAR finding the old ones.
+// Seen failing with GCLERC's resets left out (USR's 5 and PEEK's 123 after CLEAR).
+TEST(clear_loses_def_seg_and_def_usr_and_run_keeps_them)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    start(r);
+    CHECK_EQ(command(r, "CLEAR ,&HA000:DEF SEG:POKE &HA000,&H60:POKE &HA301,123"), std::string());
+    CHECK_EQ(command(r, "DEF USR=&HA000:PRINT USR(5)"), std::string(" 5 \r\n"));
+    CHECK_EQ(command(r, "CLEAR:PRINT USR(5)"), std::string("Illegal function call\r\n"));
+    CHECK_EQ(command(r, "DEF SEG=&HA00:PRINT PEEK(&H301)"), std::string(" 123 \r\n"));
+    const std::string seg0 = command(r, "DEF SEG:PRINT PEEK(&H301)");
+    CHECK(seg0 != std::string(" 123 \r\n"));
+    CHECK_EQ(command(r, "DEF SEG=&HA00:CLEAR:PRINT PEEK(&H301)"), seg0);
+    enter(r, {"10 PRINT PEEK(&H301);USR(7)"});
+    CHECK_EQ(command(r, "DEF SEG=&HA00:DEF USR=0:RUN"), std::string(" 123  7 \r\n"));
+    CHECK_EQ(command(r, "DEF SEG"), std::string());
+}
+
+// 7g's G6, the CHAIN check (the manual's p. 22, note 3: without MERGE, CHAIN doesn't keep DEF FN's functions):
+// CHAIN ...,ALL passes every variable but the functions, so the chained program's FNA(2) is Undefined user function
+// where the source passed FNA on, pointing into the text the new program replaced; with COMMON alone FNA is squeezed
+// out as before; CHAIN MERGE ...,ALL keeps it, the old text kept (FNA(2) 6). Guards a chained program running a
+// function's stale text. Seen failing with ALL's squeeze left out (its FNA a Syntax error in the new text).
+TEST(chain_all_without_merge_drops_def_fn)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    start(r);
+    CHECK_EQ(command(r, "OPEN \"O\",#1,\"CF1.BAS\":PRINT #1,\"10 PRINT A;Q%(1):PRINT FNA(2)\":CLOSE"), std::string());
+    CHECK_EQ(command(r, "OPEN \"O\",#1,\"CF2.BAS\":PRINT #1,\"100 PRINT FNA(2)\":CLOSE"), std::string());
+    enter(r, {"10 DEF FNA(X)=X*3:A=4:DIM Q%(2):Q%(1)=5", "20 CHAIN \"CF1\",,ALL"});
+    CHECK_EQ(command(r, "RUN"), std::string(" 4  5 \r\nUndefined user function in 10\r\n"));
+    CHECK_EQ(command(r, "NEW"), std::string());
+    enter(r, {"10 DEF FNA(X)=X*3:A=4:COMMON A", "20 CHAIN \"CF1\""});
+    CHECK_EQ(command(r, "RUN"), std::string(" 4  0 \r\nUndefined user function in 10\r\n"));
+    CHECK_EQ(command(r, "NEW"), std::string());
+    enter(r, {"10 DEF FNA(X)=X*3", "20 CHAIN MERGE \"CF2\",100,ALL"});
+    CHECK_EQ(command(r, "RUN"), std::string(" 6 \r\n"));
+}
+
 // G3d (7g; phase 7's question 13, the OEM table): WAIT, OUT and INP are Illegal function call, typed and in a program
 // (the OO-1's ports are its cards' registers, OODOS's to drive: AGENTS.md), where they were Advanced feature (INP
 // already Illegal function call). Guards a program's OUT reported as a feature still to come. Seen failing with OUT's

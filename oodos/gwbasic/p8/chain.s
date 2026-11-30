@@ -11,7 +11,8 @@
 ;                   source's steps 1-5 and its way to step 6 (FIVEO.ASM 216:
 ;                   CHAIN to NTMDLT): the arguments, file 0 opened; the
 ;                   COMMON statements' variables marked (NTCHAL to CHKCST);
-;                   the rest squeezed out (CLPFIN to DNCMDS, CLPAKP); string
+;                   the rest squeezed out (CLPFIN to DNCMDS, CLPAKP; OO-1, 7g:
+;                   with ALL and no MERGE, DEF FN's alone, CLPALL); string
 ;                   literals copied to the string space (DNCMDA to CAYSTR);
 ;                   the variables moved up below the strings (DNCCLS), FRETOP
 ;                   under them; MERGE's DELETE; CHNFLG set; then X 0, MERGE
@@ -75,6 +76,7 @@
 ; (DNCMDA).
 CHAINP:         STZ     MRGFLG         ; no MERGE
                 STZ     MDLFLG         ; nor MERGE's DELETE
+                STZ     CHALL          ; (7g) nor ALL's squeeze
                 LDA     OPTFLG         ; OPTION BASE saved
                 STA     TOPTFG
                 LDA     OPTVAL
@@ -105,7 +107,7 @@ NTCHNM:         DECW    TXTPTR         ; the name, again
                 STA     CHNLIN+1
                 DECW    TXTPTR
                 JSR     CHRGTR
-                BEQ     NTCHAL         ; no ALL: the COMMONs
+                JEQ     NTCHAL         ; no ALL: the COMMONs
 NTLINF:         JSR     SYNCHR
                 .byte   ','
                 CMP     #DELETE_TK
@@ -117,7 +119,11 @@ NTLINF:         JSR     SYNCHR
                 JSR     SYNCHR
                 .byte   'L'
                 BNE     :+
-                JMP     DNCMDA         ; ALL alone: step 4
+                LDA     MRGFLG         ; ALL alone: step 4 (MERGE's), or
+                BNE     @a             ; (OO-1, 7g's G6) the squeeze with
+                DEC     CHALL          ; every variable kept but DEF FN's
+                JMP     CLPALL
+@a:             JMP     DNCMDA
 :               JSR     SYNCHR
                 .byte   ','
                 CMP     #DELETE_TK     ; then DELETE
@@ -326,11 +332,18 @@ CMNSRC:         PUSHRET PTRGTR
 ; CLPFIN: CURLIN back. Each simple variable, VARTAB to ARYTAB: its COMMON
 ; bit cleared; kept if it was set, else taken out (VARDLS), ARYTAB down by
 ; its size. Then each array to STREND (DNCMDS, CLPAKP), the same.
+;
+; OO-1 (7g's G6; the manual's p. 22, note 3: without MERGE, CHAIN doesn't
+; keep DEF FN's functions): CHAIN ... ALL without MERGE comes in at CLPALL
+; with CHALL set, and each simple variable is kept but a function's (its
+; name's first byte's bit 7, GETFNM's), whose text is the old program's; the
+; arrays all kept, as before. The source passes ALL's functions on, pointing
+; into the text the new program has replaced.
 CLPFIN:         LDA     CHNCUR         ; POP BX: CURLIN
                 STA     CURLIN
                 LDA     CHNCUR+1
                 STA     CURLIN+1
-                LDA     ARYTAB         ; DX: the simple variables' end
+CLPALL:         LDA     ARYTAB         ; DX: the simple variables' end
                 STA     RDL
                 LDA     ARYTAB+1
                 STA     RDH
@@ -344,7 +357,10 @@ CLPSLP:         LDA     RBL            ; done?
                 LDA     RBH
                 CMP     RDH
                 BNE     :+
+                BIT     CHALL          ; (7g) ALL: every array kept
+                BMI     @all
                 JMP     DNCMDS
+@all:           JMP     DNCMDA
 :               LDA     RBL            ; PUSH BX: where it is
                 STA     CMVAR
                 LDA     RBH
@@ -371,7 +387,12 @@ CLPSLP:         LDA     RBL            ; done?
                 STA     RCL
                 LDA     CMVAR+1
                 STA     RCH
-                JSR     VARDLS
+                BIT     CHALL          ; (7g) ALL: kept, but a function
+                BPL     :+
+                LDY     #1
+                LDA     (RCL),Y
+                BPL     CLPSLP
+:               JSR     VARDLS
                 CLC                    ; ARYTAB by DX (negative)
                 LDA     ARYTAB
                 ADC     RDL
@@ -800,6 +821,7 @@ MVBKVR:         LDA     (RDL)
 TOPTVL:         .res    1              ; OPTION BASE's value and flag, kept over the CHAIN
 TOPTFG:         .res    1
 MDLFLG:         .res    1              ; nonzero: CHAIN MERGE with DELETE
+CHALL:          .res    1              ; (7g) $FF: CHAIN ... ALL without MERGE, the squeeze keeping all but DEF FN's
 CHNLIN:         .res    2              ; CHAIN's line, 0 if none
 CMSPTR:         .res    2              ; DELETE's first line
 CMEPTR:         .res    2              ; and the line after its last

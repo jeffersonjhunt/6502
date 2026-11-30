@@ -36,7 +36,7 @@
 ;@entry DEFP
 ;@entry FNDOERP
 ;@entry USRFNP
-.export DEFP, FNDOERP, USRFNP, PRODIR
+.export DEFP, FNDOERP, USRFNP, PRODIR, USRTAB
 .import CHRGTR, SYNCHR, PTRGET, PTRGT2, SUBFLG, SPUSH, SPOP, SPUSHA, SPOPA
 .import FRMEVL, FRMEQL, PARCHK, DOCNVF, GETSTK, VMOVE, VMOVFM, LETCN4, GETYPR
 .import STRCPY, PUTTMP, FREFAC, DSCTMP, PRMSTK, PRMLEN, PARM1, PRMLN2, FUNACT
@@ -619,7 +619,8 @@ GETFNM:         JSR     SYNCHR
 .data
 
 ; USRTAB (GWDATA.ASM 867): USR0 to USR9's addresses, $FFFF until DEFined
-; (start-up's; CLEAR and NEW leave them).
+; (start-up's; RUN and NEW leave them; OO-1, 7g's G6, F2: the CLEAR
+; statement sets them back, p3/bimisc.s GCLERC, as the manual's p. 33 says).
 USRTAB:         .word   $FFFF, $FFFF, $FFFF, $FFFF, $FFFF, $FFFF, $FFFF, $FFFF, $FFFF, $FFFF
 
 .segment "BRAM"
