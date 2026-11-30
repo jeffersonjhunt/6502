@@ -607,9 +607,15 @@ RNDFIN:         LDA     #0
 ; file is an output file with that many in its buffer. OO-1: the size is
 ; CP/M's records (function 35's R0-R2), a whole number, so the last is the
 ; size less one (the 8086's BAKURN for a size that is a multiple of 128).
-APPFIN:         JSR     FNUMX          ; OO-1: an append file, for LOF (review
-                LDA     #$80           ; round 1, F7; no count: DSKSZA's)
-                STA     LOFCNT,X
+; OO-1 (7g's G6, F11): OODOS keeps the last record's byte count (the open's,
+; OPNSET's LOFCNT: 1-127, or 0 for all 128), so with no ^Z before it the
+; place is set at that count, not past the record: APPEND writes after the
+; bytes the file holds (a file another program wrote, or a random file).
+APPFIN:         JSR     FNUMX
+                LDA     LOFCNT,X       ; (7g) the open's count kept first
+                STA     APPLIM
+                LDA     #$80           ; OO-1: an append file, for LOF (review
+                STA     LOFCNT,X       ; round 1, F7; no count: DSKSZA's)
                 LDY     #F_SIZE
                 JSR     FCBDOS
                 LDY     #FCB_RN
@@ -627,7 +633,11 @@ NTZRF1:         JSR     BAKURN         ; (a whole record: OO-1)
 NOMTRC:         JSR     READS
                 JSR     BAKURN
                 STZ     APPCNT         ; DX: the bytes before the end
-REDEOF:         JSR     DSKINP
+REDEOF:         LDA     APPLIM         ; (7g) the file's count reached: its end
+                BEQ     :+
+                CMP     APPCNT
+                BEQ     SETSQO
+:               JSR     DSKINP
                 BCS     SETSQM
                 CMP     #ASCCTZ
                 BEQ     SETSQO
@@ -649,7 +659,7 @@ SETSQO:         LDY     #F_MODE
                 LDY     #F_POS
                 LDA     #0
                 STA     (FDBP),Y
-                BRA     OPNFIN
+                JMP     OPNFIN
 
 ; BAKURN: the random record back one.
 BAKURN:         LDY     #FCB_RN
@@ -2231,6 +2241,7 @@ PRKEY2:         .byte   $9A, $F7, $19, $83, $24, $63, $43, $83, $75, $CD, $8D, $
 ODEV:           .res    1              ; DSKOPN's device (the 8086's AL, kept till INIFDB)
 OLEN:           .res    2              ; and the length asked for (its stack)
 APPCNT:         .res    1              ; APPFIN's count (DX)
+APPLIM:         .res    1              ; (7g) and the last record's bytes as OODOS counts them (0: 128)
 ACCFN:          .res    1              ; ACCFIL's function (the 8086's AH)
 CHKN:           .res    1              ; CHKFOP's number
 LOFRN:          .res    3              ; DSKLOF's R0-R2, kept

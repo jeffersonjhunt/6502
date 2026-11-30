@@ -1781,6 +1781,40 @@ TEST(com_files_open_in_console_mode)
     CHECK_EQ(command(r, "PRINT 2"), std::string(" 2 \r\n"));
 }
 
+// 7g's G6, F10 (the manual's pp. 227-228): a COM option's number past 65,535 is Bad file name: CS70000 and CS65536
+// (with no cable, CTS is low: the source's 16 bits would wrap them to a 4.5 s wait and a Device timeout, and to 0,
+// an OPEN). Guards a program's long timeout taken as a short one. Seen failing with VALGET's carries not checked.
+TEST(a_com_option_past_65535_is_bad_file_name)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    start(r);
+    for (const char *bad : {"COM2:300,N,8,1,CS70000", "COM2:300,N,8,1,CS65536,DS0", "COM2:,,,,DS99999"})
+        CHECK_EQ(command(r, std::string("OPEN \"") + bad + "\" AS #1"), std::string("Bad file name\r\n"));
+    CHECK_EQ(command(r, "CLOSE"), std::string());
+}
+
+// 7g's G6, F11: APPEND to a file whose last record has no ^Z writes after the bytes OODOS counts in it (the open's
+// last-record count), not after the whole 128-byte record: a random file of three 20-byte records (60 bytes, LSET's
+// blanks last), "xy" appended, is 63 bytes (60, "xy", ^Z), bytes 60-63 32, "x", "y", 26; a file GW-BASIC wrote (its ^Z) appends at the ^Z
+// as before ("hello" CR LF, then "!": 9 bytes with the new ^Z). Guards an appended line after a block of zeros.
+// Seen failing with APPFIN's count left out (LOF 131, byte 61 a 0).
+TEST(append_writes_after_the_bytes_oodos_counts)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    start(r);
+    CHECK_EQ(command(r, "OPEN \"R\",#1,\"AP.DAT\",20:FIELD #1,20 AS F$:LSET F$=\"abc\":PUT #1,3:CLOSE"), std::string());
+    CHECK_EQ(command(r, "OPEN \"AP.DAT\" FOR APPEND AS 1:PRINT LOF(1):PRINT #1,\"xy\";:CLOSE"), std::string(" 60 \r\n"));
+    CHECK_EQ(command(r, "OPEN \"AP.DAT\" FOR INPUT AS 1:PRINT LOF(1):CLOSE"), std::string(" 63 \r\n"));
+    CHECK_EQ(command(r, "OPEN \"R\",#1,\"AP.DAT\",1:FIELD #1,1 AS C$"), std::string());
+    CHECK_EQ(command(r, "FOR I=60 TO 63:GET #1,I:PRINT ASC(C$);:NEXT:CLOSE"), std::string(" 32  120  121  26 \r\n"));
+    CHECK_EQ(command(r, "OPEN \"O\",1,\"AP.TXT\":PRINT #1,\"hello\":CLOSE"), std::string());
+    CHECK_EQ(command(r, "OPEN \"AP.TXT\" FOR APPEND AS 1:PRINT #1,\"!\";:CLOSE"), std::string());
+    CHECK_EQ(command(r, "OPEN \"AP.TXT\" FOR INPUT AS 1:PRINT LOF(1);"), std::string(" 9 \r\n"));
+    CHECK_EQ(command(r, "LINE INPUT #1,A$:PRINT A$;:LINE INPUT #1,A$:PRINT A$:CLOSE"), std::string("hello!\r\n"));
+}
+
 // The console's devices as files (GIOSCN.ASM, GIOKYB.ASM, GIOCON.ASM; the devices step), by hand from the source:
 // SCRN: through BASIC's own console output, a CR as CR LF and an LF straight after a CR dropped, its width the
 // console's (80: a CR LF before the 81st column); CONS: raw, by function 6, no CR LF of its own; KYBD: the keys
