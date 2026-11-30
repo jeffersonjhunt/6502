@@ -224,6 +224,17 @@ def coverage_adds_up(root, out):
             and sum(int(a) + int(b) for _, a, b in lines) + calls == total)
 
 
+def ooui_row(root, out):
+    """ooui.json's row for ui_load is its entry's: written, its anchor, file, Since and Status."""
+    import json
+    with open(os.path.join(root, "docs/index/ooui.json"), encoding="utf-8") as f:
+        rows = {r["name"]: r for r in json.load(f)}
+    return (rows.get("ui_load") == {"name": "ui_load", "documented": True, "anchor": "ui-load",
+                                    "file": "oodos-programmers-guide/09-user-interface.md",
+                                    "since": "`UI_IFACE` 1", "status": "built"}
+            and rows.get("ui_open", {}).get("documented") is False)
+
+
 def drop_listings(root):
     """Every listing marker in the books gone, wherever the books have them."""
     for dirpath, _, files in os.walk(os.path.join(root, "docs")):
@@ -465,6 +476,17 @@ CASES = [
          "open close poll show hide flags settext setvalue getvalue dirty redraw focus getfocus rect info theme "
          "suspend resume setrange msgbox pick relist").split()],
      "examined no ui_ calls on ooui.inc's .global lines"),
+    ("ooui.json says what a call's entry says (guard D3)",
+     lambda r: (append(r, PG9, UILOAD), unlist(r, "ui-load"), run(r, "--write-index")), ooui_row),
+    ("a call's Since past ooui.inc's UI_IFACE (guard D3)",
+     lambda r: (append(r, PG9, UILOAD.replace("`UI_IFACE` 1", "`UI_IFACE` 99")), unlist(r, "ui-load")),
+     "ui-load: its Since is UI_IFACE 99, and ooui.inc's UI_IFACE is"),
+    ("a call's Since of UI_IFACE 0 (guard D3)",
+     lambda r: (append(r, PG9, UILOAD.replace("`UI_IFACE` 1", "`UI_IFACE` 0")), unlist(r, "ui-load")),
+     "ui-load: its Since is UI_IFACE 0"),
+    ("a .global line with a token that isn't a name (guard D3, D4)",
+     lambda r: edit(r, OOUI, ".global ui_setrange,", ".global ui_x+1, ui_setrange,"),
+     "can't read 'ui_x+1' on a .global line"),
     # Guard D4: the includes' names
     ("a name in oolib.inc nowhere in the Programmer's Guide and off the list (guard D4)",
      lambda r: edit(r, OOLIB, ".global GX_FONT, GX_TEXT, GX_ASSET", ".global GX_FONT, GX_TEXT, GX_ASSET, GX_NEWONE"),
@@ -502,6 +524,31 @@ CASES = [
      lambda r: edit(r, OOLIB, ".endif", "        lda     #1\n.endif"), "can't read 'lda     #1'"),
     ("a name defined twice in an include (guard D4)",
      lambda r: edit(r, OOUI, ".endmacro\n\n.endif", ".endmacro\nUW_LEN          = 16\n.endif"), "UW_LEN twice"),
+    ("a .define nowhere in the Programmer's Guide and off the list (guard D4)",
+     lambda r: edit(r, OOLIB, '.include "vmem.inc"', '.include "vmem.inc"\n.define OO_TWO 2'), "OO_TWO isn't in"),
+    ("a label nowhere in the Programmer's Guide and off the list (guard D4)",
+     lambda r: edit(r, OOLIB, '.include "vmem.inc"', '.include "vmem.inc"\nOO_LABEL:'), "OO_LABEL isn't in"),
+    ("a := equate nowhere in the Programmer's Guide and off the list (guard D4)",
+     lambda r: edit(r, OOLIB, '.include "vmem.inc"', '.include "vmem.inc"\nOO_COLON := 3'), "OO_COLON isn't in"),
+    ("a .set equate nowhere in the Programmer's Guide and off the list (guard D4)",
+     lambda r: edit(r, OOLIB, '.include "vmem.inc"', '.include "vmem.inc"\nOO_SET .set 4'), "OO_SET isn't in"),
+    ("a .macro inside a macro (guard D4)",
+     lambda r: edit(r, OOUI, ".macro UI_DESKTOP id\n", ".macro UI_DESKTOP id\n.macro UI_INNER\n"),
+     ".macro inside a macro"),
+    ("a macro ended by .endmac, then a name off the list (guard D4)",
+     lambda r: edit(r, OOUI, ".endmacro\n\n.endif", ".endmac\nUX_NEWONE       = 99\n.endif"),
+     "UX_NEWONE isn't in the Programmer's Guide's 09-user-interface.md"),
+    ("a macro ended by an indented .endmacro, then a name off the list (guard D4)",
+     lambda r: edit(r, OOUI, ".endmacro\n\n.endif", "        .endmacro\nUX_NEWONE       = 99\n.endif"),
+     "UX_NEWONE isn't in the Programmer's Guide's 09-user-interface.md"),
+    ("a macro with no .endmacro (guard D4)",
+     lambda r: edit(r, OOUI, ".endmacro\n\n.endif", "\n.endif"), ".macro with no .endmacro"),
+    ("a name only in an HTML comment, taken off the list (guard D4)",
+     lambda r: (append(r, PG9, "\n<!-- TODO: `UW_LEN` -->\n"), unlist(r, "name-UW_LEN")),
+     "UW_LEN isn't in the Programmer's Guide's 09-user-interface.md as a code span"),
+    ("a name only in an HTML comment over lines, taken off the list (guard D4)",
+     lambda r: (append(r, PG9, "\n<!-- TODO:\nA record is `UW_LEN` bytes.\n-->\n"), unlist(r, "name-UW_LEN")),
+     "UW_LEN isn't in the Programmer's Guide's 09-user-interface.md as a code span"),
     # Guard D4: the files the includes include, read under the includer's rule
     ("a name of vmem.inc, through oolib.inc, nowhere in the Programmer's Guide and off the list (guard D4)",
      lambda r: unlist(r, "name-VM_PROG"), "VM_PROG isn't in the Programmer's Guide as a code span"),
@@ -534,6 +581,8 @@ CASES = [
     ("ooui.inc's UI_IFACE raised and chapter 9 not (guard D5)",
      lambda r: edit_re(r, OOUI, r"(?m)^UI_IFACE        = \d+", f"UI_IFACE        = {ui_iface(r) + 1}"),
      "says the current UI_IFACE is"),
+    ("ooui.inc with no UI_IFACE = n (guard D5)",
+     lambda r: drop_line(r, OOUI, r"^UI_IFACE\s*="), "no UI_IFACE = n (guard D5)"),
     ("chapter 9 with no UI_IFACE line (guard D5)",
      lambda r: edit_re(r, PG9, r"\*\*The current `UI_IFACE` is (\d+)\*\*", r"The current `UI_IFACE` is \1"),
      "no one line '**The current `UI_IFACE` is N**' (guard D5)"),

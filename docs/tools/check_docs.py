@@ -214,7 +214,7 @@ class Check:
           NAME = value, NAME := value, NAME .set value   an equate ("equate"),
           NAME:                                          a label ("label"),
           .define NAME ..., .define NAME(args) ...       ("define"),
-          .macro NAME ...                                ("macro"),
+          .macro NAME ... to .endmacro or .endmac         ("macro"),
           .global / .globalzp a, b, ...                  the library's names ("global"),
           .enum NAME, its members to .endenum            NAME ("enum"), and each member as NAME::MEMBER ("member"),
         less its include guard (the name its first .ifndef tests) and a name starting with _, which is the file's
@@ -242,13 +242,13 @@ class Check:
         for n, line in enumerate(self.read(path).splitlines(), 1):
             body = line.split(";", 1)[0].rstrip()
             where = f"{self.rel(path)}:{n}"
-            m = re.match(r"^\.macro\s+([A-Za-z_]\w*)", body)
+            m = re.match(r"^\s*\.macro\s+([A-Za-z_]\w*)", body)
             if m:
                 if macro:
                     self.fail(where, ".macro inside a macro")
-                macro = True
+                macro = n
                 found = [(m.group(1), "macro")]
-            elif re.match(r"^\.endmacro\b", body):
+            elif re.match(r"^\s*\.endmac(ro)?\b", body):  # ca65 takes either, indented or not
                 macro = False
                 continue
             elif macro or not body.strip():
@@ -307,6 +307,8 @@ class Check:
                 add(nm, n, kind)
         if enum is not None:
             self.fail(self.rel(path), f".enum {enum} with no .endenum (guard D4)")
+        if macro:
+            self.fail(f"{self.rel(path)}:{macro}", ".macro with no .endmacro: the rest of the file unread (guard D4)")
         return out
 
     # ---- the books --------------------------------------------------------------------------
@@ -447,6 +449,7 @@ class Check:
             commands.setdefault(f"util-{p}", "planned")
         self.commands = commands
         self.names = {inc: self.inc_names(inc) for inc, _ in NAME_INCS}
+        self.ui_iface = self.ui_iface_value()
         # Guard D3: OOUI's calls, the ui_ names on ooui.inc's .global lines
         self.calls = {f"ui-{n[3:]}": n for n, (_, _, kind) in self.names["ooui.inc"].items()
                       if kind == "global" and n.startswith("ui_")}
@@ -526,14 +529,16 @@ class Check:
         return self.report()
 
     def code_names(self, path):
-        """The names in a file's code spans, outside its fenced blocks: each word of each span (`UI_BEGIN name`
-        names UI_BEGIN). A listing, in a fenced block, names nothing: it shows a name, it doesn't say what it is."""
+        """The names in a file's code spans, outside its fenced blocks and its HTML comments: each word of each span
+        (`UI_BEGIN name` names UI_BEGIN). A listing, in a fenced block, names nothing: it shows a name, it doesn't
+        say what it is; nor does a comment, which the reader doesn't see."""
         out = set()
-        for _, line, code in self.lines_outside_code(self.read(path)):
-            if not code:
-                for span in re.findall(r"`([^`]+)`", line):
-                    out |= set(re.findall(r"[A-Za-z_]\w*", span))
-                    out |= set(re.findall(r"[A-Za-z_]\w*::[A-Za-z_]\w*", span))  # an .enum's member, BIOS::SELDSK
+        prose = "\n".join("" if code else line for _, line, code in self.lines_outside_code(self.read(path)))
+        prose = re.sub(r"<!--.*?-->", "", prose, flags=re.S)
+        for line in prose.splitlines():
+            for span in re.findall(r"`([^`]+)`", line):
+                out |= set(re.findall(r"[A-Za-z_]\w*", span))
+                out |= set(re.findall(r"[A-Za-z_]\w*::[A-Za-z_]\w*", span))  # an .enum's member, BIOS::SELDSK
         return out
 
     def names_in_books(self, files, unnamed):
@@ -568,19 +573,23 @@ class Check:
                                                            f"list (guard D4)")
         return names
 
-    def ui_iface_version(self):
-        """Guard D5: chapter 9's line "The current `UI_IFACE` is N" says ooui.inc's UI_IFACE."""
+    def ui_iface_value(self):
+        """ooui.inc's UI_IFACE, or None."""
         inc = os.path.join(self.root, "oodos", "include", "ooui.inc")
         m = re.search(r"^UI_IFACE\s*=\s*(\d+)", self.read(inc), re.M) if os.path.isfile(inc) else None
-        if not m:
-            self.fail(self.rel(inc), "no UI_IFACE = n (guard D5)")
+        return int(m.group(1)) if m else None
+
+    def ui_iface_version(self):
+        """Guard D5: chapter 9's line "The current `UI_IFACE` is N" says ooui.inc's UI_IFACE."""
+        if self.ui_iface is None:
+            self.fail("oodos/include/ooui.inc", "no UI_IFACE = n (guard D5)")
             return
         path = os.path.join(self.docs, BOOKS[0], PG9)
         lines = UI_IFACE_LINE.findall(self.read(path)) if os.path.isfile(path) else []
         if len(lines) != 1:
             self.fail(self.rel(path), "no one line '**The current `UI_IFACE` is N**' (guard D5)")
-        elif lines[0] != m.group(1):
-            self.fail(self.rel(path), f"says the current UI_IFACE is {lines[0]}; ooui.inc's is {m.group(1)} "
+        elif int(lines[0]) != self.ui_iface:
+            self.fail(self.rel(path), f"says the current UI_IFACE is {lines[0]}; ooui.inc's is {self.ui_iface} "
                                       f"(guard D5)")
 
     @staticmethod
@@ -789,8 +798,12 @@ class Check:
             if e["id"] not in self.calls:
                 self.fail(where, f"{e['id']}: ooui.inc's .global lines have no {m.group(1)}")
             since = e["fields"].get("Since", "")
-            if status == "built" and not re.match(r"^`?UI_IFACE`? \d+\b", since):
+            m = re.match(r"^`?UI_IFACE`? (\d+)\b", since)
+            if status == "built" and not m:
                 self.fail(where, f"{e['id']}: a built call's Since is 'UI_IFACE n'")
+            elif m and not 1 <= int(m.group(1)) <= (self.ui_iface or 0):
+                self.fail(where, f"{e['id']}: its Since is UI_IFACE {m.group(1)}, and ooui.inc's UI_IFACE is "
+                                 f"{self.ui_iface}")
             e["since"] = since.split("\n")[0] if since else None
         else:
             m = UTIL_HEAD.match(e["heading"])
