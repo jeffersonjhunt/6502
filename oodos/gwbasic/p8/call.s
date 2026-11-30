@@ -32,9 +32,11 @@
 ; $0F) and the FAC ($28-$30); it keeps the rest of $00-$EF, never touches
 ; $F0-$FF (the RSXs'), the windows or the vectors, and returns by RTS with D
 ; clear and I as it found it. It may call the BDOS, which keeps W3. Its
-; stack is the 6502's, what GETSTK leaves (at least 64 bytes: S at $40 or
-; more). The text pointer is kept on the 6502's stack meanwhile (CALLRT's
-; TEMP), and the list taken off the BASIC stack after.
+; stack is the 6502's: GETSTK, run once before the list as the source's is
+; (and again for each entry), leaves S at $40 or more, at least 64 bytes; at
+; the statement level S is about $F4 (the routine sees $F2, 7g's record).
+; The text pointer is kept on the 6502's stack meanwhile (CALLRT's TEMP),
+; and the list taken off the BASIC stack after.
 
 .include "gwbasic.inc"
 
@@ -88,7 +90,9 @@ CALLS1:         ROR     CLFLG          ; bit 7: CALLS (4-byte entries)
                 CMP     #$C0
                 BCC     CALLS2         ; $0C000 on: not the CPU's own
 CLFC:           JMP     FCERR
-CALLS2:         LDA     #2             ; an entry's bytes
+CALLS2:         LDA     #0             ; the stacks' room, a list or none (the source's
+                JSR     GETSTK         ; GETSTK; review B4)
+                LDA     #2             ; an entry's bytes
                 BIT     CLFLG
                 BPL     :+
                 LDA     #4

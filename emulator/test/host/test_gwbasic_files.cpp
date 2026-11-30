@@ -2587,6 +2587,27 @@ TEST(call_keeps_the_source_s_array_rule)
     CHECK_EQ(command(r, "PRINT M%"), std::string(" 2 \r\n"));
 }
 
+// G3a (7g; the review's B4, CALL86.ASM's GETSTK before the list): a CALL with no list still checks the stacks' room:
+// with the BASIC stack's floor (STKLOW, zero page $88) put by hand above every address it can hold, CALL H is Out of
+// memory and nothing runs; with the floor back, it runs. Guards a CALL that runs its routine on a stack with no room
+// left. Seen failing with CALLS2's GETSTK removed (the routine ran: M% 1).
+TEST(call_with_no_list_checks_the_stacks)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    start(r);
+    enter(r, at_a000({0xEE, 256, 257, 0x60})); // INC M% / RTS
+    CHECK_EQ(command(r, "RUN"), std::string());
+    const uint8_t lo = r.phys(0x88), hi = r.phys(0x89);
+    r.poke(0x88, 0xFF);
+    r.poke(0x89, 0xFF);
+    CHECK_EQ(command(r, "CALL H"), std::string("Out of memory\r\n"));
+    r.poke(0x88, lo);
+    r.poke(0x89, hi);
+    CHECK_EQ(command(r, "PRINT M%"), std::string(" 0 \r\n"));
+    CHECK_EQ(command(r, "CALL H:PRINT M%"), std::string(" 1 \r\n"));
+}
+
 // G3a (7g; the convention): a routine may call the BDOS (JSR $0203, function 2: a character out), which keeps W3, and
 // CALL goes on with the statement after it; its 6502 stack (S at its first instruction, recorded) leaves it more than
 // the 32 bytes the plan promised. Guards a routine's BDOS call that loses GW-BASIC's block. No mutant of CALL's: what
