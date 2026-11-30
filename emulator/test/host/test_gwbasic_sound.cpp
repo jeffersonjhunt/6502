@@ -1232,18 +1232,19 @@ TEST(every_key_still_types_with_traps_armed)
     CHECK_EQ(line(r, 2), std::string("AB1KEY X")); // (Caps Lock on)
 }
 
-// N21 (the manual's p. 344; the owner's answer 7): TIMER is the seconds since midnight, a single: at 23:59:58 its
-// whole part 86,398 or 86,399; over half a second it never goes back, its fraction below 1 a second; across midnight
+// N21 (the manual's p. 344; the owner's answer 7, superseded 2026-11-30): TIMER is the seconds since midnight, a
+// single: set at 23:59:56, a TIMER typed after (its base taken at the next second's turn) has the whole part 86,398
+// or 86,399; over half a second it never goes back, its fraction below 1 a second; across midnight
 // it starts again from 0. Guards a clock read wrong by the minutes' factor, or TIMER going backwards. Seen failing
-// with the minutes x 60 left out. (The fraction's cap at .999 isn't reached with the RTC running: holding the
-// rig's clock at one second still let the next show, so no case forces it.)
+// with the minutes x 60 left out. (Past midnight the rig's clock has jumped, so the base is taken again.)
 TEST(timer_counts_the_seconds_since_midnight)
 {
     CcpRig r;
     REQUIRE(r.ok);
     REQUIRE(start(r) > 0);
-    r.set_time(2026, 11, 21, 23, 59, 58);
-    const std::string t = said(r, "PRINT INT(TIMER)");
+    // (7g: the first TIMER waits for the second's turn, and typing the line takes over a second: so 23:59:56)
+    r.set_time(2026, 11, 21, 23, 59, 56);
+    const std::string t = said(r, "PRINT INT(TIMER)", ms(1600));
     CHECK(t == " 86398" || t == " 86399");
     r.set_time(2026, 11, 21, 10, 0, 0);
     run_prog(r, {"10 A=TIMER:B=A:N=0", "20 C=TIMER:IF C<B THEN N=N+1", "30 B=C:IF C<A+.5 AND C>=A THEN 20",
@@ -1251,8 +1252,8 @@ TEST(timer_counts_the_seconds_since_midnight)
              ms(1500));
     CHECK_EQ(line(r, 2), std::string(" 0 -1"));
     r.set_time(2026, 11, 21, 23, 59, 59);
-    r.run(ms(1500));
-    const std::string m = said(r, "PRINT INT(TIMER)");
+    r.run(ms(200)); // (7g: the clock moved, so the base is taken again at the next turn, past midnight)
+    const std::string m = said(r, "PRINT INT(TIMER)", ms(1600));
     CHECK(m == " 0" || m == " 1");
 }
 
@@ -1422,6 +1423,50 @@ TEST(time_s_parts_need_a_digit)
         CHECK_EQ(said(r, std::string("DATE$=\"") + bad + "\""), std::string("Illegal function call"));
 }
 
+// 7g (the owner's 2026-11-30, superseding 7f's answer 7): the difference of two TIMERs is the time between them.
+// After a first TIMER (its base, taken at the turn of a second), six pairs round FOR loops of 0.1 to 2.5 s, each
+// TIMER followed at once by an LPRINT mark timed at the BDOS's entry: each pair's TIMER difference (LPRINTed to
+// 4 places) within 10 ms of the marks' (a single near 43,200 holds 4 ms), the longer ones across a second's turn.
+// Guards a program's timing by TIMER wrong by up to a second. Seen failing with answer 7's rule (the fraction from
+// the moment TIMER first sees a second: the pass's F4 readings).
+TEST(timer_differences_are_the_time_between)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    REQUIRE(start(r) > 0);
+    std::string lst;
+    std::vector<uint64_t> marks;
+    r.watch = [&](uint16_t pc) {
+        const auto &g = r.cpu->regs();
+        if (pc != 0x0203 || g.y != 5)
+            return;
+        if (g.a == '<' || g.a == '>')
+            marks.push_back(r.cpu->cycles());
+        else
+            lst += static_cast<char>(g.a);
+    };
+    run_prog(r, {"10 DIM D(6):T=TIMER:FOR K=1 TO 6:READ W", "20 A=TIMER:LPRINT \"<\";:FOR I=1 TO W:NEXT",
+                 "30 B=TIMER:LPRINT \">\";:D(K)=B-A:NEXT", "40 FOR K=1 TO 6:LPRINT USING \"##.####\";D(K);:NEXT",
+                 "50 LPRINT \"/\"", "60 DATA 600,2000,4500,9000,13000,16000"},
+             ms(25000));
+    r.watch = nullptr;
+    REQUIRE(marks.size() == 12u);
+    REQUIRE(lst.find('/') != std::string::npos);
+    std::vector<double> d;
+    for (size_t at = 0; at + 7 <= lst.size() && d.size() < 6; at += 7)
+        d.push_back(std::atof(lst.substr(at, 7).c_str()));
+    REQUIRE(d.size() == 6u);
+    unsigned across = 0;
+    for (size_t k = 0; k < 6; ++k)
+    {
+        const double truth = as_ms(marks[2 * k + 1] - marks[2 * k]) / 1000.0;
+        std::printf("  pair %zu: TIMER %.4f s, the marks %.4f s\n", k + 1, d[k], truth);
+        CHECK(std::fabs(d[k] - truth) < 0.010);
+        across += truth > 1.0;
+    }
+    CHECK(across >= 2);
+}
+
 // N34 (the owner's answer 11: TIMER at most 10,000 cycles): T=TIMER in a loop against the loop with T=0, the
 // interrupts left out (T17's method). Guards a TIMER too slow for a game's frame loop.
 TEST(timer_is_timed)
@@ -1429,6 +1474,7 @@ TEST(timer_is_timed)
     CcpRig r;
     REQUIRE(r.ok);
     REQUIRE(start(r) > 0);
+    run_cycles(r, {"10 T=TIMER"}); // (7g: TIMER's base taken once, at the first, outside the measure)
     const uint64_t none = run_cycles(r, {"10 FOR I=1 TO 50:T=0:NEXT"});
     const uint64_t with = run_cycles(r, {"10 FOR I=1 TO 50:T=TIMER:NEXT"});
     const double per = (static_cast<double>(with) - static_cast<double>(none)) / 50;

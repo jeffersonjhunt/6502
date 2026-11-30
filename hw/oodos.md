@@ -6116,7 +6116,8 @@ from the spike's measured ratios: math 1.16, interpreter 1.27, text scanning 1.3
       built since in OODOS 0.15 (function 85, merged into 7f from main `4fd9ade8`); ON COM's source on it is a later
       GW-BASIC step's.
     - **TIMER, DATE$, TIME$** (`p7/time.s`, both modes): TIMER function 105's seconds plus the ms counter's time
-      since TIMER first saw that second, at most .999 (answer 7); DATE$ and TIME$ read from 105 and set by 104
+      since TIMER first saw that second, at most .999 (answer 7; *superseded at 7g, 2026-11-30: branch C's record,
+      "TIMER's base"*); DATE$ and TIME$ read from 105 and set by 104
       (DATES's and TIMES's parses translated; a year outside 2000-2099, a two-digit one too, Illegal function call;
       the seconds 0 after either: OO-1 limits, answer 8); TIMER in P2's word table (answer 16).
     - **STICK, STRIG**: STICK(0) latches both sticks (0-255), 1-3 the latch; STRIG's even n the press since the
@@ -6450,7 +6451,8 @@ from the spike's measured ratios: math 1.16, interpreter 1.27, text scanning 1.3
       s) builds the same card on the fly (the demo card, the files put on A: before OODOS logs it in) and runs each
       program from it: ADDBIG, CPI, FIB, FRACTAL, INTEREST, MONTEPI, PI and SUPERFIB in console mode against PC-BASIC
       (`gwbasic_demos/`, by `oracle.sh`; `interest.differ`: the source's integer power, XTON's squares, rounds
-      1.005^12 to 1.0616779 where PC-BASIC gets 1.0616777, three cents apart), LIFE's gliders, TUNE's 27 notes and
+      1.005^12 to 1.0616779 where PC-BASIC gets 1.0616777, three cents apart: a recorded difference, accepted by the
+      owner 2026-11-30, the port following the source's power routine), LIFE's gliders, TUNE's 27 notes and
       SUNSET13's pixels; LIFEGFX and FRACTALG stay `test_gwbasic_gfx`'s. `tools/test-map.txt`: `basic/` chooses the
       suite. The ledger's last `later 7g` lines, SHELL and ENVIRON, are "dropped: after 1.0" (O11). The User's
       Guide's "The demo card" paragraph and `test_oodos_boot`'s demo card case are phase 5's, with the switch.
@@ -6468,12 +6470,19 @@ from the spike's measured ratios: math 1.16, interpreter 1.27, text scanning 1.3
       test cards not stale, so not restamped.
     - **7g is complete** but for phase 5's switch of the committed demo card to `make_card.sh --gwbasic`'s (with the
       User's Guide's demo card paragraph and `test_oodos_boot`'s demo card case).
-    - **For the owner** (C1's finding): TIMER's fraction is the ms counter's time since TIMER first saw the current
-      second (the owner's answer 7 to 7f's plan), so a difference of two TIMERs is off by up to a second when no TIMER
-      ran across a second's turn: the pass's `PLAY "D"` "back at 1.000 s" was sent at 0.502 s, and its "first note
-      late" the same. A program timing with TIMER sees it. A fix, if wanted: take the fraction once against the
-      second's turn and keep it (the ms counter's base), so differences are exact; it changes answer 7's rule, so it
-      is the owner's call, not built.
+    - **TIMER's base** (C1's finding; the owner, 2026-11-30, "as recommended": it supersedes 7f's answer 7). Answer
+      7's fraction was the ms counter's time since TIMER first saw the current second, so a difference of two TIMERs
+      was off by up to a second whenever no TIMER ran across a second's turn: the pass's `PLAY "D"` "back at 1.000 s"
+      was sent at 0.502 s, and its "first note late" the same. Now the first TIMER waits for function 105's second
+      to turn (at most about a second, once; 1.1 s with no clock, then the counter alone) and keeps a base, the time
+      since midnight less the ms counter, so TIMER is the counter plus the base, and a difference is the time between.
+      Each TIMER still reads 105 and takes the base again when the two part by more than -256 to +1,279 ms (the clock
+      set, by TIME$, DATE$ or another program; midnight; the two clocks' drift), waiting for a turn once more.
+      T=TIMER 8,596 cycles (the gate 10,000; 8,399 before). `timer_differences_are_the_time_between`: six pairs over
+      0.1-2.7 s, each within 10 ms of the BDOS marks' time (the old rule's mutant fails four of them, by up to 0.7 s); the
+      pass's snd5 pattern by TIMER now reads 0.004, 0.504-0.512 and 1.508-1.516 s (MF's sends, as the trace).
+      N21's set time moved to 23:59:56 and its wait past midnight to 200 ms (the first TIMER waits for a turn, so a
+      line typed over a second would see the next one), and `timer_is_timed` takes the base before it measures.
     - **For the User's Guide's chapter** (phase 4), branch C's: PEN(n) is Illegal function call unless PEN ON (no
       light pen: 0); COLOR's text values past 31 or 15 keep their low bits; /C: on GW-BASIC's command line is read
       and ignored (the serial card's ring is OODOS's); A-8 and A-13: ON ERROR traps a float division by zero and an

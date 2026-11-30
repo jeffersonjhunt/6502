@@ -6,9 +6,11 @@
 ; answer 4):
 ;
 ;   TIMEP     TIMER (OO-1, the manual's p. 344; the source's TIMER is
-;             ADVERR): the seconds since midnight, a single: function 105's
-;             hour, minute and second, plus the ms counter's time since TIMER
-;             first saw that second, at most .999 (the owner's answer 7)
+;             ADVERR): the seconds since midnight, a single: the ms counter
+;             against a base taken once at the turn of function 105's second
+;             (7g, the owner's 2026-11-30: it supersedes 7f's answer 7, the
+;             counter's time since TIMER first saw the second), checked
+;             against 105 at each call and taken again when they part
 ;   DATEF     DATE$ (GWSTS.ASM's DATEF): "mm-dd-yyyy" from 105's day count
 ;   TIMEF     TIME$ (TIMEF): "hh:mm:ss"
 ;   DATESP    DATE$ = string (DATES, PRSDAT): m, d, y each with / or -
@@ -40,70 +42,61 @@
 
 ; --- TIMER ---------------------------------------------------------------------------------
 
-; TIMEP: TXTPTR at TIMER's token; returns as EVAL, past it.
-TIMEP:          JSR     GETDT          ; TSEC: the seconds since midnight
+; TIMEP: TXTPTR at TIMER's token; returns as EVAL, past it. OO-1 (7g, the
+; owner's 2026-11-30, superseding answer 7 to 7f's plan): the time is the ms
+; counter's against a base taken once at the turn of a second (TCALIB), so the
+; difference of two TIMERs is the time between them. Each call checks the
+; base against function 105's second (SEC1K): outside -256 to +1,279 ms of
+; it (the clock set, midnight, the two clocks' drift), the base is taken
+; again. The value: the base plus the counter, in ms, over 1,000.
+TIMEP:          LDA     TCAL           ; the base, once
+                BNE     @have
+                JSR     TCALIB
+@have:          JSR     GETDT          ; TSEC: the clock's second
                 JSR     MSNOW
-                LDX     #2             ; a new second: its ms from now
-@c:             LDA     TSEC,X
-                CMP     TLAST,X
-                BNE     @new
-                DEX
-                BPL     @c
-                BRA     @old
-@new:           LDX     #2
-:               LDA     TSEC,X
-                STA     TLAST,X
-                DEX
-                BPL     :-
-                LDX     #3
+                JSR     SEC1K          ; T0-T3: TSEC x 1,000
+                CLC                    ; TV: the counter plus the base, ms
+                LDX     #0
+                LDY     #4
 :               LDA     MSN,X
-                STA     TMS0,X
+                ADC     TB,X
+                STA     TV,X
+                INX
+                DEY
+                BNE     :-
+                SEC                    ; T0-T3: TV - TSEC x 1,000
+                LDX     #0
+                LDY     #4
+:               LDA     TV,X
+                SBC     T0,X
+                STA     T0,X
+                INX
+                DEY
+                BNE     :-
+                LDA     TCAL           ; no clock (TCALIB's 2): not checked
+                CMP     #2
+                BEQ     @ok
+                CLC                    ; that + 256, below 1,536: within -256
+                LDA     T1             ; to +1,279 ms of the clock's second
+                ADC     #1
+                TAX
+                LDA     T2
+                ADC     #0
+                BNE     @again
+                LDA     T3
+                ADC     #0
+                BNE     @again
+                CPX     #6
+                BCS     @again         ; far from it: the base again
+@ok:            LDX     #3             ; T0-T3: TV
+:               LDA     TV,X
+                STA     T0,X
                 DEX
                 BPL     :-
-@old:           SEC                    ; T4-T5: the ms since, at most 999
-                LDA     MSN
-                SBC     TMS0
-                STA     T4
-                LDA     MSN+1
-                SBC     TMS0+1
-                STA     T5
-                LDA     MSN+2
-                SBC     TMS0+2
-                ORA     MSN+3          ; (65,536 or more: held too)
-                BNE     @cap
-                LDA     T5
-                CMP     #>1000
-                BCC     @frac
-                BNE     @cap
-                LDA     T4
-                CMP     #<1000
-                BCC     @frac
-@cap:           LDA     #<999
-                STA     T4
-                LDA     #>999
-                STA     T5
-@frac:          LDX     #3             ; T0-T3: the seconds x 1,000 + the ms
-:               STZ     T0,X
-                DEX
-                BPL     :-
-                LDX     #10            ; x 1,024 ...
-                JSR     ADDSH
-                LDX     #4             ; ... - x 16 ...
-                JSR     SUBSH
-                LDX     #3             ; ... - x 8
-                JSR     SUBSH
-                CLC
-                LDA     T0
-                ADC     T4
-                STA     T0
-                LDA     T1
-                ADC     T5
-                STA     T1
-                BCC     :+
-                INC     T2
-                BNE     :+
-                INC     T3
-:               JSR     U32BX          ; BXDX: it, a single
+                BRA     @single
+@again:         STZ     TCAL
+                BRA     TIMEP
+@single:        JSR     U32BX          ; BXDX: it, a single
                 STZ     FACLO          ; FAC: 1,000
                 STZ     FACLO+1
                 LDA     #$7A
@@ -114,6 +107,72 @@ TIMEP:          JSR     GETDT          ; TSEC: the seconds since midnight
                 STA     VALTYP
                 JSR     FDIVS          ; FAC = BXDX / FAC
                 JMP     CHRGTR
+
+; TCALIB: TIMER's base (TB, ms: so the counter plus TB is the time since
+; midnight), taken at the turn of a second: function 105 asked until its
+; second changes (at most about 1.1 s by the counter: with no clock, at
+; once), then TB = the new second x 1,000 less the counter. TCAL 1, or 2
+; with no clock (its second never turned: TIMEP doesn't check against it).
+TCALIB:         JSR     GETDT
+                JSR     MSNOW
+                LDX     #2
+:               LDA     TSEC,X
+                STA     TLAST,X
+                DEX
+                BPL     :-
+                LDX     #3
+:               LDA     MSN,X
+                STA     TMS0,X
+                DEX
+                BPL     :-
+@w:             JSR     GETDT
+                JSR     MSNOW
+                LDX     #2             ; the second turned?
+:               LDA     TSEC,X
+                CMP     TLAST,X
+                BNE     @turn
+                DEX
+                BPL     :-
+                SEC                    ; 1,100 ms gone: no clock, go on
+                LDA     MSN
+                SBC     TMS0
+                LDA     MSN+1
+                SBC     TMS0+1
+                TAX
+                LDA     MSN+2
+                SBC     TMS0+2
+                BNE     @none
+                CPX     #>1100
+                BCC     @w
+@none:          LDA     #2             ; no clock: the base kept, unchecked
+                BRA     @set
+@turn:          LDA     #1
+@set:           PHA
+                JSR     SEC1K
+                SEC
+                LDX     #0
+                LDY     #4
+:               LDA     T0,X
+                SBC     MSN,X
+                STA     TB,X
+                INX
+                DEY
+                BNE     :-
+                PLA
+                STA     TCAL
+                RTS
+
+; SEC1K: T0-T3 = TSEC x 1,000 (x 1,024 - x 16 - x 8).
+SEC1K:          LDX     #3
+:               STZ     T0,X
+                DEX
+                BPL     :-
+                LDX     #10
+                JSR     ADDSH
+                LDX     #4
+                JSR     SUBSH
+                LDX     #3
+                JMP     SUBSH
 
 ; ADDSH, SUBSH: T0-T3 plus or less TSEC shifted left X (in RAL-RCH, AX and
 ; CX: the pseudo-registers' four bytes in a row).
@@ -492,8 +551,7 @@ SETDT:          LDA     #<DAT          ; function 104 (its seconds 0)
                 LDX     #>DAT
                 LDY     #T_SET
                 JSR     BDOS
-                LDA     #$FF           ; TIMER's second seen anew
-                STA     TLAST
+                STZ     TCAL           ; TIMER's base taken anew
                 RTS
 DATERR:         JMP     FCERR
 
@@ -700,8 +758,11 @@ DAYSPM:         .byte   31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31
 DAT:            .res    4              ; function 105's and 104's: the day, the hour, the minute
 TSS:            .res    1              ; the second (binary)
 TSEC:           .res    3              ; the seconds since midnight
-TLAST:          .res    3              ; TIMER's last second ($FF: none)
-TMS0:           .res    4              ; and the ms counter when TIMER first saw it
+TLAST:          .res    3              ; TCALIB's: the second it waits to turn
+TMS0:           .res    4              ;   and the ms counter when it began
+TCAL:           .res    1              ; TIMER's base taken (0: not yet; SETDT clears it)
+TB:             .res    4              ; the base: the time since midnight less the ms counter, ms
+TV:             .res    4              ; TIMEP's time, ms
 TY:             .res    2              ; the year,
 TM:             .res    1              ;   the month, and the hour (TIMESP's)
 TD:             .res    1              ;   the day, and the minute
