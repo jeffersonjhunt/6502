@@ -4421,7 +4421,9 @@ from the spike's measured ratios: math 1.16, interpreter 1.27, text scanning 1.3
       - `DSBYTE`: PEEK's and POKE's byte for any address but segment 0 below `$C000`, by the routes below.
       - `DSRUN`: a BLOAD's or BSAVE's run checked whole before anything moves; its 20-bit start returned.
     - **DEF SEG** (`p3/gweval.s` DEFNC2): `= n` by FRMQNT, taken unsigned; alone, segment 0 (the 8086's DS). In
-      `SAVSEG`, 2 bytes of resident fixed RAM, 0 at start-up; RUN and CLEAR leave it, as the source does.
+      `SAVSEG`, 2 bytes of resident fixed RAM, 0 at start-up; RUN leaves it (p. 62), as the source does; *since 7g
+      (G6, F2) the CLEAR statement sets it back to 0, and DEF USR's to undefined (p. 33), where the source's keeps
+      them.*
     - **PEEK** (`p1/peek.s`, FUNDSP's resident `F_PEEK`; PRODIR inline) and **POKE** (`p3/poke.s`, its home block
       stub in `p8/far3.s`): under segment 0 below `$C000` the CPU's own byte, in the caller; else one far call more,
       to `DSBYTE`. The address is segment × 16 + offset, wrapping at 1 MB. Bank 8 is Illegal function call (tested on

@@ -62,7 +62,7 @@ GWINIT:
                 STZ     F0OPN
                 FJSR    GIOINP
 ; 7c's tail: DEF SEG's segment 0, the port's DS (ITSA86.ASM's SAVSEG; RUN
-; and CLEAR leave it), and P5's start-up (GXSTRT): OOLIB's GX_INIT with no
+; leaves it, the CLEAR statement sets it back: 7g, P3's GCLERC), and P5's start-up (GXSTRT): OOLIB's GX_INIT with no
 ; event area, then GX_BANK8 (B7's question 5).
                 STZ     SAVSEG
                 STZ     SAVSEG+1
