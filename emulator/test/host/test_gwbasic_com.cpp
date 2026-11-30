@@ -1121,6 +1121,30 @@ TEST(com1_s_count_from_255_to_0_traps)
     CHECK(until_row(r, "QT 1", ms(1000)) >= 0);
 }
 
+// Review A2: CLOSE makes the next poll look (COMARM's look bit), as OPEN and COM(n) ON do. COM1 and COM2 (ASC) open,
+// ON COM(1) armed; CLOSE #2 waits for COM2's CTS to send its ^Z (CS1000: a second, the timeout ignored as the
+// source's COMCLS ignores it), and two bytes come in on COM1 meanwhile: COMARM's sum falls by COM2's open bit (2) in
+// the same statement as COM1's count rises by 2, so without the look the sum would be as it was and the trap would
+// wait for COM1's next byte. Guards a request's reply lost while another port closes. Seen failing with COMCLS's
+// look bit left out.
+TEST(close_makes_the_poll_look)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    REQUIRE(start(r, "m:gwbasic m:t",
+                  {{"T", {"10 OPEN \"COM1:9600,N,8\" AS #1:OPEN \"COM2:9600,N,8,1,ASC\" AS #2",
+                          "20 ON COM(1) GOSUB 100:COM(1) ON:PRINT \"QA\"", "30 IF INKEY$=\"\" THEN 30",
+                          "40 CLOSE #2", "45 PRINT \"QC\"", "50 GOTO 50", "100 PRINT \"QT\";LOC(1):RETURN"}}},
+                  "QA") >= 0);
+    r.com(1).set_cts(false);
+    press(r, usage('X').first);
+    r.run(ms(100)); // CLOSE #2 waiting on COM2's CTS
+    CHECK(screen(r).find("QC") == std::string::npos);
+    r.com(0).send_paced("xy");
+    REQUIRE(until_row(r, "QC", ms(2000)) >= 0);
+    CHECK(until_row(r, "QT 2", ms(500)) >= 0);
+}
+
 int main()
 {
     return run_all();

@@ -523,6 +523,8 @@ COMCLS:         STZ     CMFDB
                 BEQ     :+
                 ASL     A
 :               TRB     COMARM
+                LDA     #CA_LOOK       ; and the poll to look (review A2: the
+                TSB     COMARM         ; open bit's fall can meet the other's count's rise)
                 LDY     #F_CODE
                 LDA     (FDBP),Y
                 CMP     #FC_BIN
