@@ -220,8 +220,7 @@ On its own screen GW-BASIC reads the USB keyboard as a PC's, with a US layout:
   times a second.
 - **The function keys** F1 to F10 type their texts (KEY, pp. 142-147) as they are pressed; a text that doesn't fit
   what is waiting to be read is dropped whole, and a key with no text gives its code. With Shift, Ctrl or Alt they
-  give their codes. Alt with a letter
-  gives its code, not a BASIC word.
+  give their codes. Alt with a letter gives its code, not a BASIC word.
 - **The editor** is the PC's full-screen one, Esc clearing the line.
 - **KEY 15 to 20** (pp. 142-148, E-1) trap the key and shift state they are given; Num Lock is ignored, as the
   OO-1's keypad always gives digits. ^C is never one of them.
@@ -277,8 +276,8 @@ and `LPT1:` is its printer port, LST:.
   waiting, doesn't trap again until more come. A burst of exactly 256 bytes between two statements isn't seen, and
   with the trap on before the OPEN, the bytes that come as the line is set up aren't trapped until more come.
 - **An error on the line** (bytes lost, framing, a break) is raised within 16 bytes of it, and the bad byte isn't
-  marked; parity errors aren't looked for. A line (CTS, DSR or CD) lost between two writes isn't seen as Device fault:
-  the next write waits for it, then gives Device timeout.
+  marked; parity errors aren't looked for. A line (CTS, DSR or CD) lost between two writes isn't seen as Device
+  fault: the next write waits for it, then gives Device timeout.
 - **LPT1:**, LPRINT and LLIST go to LST:. While a printer is busy GW-BASIC waits; with none connected, what is sent
   is dropped. LPOS(0) and LPOS(1) are LPT1:'s position (p. 178); LPT2: and LPT3: aren't there (their LPOS is 1, and
   OPEN is Device unavailable).
