@@ -2702,21 +2702,12 @@ TEST(oo1_modes_keep_block_1)
     CHECK(p0 < 0x8000 && p1 >= 0x8000);
 }
 
-// G46 (7e5): the OO-1's modes are timed (the owner's answers 5 and 10; timed()'s method): PSET (X%,Y%),1 at most
-// 9,000 cycles in each; the corner-to-corner LINE at most 100,000 in SCREEN 10, 170,000 in 11 and 200,000 in 12; the
-// whole-window scroll (T17's method: SCRLUPN's call less the interrupt handlers inside it) of 80 x 30 in SCREEN 12's
-// overlay at most 16,500, measured first, in a fresh session with the key line on (the owner's answers 17 and 19:
-// main's own 80 x 30 scroll in SCREEN 0 is the same 15,976 in a fresh session, 13,649 of it the card's copies by
-// function 83, so the planning's 15,736, measured after scrolls at other widths, was not a fresh session's; the gate
-// the next 500 up; the same scroll late in the case printed beside it, not gated), and of 40 x 30
-// in SCREEN 10's at most 14,000; for the record a whole PAINT from the centre,
-// CIRCLE r=100, the 100-move DRAW, GET and PUT of a 48 x 48 sprite, CLS, and the first SCREEN 10, 11 and 12 (the
-// page's allocation, its clearing, SCREEN 10's palette) and a later one. Guards graphics or the text too slow to use.
-// Seen failing with NEWBNK mapping the bank at every point (SETC: each LINE past its gate).
-TEST(oo1_modes_are_timed)
+namespace
 {
-    // the whole-window scroll, T17's method: `mode` set, its rows written, then 40 PRINTs' scrolls
-    auto scroll = [](CcpRig &q, const std::string &mode) {
+    /// The whole-window scroll's cycles, T17's method (G46's, and G53's since 7g): `mode` set, its rows written, then
+    /// 40 PRINTs' scrolls, SCRLUPN's call less the interrupt handlers inside it, the mean.
+    double gw_scroll(CcpRig &q, const std::string &mode)
+    {
         const auto l6 = lbl_map(std::string("p6.lbl"));
         const uint16_t up = l6.at("SCRLUPN");
         enter(q, mode + ":CLS:FOR I=1 TO 40:PRINT:NEXT", ms(2500));
@@ -2742,7 +2733,24 @@ TEST(oo1_modes_are_timed)
         q.watch = nullptr;
         CHECK(n >= 10);
         return n ? static_cast<double>(own) / n : 0;
-    };
+    }
+} // namespace
+
+// G46 (7e5): the OO-1's modes are timed (the owner's answers 5 and 10; timed()'s method): PSET (X%,Y%),1 at most
+// 9,000 cycles in each; the corner-to-corner LINE at most 100,000 in SCREEN 10, 170,000 in 11 and 200,000 in 12; the
+// whole-window scroll (T17's method: SCRLUPN's call less the interrupt handlers inside it) of 80 x 30 in SCREEN 12's
+// overlay at most 16,500, measured first, in a fresh session with the key line on (the owner's answers 17 and 19:
+// main's own 80 x 30 scroll in SCREEN 0 is the same 15,976 in a fresh session, 13,649 of it the card's copies by
+// function 83, so the planning's 15,736, measured after scrolls at other widths, was not a fresh session's; the gate
+// the next 500 up; the same scroll late in the case printed beside it, not gated), and of 40 x 30
+// in SCREEN 10's at most 14,000; for the record a whole PAINT from the centre,
+// CIRCLE r=100, the 100-move DRAW, GET and PUT of a 48 x 48 sprite, CLS, and the first SCREEN 10, 11 and 12 (the
+// page's allocation, its clearing, SCREEN 10's palette) and a later one. Guards graphics or the text too slow to use.
+// Seen failing with NEWBNK mapping the bank at every point (SETC: each LINE past its gate).
+TEST(oo1_modes_are_timed)
+{
+    // the whole-window scroll, T17's method (gw_scroll)
+    const auto scroll = gw_scroll;
     double sc12 = 0;
     {
         CcpRig f; // first, in a fresh session, the key line on (the default)
@@ -3139,6 +3147,59 @@ TEST(screen_13_def_seg_page)
         bad += lin(k) != pic[k];
     CHECK_EQ(bad, 0u);
     CHECK_EQ(last_row(r, "TXQ"), -1);
+}
+
+// G53 (7g, G2c): SCREEN 13 is timed (G46's method and gates, the plan's G2c): PSET (X%,Y%),1 at most 9,000 cycles; the
+// corner-to-corner LINE (0,0)-(639,479) at most 200,000; the whole-window scroll of 80 x 30 in SCREEN 13's overlay at
+// most 16,500 (SCREEN 12's gate), measured first, in a fresh session with the key line on; for the record the first
+// SCREEN 13 (the page's 1,920 pages allocated and its 491,520 bytes cleared by DMA in 8 pieces), a later one from
+// SCREEN 0, CLS, a whole PAINT from the centre, CIRCLE r=100, the 100-move DRAW, GET and PUT of a 48 x 48 sprite.
+// Guards SCREEN 13's graphics or text too slow to use.
+TEST(screen_13_is_timed)
+{
+    double sc13 = 0;
+    {
+        CcpRig f; // first, in a fresh session, the key line on (the default)
+        REQUIRE(f.ok);
+        REQUIRE(start(f) >= 0);
+        sc13 = gw_scroll(f, "SCREEN 13");
+    }
+    CcpRig r;
+    REQUIRE(r.ok);
+    REQUIRE(start(r) >= 0);
+    std::map<std::string, double> rec;
+    const uint64_t base = timed(r, {"10 REM"});
+    rec["first SCREEN 13"] = static_cast<double>(timed(r, {"10 SCREEN 13"}) - base);
+    enter(r, "SCREEN 0", ms(1500));
+    rec["SCREEN 13 again"] = static_cast<double>(timed(r, {"10 SCREEN 13"}) - base);
+    // (in SCREEN 13 already, so each run's SCREEN 13 changes nothing: its page's clearing, some 600,000 cycles,
+    // isn't in one run of a pair and not the other)
+    auto per = [&](const std::string &setup, const std::string &stmt, int n) {
+        const std::string loop = "I%=I%+1:IF I%<" + std::to_string(n) + " THEN 20";
+        const uint64_t a = timed(r, {"10 " + setup + ":X%=100:Y%=50:I%=0", "20 " + loop});
+        const uint64_t b = timed(r, {"10 " + setup + ":X%=100:Y%=50:I%=0", "20 " + stmt + ":" + loop});
+        return static_cast<double>(b - a) / n;
+    };
+    const std::string sc = "SCREEN 13";
+    const double p13 = per(sc, "PSET (X%,Y%),1", 100);
+    const double l13 = per(sc, "LINE (0,0)-(639,479),1", 10);
+    rec["PAINT"] = per(sc, "CLS:PAINT (320,240),1", 1) - per(sc, "CLS", 1);
+    rec["CIRCLE"] = per(sc, "CIRCLE (320,240),100,1", 5);
+    const std::string moves = "A$=\"\":FOR J=1 TO 50:A$=A$+\"R3D3\":NEXT:DRAW \"BM10,10\"";
+    rec["DRAW"] = per(sc + ":" + moves, "DRAW \"BM10,10\"+A$", 5) - per(sc + ":" + moves, "DRAW \"BM10,10\"", 5);
+    const std::string spr = sc + ":DIM S%(1200):LINE (0,0)-(47,47),1,BF:GET (0,0)-(47,47),S%";
+    rec["GET"] = per(spr, "GET (0,0)-(47,47),S%", 10);
+    rec["PUT"] = per(spr, "PUT (100,100),S%,PSET", 10);
+    rec["CLS"] = per(sc, "CLS", 5);
+    std::printf("  SCREEN 13: PSET (X%%,Y%%),1 %.0f cycles (the gate 9,000), LINE corner to corner %.0f (200,000), the "
+                "80 x 30 scroll %.0f first (16,500)\n", p13, l13, sc13);
+    std::printf("  for the record:");
+    for (const auto &[k, v] : rec)
+        std::printf(" %s %.0f,", k.c_str(), v);
+    std::printf("\n");
+    CHECK(p13 > 500 && p13 <= 9000);
+    CHECK(l13 > 10000 && l13 <= 200000);
+    CHECK(sc13 > 1000 && sc13 <= 16500);
 }
 
 int main()
