@@ -282,9 +282,12 @@ and `LPT1:` is its printer port, LST:.
 - **ON COM(n)** traps when bytes arrive, not while they wait: a trap taken and returned from, with bytes still
   waiting, doesn't trap again until more come. A burst of exactly 256 bytes between two statements isn't seen, and
   with the trap on before the OPEN, the bytes that come as the line is set up aren't trapped until more come.
-- **An error on the line** (bytes lost, framing, a break) is raised within 16 bytes of it, and the bad byte isn't
-  marked; parity errors aren't looked for. A line (CTS, DSR or CD) lost between two writes isn't seen as Device
-  fault: the next write waits for it, then gives Device timeout.
+- **The line's errors:** bytes lost (the buffer full, or the chip's overrun) are Communication buffer overflow
+  (69); a framing error or a break, Device I/O error (57); DSR or CD lost while reading, with DS or CD given,
+  Device fault (25); a watched line (CTS, DSR or CD) down at the OPEN or at a write past its time, Device timeout
+  (24). An error is raised at a read within 16 bytes of it, and the bad byte isn't marked; parity errors aren't
+  looked for. A line lost between two writes and back by the next isn't seen at all; one still down at the next
+  write is waited for, then Device timeout.
 - **LPT1:**, LPRINT and LLIST go to LST:. While a printer is busy GW-BASIC waits; with none connected, what is sent
   is dropped. LPOS(0) and LPOS(1) are LPT1:'s position (p. 178); LPT2: and LPT3: aren't there (their LPOS is 1, and
   OPEN is Device unavailable).
@@ -399,7 +402,7 @@ in [hw/gwbasic-ibm-pass.md](../../hw/gwbasic-ibm-pass.md).
 | ON ERROR | 201, A-8, A-13 | a division by zero and an overflow in floating point are trapped (ERR 11 and 6), where the manual says they can't be | the 1983 source's, kept |
 | ON PEN, PEN | 209, 247-249 | ON PEN never traps; PEN(n) is 0 while PEN is ON | no light pen |
 | OPEN | 220-223 | LEN past /S:'s value Illegal function call | the most a record may be |
-| OPEN "COM | 226-231, C-9 | speeds to 19,200; 4 data bits, and 1.5 stop bits with 6-8, Illegal function call; PE Bad file name; an error raised within 16 bytes, the byte unmarked; a line lost between writes a timeout | the serial card and OODOS's buffer |
+| OPEN "COM | 226-231, C-9 | speeds to 19,200; 4 data bits, and 1.5 stop bits with 6-8, Illegal function call; PE Bad file name; an error raised within 16 bytes, the byte unmarked; a line lost between writes seen only if still down at the next (Device timeout, not Device fault) | the serial card and OODOS's buffer |
 | PAINT | 236-245 | the tile's background CHR$(0) when none is given; off the screen, the cursor moves | the manual is silent |
 | PLAY | 250-254 | P0 Illegal function call; MN and MS shorten the note in place | one voice, a note at a time |
 | PLAY(n) | 255 | counts the note sounding with those waiting | the manual is silent |
