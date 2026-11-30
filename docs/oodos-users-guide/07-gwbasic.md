@@ -42,7 +42,7 @@ GWBASIC [name] [/F:n] [/S:n] [/C:n] [/M:n]
 |---|---|
 | `/F:n` (p. 220) | Read and ignored. Three files may be open, #1 to #3, as with the PC's default; a file's buffer is taken when it is opened, not set aside at the start. |
 | `/S:n` (p. 221) | The longest record a random file may have, its LEN, 1 to 32,767; 128 without it. An OPEN with no LEN takes the smaller of 128 and n. |
-| `/C:n` (C-3) | Read and ignored. The serial card's receive buffers are OODOS's, 255 bytes a port, and `/C:0` doesn't turn COM1: and COM2: off. |
+| `/C:n` (pp. 170, 175, C-4) | Read and ignored. The serial card's receive buffers are OODOS's, 255 bytes a port, and `/C:0` doesn't turn COM1: and COM2: off. |
 | `/M:n` (B-5) | The top of BASIC's memory, as `CLEAR ,n` sets it ([below](#call-calls-and-usr)). Its second value, the largest block, isn't taken (`/M:n,m` is an error). |
 
 Any other switch, among them `/D` (p. 6), or a number out of range, is an error: GW-BASIC says `Error detected
@@ -375,7 +375,7 @@ in [hw/gwbasic-ibm-pass.md](../../hw/gwbasic-ibm-pass.md).
 
 | Statement | Page | On the OO-1 | Why |
 |---|---|---|---|
-| The command line | 220-221, B-5, C-3 | /F: and /C: read and ignored; /S: up to 32,767; /M:'s second value not taken | three files, and OODOS's serial buffers |
+| The command line | 170, 220-221, B-5, C-4 | /F: and /C: read and ignored; /S: up to 32,767; /M:'s second value not taken | three files, and OODOS's serial buffers |
 | File names | — | CP/M's: 8 characters and a type of 3; a long name with no type runs into the type; SYS files left alone | OODOS's files |
 | BLOAD, BSAVE | 11, 15 | the run is linear from the 20-bit address, not wrapped in its segment; refused whole where it meets OODOS's memory or bank 8 past the screen; disk files only; a short file to the screen ends at its last record's first ^Z | the OO-1's memory; CP/M's files are whole records |
 | CALL, CALLS | 17, B-1 to B-29 | 6502 code below `&H0C000`, by the convention above | the OO-1's CPU |

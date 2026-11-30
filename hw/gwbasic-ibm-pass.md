@@ -215,7 +215,7 @@ findings went through branch C's units C1-C6.
 | STICK | 329 | p7 | ev:140 | 4 FC | AM |
 | STOP | 331 | res | st2 | Break in n | AM |
 | STR$ | 333 | p1 | fn1:190 | | AM |
-| STRIG (statement, function) | 334-335 | p7 | ev:130 | ON/OFF taken; STRIG(n) without STRIG ON reads (source: "syntax compatibility only"; manual names no error); 8 FC | AM |
+| STRIG (statement, function) | 334-335 | p7 | ev:130 | ON/OFF taken; STRIG(n) without STRIG ON reads (the source's own comment says it is there for the syntax alone; the manual names no error); 8 FC | AM |
 | STRIG(n) statement | 336 | SEVSTT | ev:160 | odd n FC | AM |
 | STRING$ | 337 | p1 | fn1:260 | 256 FC; null x$ FC (Q9 source) | AM; RD (Q9, hw:5198-5199) |
 | SWAP | 338 | res | st1:110 | type mismatch 13 | AM |
@@ -258,7 +258,7 @@ findings went through branch C's units C1-C6.
 | Command line: program name | (Handbook) | p2 | cl (`m:gwbasic m:cl /f:15`) | runs it | AM |
 | /F: | pp. 220, 222 | p2 SCANSW | cl | taken; buffers at OPEN, not start-up (F3's F4) | RD (hw:6014-6016) |
 | /S: | p. 221 | p2 WASS | cl (/s:0 command-line error); T-files `the_command_line_s_switches_*` | 1-32,767 | AM (hw:5922) |
-| /C: | pp. 169, A-?; C-3 | p2 SCANSW (read, ignored) | cl (`/c:0` then OPEN "COM2:" works) | the manual's /C:0 disables COM devices; the port ignores /C: | RD (hw:4347, gwinit.s:205) |
+| /C: | pp. 170, 175, A-5, A-7, C-4 | p2 SCANSW (read, ignored) | cl (`/c:0` then OPEN "COM2:" works) | the manual's /C:0 disables COM devices; the port ignores /C: | RD (hw:4347, gwinit.s:205) |
 | /M: | B-5, p. 316 | p2 (CLEAR's n) | cl (`/m:40000` FRE 25,624) | | AM; RD (start-up guard, hw:5537-5546) |
 | /D | pp. 6, 50... | not built | cl (refused) | | G7 (hw:5209) |
 | `<stdin` `>stdout` | v, p. 87 | not built | — | | G7 (hw:5210) |
