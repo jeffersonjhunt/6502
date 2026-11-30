@@ -43,7 +43,7 @@ GWBASIC [name] [/F:n] [/S:n] [/C:n] [/M:n]
 | `/F:n` (p. 220) | Read and ignored. Three files may be open, #1 to #3, as with the PC's default; a file's buffer is taken when it is opened, not set aside at the start. |
 | `/S:n` (p. 221) | The longest record a random file may have, its LEN, 1 to 32,767; 128 without it. An OPEN with no LEN takes the smaller of 128 and n. |
 | `/C:n` (C-3) | Read and ignored. The serial card's receive buffers are OODOS's, 255 bytes a port, and `/C:0` doesn't turn COM1: and COM2: off. |
-| `/M:n` (B-5) | The top of BASIC's memory, as `CLEAR ,n` sets it (below). Its second value, the largest block, isn't taken (`/M:n,m` is an error). |
+| `/M:n` (B-5) | The top of BASIC's memory, as `CLEAR ,n` sets it ([below](#call-calls-and-usr)). Its second value, the largest block, isn't taken (`/M:n,m` is an error). |
 
 Any other switch, among them `/D` (p. 6), or a number out of range, is an error: GW-BASIC says `Error detected
 in command line` and the prompt comes back. `<` and `>`, to take a program's input from a file or send its output
@@ -282,3 +282,77 @@ and `LPT1:` is its printer port, LST:.
 - **LPT1:**, LPRINT and LLIST go to LST:. While a printer is busy GW-BASIC waits; with none connected, what is sent
   is dropped. LPOS(0) and LPOS(1) are LPT1:'s position (p. 178); LPT2: and LPT3: aren't there (their LPOS is 1, and
   OPEN is Device unavailable).
+
+## CALL, CALLS and USR
+
+CALL, CALLS and USR run machine code (pp. 17, 346-350, Appendix B). On a PC that is 8086 code; here it is 6502
+code, and these are its rules.
+
+**The address** is DEF SEG's segment times 16 plus the offset (CALL's variable, or what DEF USR set), the 20-bit
+address PEEK takes, wrapping at 1 MB. It must be below `&H0C000`, in the CPU's own memory; anywhere else (the
+I/O page, GW-BASIC's own blocks, another bank, the screen) is Illegal function call, and nothing runs. Under
+segment 0, the default, the offset is the address. The routine is entered by JSR.
+
+**Where to put it.** Memory below `&HC000` is GW-BASIC's: its code, the program, the variables and the strings.
+Two places keep a routine still:
+
+- **Above BASIC's memory.** `CLEAR ,n` (p. 32) makes n the top of what BASIC uses, and what is above it, up to
+  the top of the memory programs have, is left alone: after `CLEAR ,&HA000`, a routine POKEd or BLOADed at `&HA000`
+  stays there.
+- **In an integer array,** POKEd or BLOADed at VARPTR of its first element. An array moves up whenever a new
+  simple variable is made, so make every variable first, then take the address. A CALL whose list makes a new
+  simple variable after an array element is Illegal function call, since the element's address would be stale.
+
+A CALL to any other address below `&HC000` runs whatever is there, GW-BASIC's own code and variables included,
+and can stop GW-BASIC or OODOS, as a wrong CALL can stop a PC. A CALL typed at `Ok` while a protected program
+(`SAVE ,P`) is loaded is Illegal function call.
+
+This program puts INC M% and RTS (`$EE`, M%'s address, `$60`) in A%() and calls it:
+
+```
+10 M%=0: Q=VARPTR(M%): DIM A%(3): P=VARPTR(A%(0))
+20 POKE P,&HEE: POKE P+1,Q-256*INT(Q/256): POKE P+2,INT(Q/256): POKE P+3,&H60
+30 CALL P: PRINT M%
+```
+
+It prints 1.
+
+### CALL and CALLS
+
+`CALL name[(variable, ...)]`, name a numeric variable holding the offset. The routine starts with:
+
+| Register | Holds |
+|---|---|
+| A | the number of variables in the list, 0 if there is none |
+| X, Y | the list's address, low and high byte |
+
+The list is on GW-BASIC's own stack, an entry for each variable in CALL's order, the first at the list's address.
+Each entry is the variable's address as VARPTR gives it, 2 bytes, low first: a number's first byte (an integer
+is 2 bytes, low first; a single 4 and a double 8, in Microsoft's binary format, as on a PC), or a string's
+descriptor (3 bytes: its length, then its characters' address, low first). **CALLS** is the same, but each entry
+is 4 bytes, the offset and then the segment, which is always 0.
+
+**USR.** `DEF USR[n]=offset` (n 0 to 9) sets where `USR[n](x)` runs; CLEAR forgets every DEF USR, RUN keeps them
+(p. 33). The routine starts with:
+
+| Register or byte | Holds |
+|---|---|
+| A | x's type: 2 an integer, 3 a string, 4 a single, 8 a double |
+| X | `$2C`, where x is in the zero page: an integer at `$2C-$2D`, a single at `$2C-$2F`, a double at `$28-$2F` |
+| `$00-$01` | for a string, its descriptor's address |
+
+It leaves its result in the same place, and the result's type in `$1B` if that isn't x's. A USR never defined
+is Illegal function call, and so is the offset `&HFFFF` under any segment, since it marks one never defined.
+
+**What a routine may do.** CALL's, CALLS's and USR's routines alike:
+
+- may change A, X, Y and the flags, the zero page's `$00-$0F`, and `$28-$30` (and USR's `$1B`);
+- must keep the rest of `$00-$EF` as they found it, and leave `$F0-$FF` (the RSXs'), the memory windows and the
+  interrupt vectors alone;
+- return by RTS, with D clear and I as it was;
+- may call OODOS's functions (`JSR $0203`), as a program does ([the Programmer's
+  Guide](../oodos-programmers-guide/02-system-interface.md)), and keep to its rules for programs;
+- have at least 64 bytes of the 6502's stack below them.
+
+**WAIT, OUT and INP** (pp. 362, 234, 129) are Illegal function call. The OO-1's hardware is OODOS's, reached
+through its functions, and a CALLed routine keeps to that too.
