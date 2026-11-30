@@ -1299,7 +1299,7 @@ BIPRTU.ASM FCERR3 -> res/gwmain.s FCERR # 7f: PENF's FCERR3, which the ledger fi
 GWSTS.ASM FCERRI -> res/gwmain.s FCERR # ONESUB's and STRIGF's: CONINT's own Illegal function call
 GWSTS.ASM ONESUB -> res/gweval.s CONINT # 7f: PENF's (and STRIGF's, STICKF's): CONINT on the FAC FUNDSP's call evaluated
 GWSTS.ASM COMTRP -> OEM p8/home.s HPOLL # 7g: EVTRP with COMOFF + n, from the poll
-GWSTS.ASM PENF -> p7/event.s JOYFP # PEN(0) TSTCEV; RDPEN the OEM's: no pen, 0 (the owner's answer 1 to the 7e4 plan); ONESUB as CONINT
+GWSTS.ASM PENF -> p7/event.s JOYFP # PEN(0) TSTCEV; RDPEN the OEM's: no pen, 0 (the owner's answer 1 to the 7e4 plan); ONESUB as CONINT; OO-1 (7g, F3): the pen off Illegal function call (P3's PENTST, the manual's p. 248)
 GWSTS.ASM STICKF -> p7/event.s JOYSS # RDSTIK the OEM's, on EV_CTL (0-255: the OEM table's); STICK(0) latches both sticks; console mode Advanced Feature (the owner's answer 4)
 GWSTS.ASM STRIGF -> p7/event.s STRIGF # RDTRIG the OEM's: an even n STREV's latch (cleared), an odd n EC_BITS now; a press that a trap took isn't latched (the manual's p. 333, the owner's answer 24 item 4), where the source tests and clears the request
 GIO86.ASM EOF -> p4/gio86.s EOF # by FILFNP, the resident FILFUN's (res/far4.s)

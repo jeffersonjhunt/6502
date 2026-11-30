@@ -601,6 +601,56 @@ TEST(play_mf_waits_and_ctrl_c_breaks_it)
     CHECK(gap > 480 && gap < 560);
 }
 
+// 7g's G6, F4 (the pass's snd5 probe): PLAY in MF returns as its statement's last note goes to the card, each note
+// sent as the one before ends. LPRINT marks each PLAY's return (function 5, timed at the BDOS's entry): PLAY "C",
+// "D" and "EF" (T120 L4, 500 ms a note), then three notes in MB and PLAY "A" and "B" in MF. Each mark within 50 ms
+// of its statement's last note's send; D, E and F each sent 480-560 ms after the note before, B after A, and A
+// 1,940-2,060 ms after F (F and MB's three notes played first). The pass read the same program's TIMER differences as PLAY
+// returning a note early, and a session's first note 500 ms late: it was TIMER's fraction, counted from the moment
+// TIMER first sees a second (the owner's answer 7 to 7f's plan), not PLAY (hw/oodos.md, branch C's record). Guards
+// a program in MF running ahead of its music. Seen failing with ROOM's wait after its flush left out (the statement
+// back a note early).
+TEST(play_mf_returns_as_its_last_note_is_sent)
+{
+    CcpRig r;
+    REQUIRE(r.ok);
+    REQUIRE(start(r) > 0);
+    Sound s;
+    s.watch(r);
+    const auto snd = r.watch;
+    std::vector<std::pair<char, uint64_t>> marks;
+    r.watch = [&](uint16_t pc) {
+        snd(pc);
+        const auto &g = r.cpu->regs();
+        if (pc == 0x0203 && g.y == 5 && g.a >= '1' && g.a <= '5')
+            marks.push_back({static_cast<char>(g.a), r.cpu->cycles()});
+    };
+    run_prog(r, {"10 PLAY \"MF T120 L4 C\":LPRINT \"1\";:PLAY \"D\":LPRINT \"2\";:PLAY \"EF\":LPRINT \"3\";",
+                 "20 PLAY \"MB L4 CDE\":PLAY \"MF\":PLAY \"A\":LPRINT \"4\";:PLAY \"B\":LPRINT \"5\";"},
+             ms(4500));
+    r.run(ms(800));
+    r.watch = nullptr;
+    REQUIRE(s.entries.size() == 9u);
+    REQUIRE(marks.size() == 5u);
+    // the statements' last notes: C, D, F, A, B (entries 0, 1, 3, 7, 8; MB's C, D, E are 4-6, one block)
+    const size_t last[5] = {0, 1, 3, 7, 8};
+    for (size_t k = 0; k < 5; ++k)
+    {
+        CHECK_EQ(marks[k].first, static_cast<char>('1' + k));
+        const double after = as_ms(marks[k].second) - as_ms(s.entries[last[k]].at);
+        std::printf("  PLAY %zu back %.1f ms after its last note was sent\n", k + 1, after);
+        CHECK(after > 0 && after < 50);
+    }
+    for (const size_t i : {1, 2, 3, 8})
+    {
+        const double gap = as_ms(s.entries[i].at - s.entries[i - 1].at);
+        CHECK(gap > 480 && gap < 560);
+    }
+    const double mb = as_ms(s.entries[7].at - s.entries[3].at);
+    std::printf("  MF's A sent %.1f ms after F (F, then MB's three notes, played first)\n", mb);
+    CHECK(mb > 1940 && mb < 2060);
+}
+
 // N19 (the owner's answer 5): after RUN, NEW, CLEAR and SYSTEM music is given back (SN_RELEASE of SC_MUSIC),
 // and PLAY's state is the defaults again (SNDINI's; review round 1, T1): MB O6 T255 L64 MS set and played, then the
 // next PLAY's C has O4's Hz, T120 L4's 500,000 us and MN's gate, and its D waits for it (MF). Guards music held
@@ -1138,18 +1188,26 @@ TEST(key_n_s_range_is_1_to_20)
 }
 
 
-// N31 (GWSTS.ASM's PENF and PENS; 7e4's answer 1: no light pen): PEN(0)-(9) 0, PEN(10) Illegal function call; PEN
-// ON, OFF and STOP taken; ON PEN GOSUB never taken. Guards nothing on real hardware (no pen: the range only). Seen
-// failing with the range 0-10.
+// N31 (GWSTS.ASM's PENF and PENS; 7e4's answer 1: no light pen): PEN(0)-(9) 0 with the pen on, PEN(10) Illegal
+// function call; PEN ON, OFF and STOP taken; ON PEN GOSUB never taken. 7g's G6, F3 (the manual's p. 248): with the
+// pen off (at the start, after PEN OFF, after CLEAR) PEN(n) is Illegal function call; PEN STOP leaves it on. Guards
+// nothing on real hardware (no pen: the range and the state only). Seen failing with the range 0-10, and with P3's
+// PENTST check left out (PEN(0) 0 with the pen off).
 TEST(pen_reports_no_pen)
 {
     CcpRig r;
     REQUIRE(r.ok);
     REQUIRE(start(r) > 0);
+    CHECK_EQ(said(r, "PRINT PEN(0)"), std::string("Illegal function call"));
+    CHECK_EQ(said(r, "PRINT PEN(5)"), std::string("Illegal function call"));
+    CHECK_EQ(said(r, "PEN ON"), std::string());
     CHECK_EQ(said(r, "PRINT PEN(0);PEN(1);PEN(9)"), std::string(" 0  0  0"));
     CHECK_EQ(said(r, "PRINT PEN(10)"), std::string("Illegal function call"));
-    for (const char *k : {"PEN ON", "PEN OFF", "PEN STOP"})
-        CHECK_EQ(said(r, k), std::string());
+    CHECK_EQ(said(r, "PEN STOP"), std::string());
+    CHECK_EQ(said(r, "PRINT PEN(3)"), std::string(" 0"));
+    CHECK_EQ(said(r, "PEN OFF"), std::string());
+    CHECK_EQ(said(r, "PRINT PEN(1)"), std::string("Illegal function call"));
+    CHECK_EQ(said(r, "PEN ON:CLEAR:PRINT PEN(0)"), std::string("Illegal function call"));
     CHECK_EQ(said(r, "PEN GO"), std::string("Syntax error"));
     run_prog(r, {"10 ON PEN GOSUB 100:PEN ON:FOR I=1 TO 50:NEXT:PRINT N:END", "100 N=N+1:RETURN"}, ms(800));
     CHECK_EQ(line(r, 2), std::string(" 0"));
