@@ -70,6 +70,9 @@ A, X and Y.
 **built**
 """
 
+# The same for a call that isn't there (add_call).
+UIFROB = UILOAD.replace("ui-load", "ui-frob").replace("ui_load", "ui_frob")
+
 # A utility entry as the template has it, for a command that isn't one.
 FROB = """
 <a id="util-frob"></a>
@@ -213,6 +216,23 @@ def unlist(root, line):
     drop_line(root, UNWRITTEN, rf"^{re.escape(line)}\n")
 
 
+
+def add_call(root, *names):
+    """OOUI calls that aren't there, ui_frob and the rest, added to ooui.inc's .global lines (guard D3): a case
+    writes, lists or breaks their entries whatever the books have of the real calls."""
+    edit(root, OOUI, ".global ui_setrange,", ".global " + "".join(f"{n}, " for n in names) + "ui_setrange,")
+
+
+def add_name(root, *names):
+    """Names that aren't there, UW_FROB and the rest, added to ooui.inc (guard D4), for the same reason."""
+    edit(root, OOUI, ".endmacro\n\n.endif",
+         ".endmacro\n" + "".join(f"{n:<15} = 99\n" for n in names) + "\n.endif")
+
+
+def add_inc_name(root, name):
+    """A name that isn't there added to oodos.inc (guard D4: anywhere in the Programmer's Guide)."""
+    edit(root, INC, "EQ_LEN          = 8\n", f"EQ_LEN          = 8\n{name:<15} = 99\n")
+
 def coverage_adds_up(root, out):
     """make coverage's lines for guard D4's names add up, with D3's calls, to the names the check counted: so no
     call is counted twice, as a name in the books too."""
@@ -225,22 +245,22 @@ def coverage_adds_up(root, out):
 
 
 def ooui_row(root, out):
-    """ooui.json's row for ui_load is its entry's: written, its anchor, file, Since and Status."""
+    """ooui.json's row for ui_frob is its entry's: written, its anchor, file, Since and Status; ui_frob2's unwritten"""
     import json
     with open(os.path.join(root, "docs/index/ooui.json"), encoding="utf-8") as f:
         rows = {r["name"]: r for r in json.load(f)}
-    return (rows.get("ui_load") == {"name": "ui_load", "documented": True, "anchor": "ui-load",
+    return (rows.get("ui_frob") == {"name": "ui_frob", "documented": True, "anchor": "ui-frob",
                                     "file": "oodos-programmers-guide/09-user-interface.md",
                                     "since": "`UI_IFACE` 1", "status": "built"}
-            and rows.get("ui_open", {}).get("documented") is False)
+            and rows.get("ui_frob2", {}).get("documented") is False)
 
 
 def pruned(root, out):
     """--prune took off unwritten.txt the call and the name written now, and only those: what it took off"""
     with open(os.path.join(root, UNWRITTEN), encoding="utf-8") as f:
         lines = set(f.read().splitlines())
-    return ("ui-load" not in lines and "name-RSX_PREFIX_LEN" not in lines and "ui-open" in lines
-            and "name-OH_LEN" in lines and "pruned 2 written entries and names" in out)
+    return ("ui-frob" not in lines and "name-UW_FROB" not in lines and "ui-frob2" in lines
+            and "name-UW_FROB2" in lines and "pruned 2 written entries and names" in out)
 
 
 def drop_listings(root):
@@ -459,39 +479,40 @@ CASES = [
      lambda r: edit(r, OOUI, ".global ui_setrange,", ".global ui_newone, ui_setrange,"),
      "no entry ui-newone (ooui.inc's ui_newone), and it isn't in docs/tools/unwritten.txt"),
     ("a call's entry written and taken off the list (guard D3)",
-     lambda r: (append(r, PG9, UILOAD), unlist(r, "ui-load"), run(r, "--write-index")), None),
+     lambda r: (add_call(r, "ui_frob"), append(r, UNWRITTEN, "ui-frob\n"), append(r, PG9, UIFROB),
+                unlist(r, "ui-frob"), run(r, "--write-index")), None),
     ("a call's entry written and still on the list (guard D3)",
-     lambda r: (append(r, PG9, UILOAD), run(r, "--write-index")), "ui-load is written now: take it off the list"),
+     lambda r: (add_call(r, "ui_frob"), append(r, UNWRITTEN, "ui-frob\n"), append(r, PG9, UIFROB),
+                run(r, "--write-index")), "ui-frob is written now: take it off the list"),
     ("an entry for a call ooui.inc hasn't (guard D3)",
-     lambda r: append(r, PG9, UILOAD.replace("ui-load", "ui-frob").replace("ui_load", "ui_frob")),
+     lambda r: append(r, PG9, UIFROB),
      "ui-frob: ooui.inc's .global lines have no ui_frob"),
     ("a call on the list that names nothing (guard D3)",
      lambda r: append(r, UNWRITTEN, "ui-frob\n"), "ui-frob names nothing in the sources"),
     ("a call's entry with a heading that isn't its name (guard D3)",
-     lambda r: (append(r, PG9, UILOAD.replace("### ui_load:", "### UI_LOAD:")), unlist(r, "ui-load")),
-     "ui-load: the heading isn't '### ui_name: what'"),
+     lambda r: (add_call(r, "ui_frob"), append(r, PG9, UIFROB.replace("### ui_frob:", "### UI_FROB:"))),
+     "ui-frob: the heading isn't '### ui_name: what'"),
     ("a call's entry missing a template heading (guard D3)",
-     lambda r: (append(r, PG9, UILOAD.replace("#### Refusals\n\nNone.\n\n", "")), unlist(r, "ui-load")),
-     "ui-load: no '#### Refusals' where the call template has it"),
+     lambda r: (add_call(r, "ui_frob"), append(r, PG9, UIFROB.replace("#### Refusals\n\nNone.\n\n", ""))),
+     "ui-frob: no '#### Refusals' where the call template has it"),
     ("a built call's Since that isn't a UI_IFACE (guard D3)",
-     lambda r: (append(r, PG9, UILOAD.replace("`UI_IFACE` 1", "OODOS 0.9")), unlist(r, "ui-load")),
-     "ui-load: a built call's Since is 'UI_IFACE n'"),
+     lambda r: (add_call(r, "ui_frob"), append(r, PG9, UIFROB.replace("`UI_IFACE` 1", "OODOS 0.9"))),
+     "ui-frob: a built call's Since is 'UI_IFACE n'"),
     ("a call's entry outside chapter 9 (guard D3)",
-     lambda r: (append(r, PG8, UILOAD), unlist(r, "ui-load")),
-     "ui-load: an OOUI call's entry belongs in oodos-programmers-guide's 09-user-interface.md"),
+     lambda r: (add_call(r, "ui_frob"), append(r, PG8, UIFROB)),
+     "ui-frob: an OOUI call's entry belongs in oodos-programmers-guide's 09-user-interface.md"),
     ("no ui_ calls on ooui.inc's .global lines (guard D3)",
-     lambda r: [drop_line(r, OOUI, r"^\.global ui_")] and [unlist(r, f"ui-{n}") for n in (
-         "open close poll show hide flags settext setvalue getvalue dirty redraw focus getfocus rect info theme "
-         "suspend resume setrange msgbox pick relist").split()],
+     lambda r: drop_line(r, OOUI, r"^\.global ui_"),
      "examined no ui_ calls on ooui.inc's .global lines"),
     ("ooui.json says what a call's entry says (guard D3)",
-     lambda r: (append(r, PG9, UILOAD), unlist(r, "ui-load"), run(r, "--write-index")), ooui_row),
+     lambda r: (add_call(r, "ui_frob", "ui_frob2"), append(r, UNWRITTEN, "ui-frob2\n"), append(r, PG9, UIFROB),
+                run(r, "--write-index")), ooui_row),
     ("a call's Since past ooui.inc's UI_IFACE (guard D3)",
-     lambda r: (append(r, PG9, UILOAD.replace("`UI_IFACE` 1", "`UI_IFACE` 99")), unlist(r, "ui-load")),
-     "ui-load: its Since is UI_IFACE 99, and ooui.inc's UI_IFACE is"),
+     lambda r: (add_call(r, "ui_frob"), append(r, PG9, UIFROB.replace("`UI_IFACE` 1", "`UI_IFACE` 99"))),
+     "ui-frob: its Since is UI_IFACE 99, and ooui.inc's UI_IFACE is"),
     ("a call's Since of UI_IFACE 0 (guard D3)",
-     lambda r: (append(r, PG9, UILOAD.replace("`UI_IFACE` 1", "`UI_IFACE` 0")), unlist(r, "ui-load")),
-     "ui-load: its Since is UI_IFACE 0"),
+     lambda r: (add_call(r, "ui_frob"), append(r, PG9, UIFROB.replace("`UI_IFACE` 1", "`UI_IFACE` 0"))),
+     "ui-frob: its Since is UI_IFACE 0"),
     ("a .global line with a token that isn't a name (guard D3, D4)",
      lambda r: edit(r, OOUI, ".global ui_setrange,", ".global ui_x+1, ui_setrange,"),
      "can't read 'ui_x+1' on a .global line"),
@@ -506,26 +527,27 @@ CASES = [
      lambda r: edit(r, OOUI, ".endmacro\n\n.endif", ".endmacro\n.macro UI_NEWONE id\n        .byte id\n.endmacro\n.endif"),
      "UI_NEWONE isn't in the Programmer's Guide's 09-user-interface.md as a code span"),
     ("a name written in a code span and taken off the list (guard D4)",
-     lambda r: (append(r, PG6, "\nThe prefix is `RSX_PREFIX_LEN` bytes.\n"), unlist(r, "name-RSX_PREFIX_LEN")), None),
+     lambda r: (add_inc_name(r, "SL_FROB"), append(r, PG6, "\nThe count is `SL_FROB`.\n")), None),
     ("a name written in a code span and still on the list (guard D4)",
-     lambda r: append(r, PG6, "\nThe prefix is `RSX_PREFIX_LEN` bytes.\n"),
-     "name-RSX_PREFIX_LEN is in the Programmer's Guide now: take it off the list"),
+     lambda r: (add_inc_name(r, "SL_FROB"), append(r, UNWRITTEN, "name-SL_FROB\n"),
+                append(r, PG6, "\nThe count is `SL_FROB`.\n")),
+     "name-SL_FROB is in the Programmer's Guide now: take it off the list"),
     ("an ooui.inc name in chapter 9 and still on the list (guard D4)",
-     lambda r: append(r, PG9, "\nA record is `UW_LEN` bytes.\n"),
-     "name-UW_LEN is in the Programmer's Guide's 09-user-interface.md now: take it off the list"),
+     lambda r: (add_name(r, "UW_FROB"), append(r, UNWRITTEN, "name-UW_FROB\n"), append(r, PG9, "\nIt is `UW_FROB`.\n")),
+     "name-UW_FROB is in the Programmer's Guide's 09-user-interface.md now: take it off the list"),
     ("an ooui.inc name only outside chapter 9, taken off the list (guard D4)",
-     lambda r: (append(r, PG8, "\nA record is `UW_LEN` bytes.\n"), unlist(r, "name-UW_LEN")),
-     "UW_LEN isn't in the Programmer's Guide's 09-user-interface.md as a code span"),
+     lambda r: (add_name(r, "UW_FROB"), append(r, PG8, "\nIt is `UW_FROB`.\n")),
+     "UW_FROB isn't in the Programmer's Guide's 09-user-interface.md as a code span"),
     ("a name only in a fenced block, taken off the list (guard D4)",
-     lambda r: (append(r, PG6, "\n```\n        lda     #RSX_PREFIX_LEN ; `RSX_PREFIX_LEN` bytes\n```\n"), unlist(r, "name-RSX_PREFIX_LEN")),
-     "RSX_PREFIX_LEN isn't in the Programmer's Guide as a code span"),
+     lambda r: (add_inc_name(r, "SL_FROB"), append(r, PG6, "\n```\n        lda     #SL_FROB ; `SL_FROB`\n```\n")),
+     "SL_FROB isn't in the Programmer's Guide as a code span"),
     ("a name only in prose, not a code span, taken off the list (guard D4)",
-     lambda r: (append(r, PG6, "\nThe prefix is RSX_PREFIX_LEN bytes.\n"), unlist(r, "name-RSX_PREFIX_LEN")),
-     "RSX_PREFIX_LEN isn't in the Programmer's Guide as a code span"),
+     lambda r: (add_inc_name(r, "SL_FROB"), append(r, PG6, "\nThe count is SL_FROB.\n")),
+     "SL_FROB isn't in the Programmer's Guide as a code span"),
     ("a listed name that no include defines (guard D4)",
      lambda r: append(r, UNWRITTEN, "name-NO_SUCH\n"), "name-NO_SUCH names nothing in oodos.inc, oolib.inc, ooui.inc or the files they include"),
     ("a name listed twice (guard D4)",
-     lambda r: append(r, UNWRITTEN, "name-UW_LEN\n"), "name-UW_LEN twice"),
+     lambda r: (add_name(r, "UW_FROB"), append(r, UNWRITTEN, "name-UW_FROB\nname-UW_FROB\n")), "name-UW_FROB twice"),
     ("a private name and the include guard aren't asked for (guard D4)",
      lambda r: edit(r, OOLIB, ".endif", "_OOLIB_OWN      = 1\n.endif"), None),
     ("a line in an include the check can't read (guard D4)",
@@ -552,11 +574,11 @@ CASES = [
     ("a macro with no .endmacro (guard D4)",
      lambda r: edit(r, OOUI, ".endmacro\n\n.endif", "\n.endif"), ".macro with no .endmacro"),
     ("a name only in an HTML comment, taken off the list (guard D4)",
-     lambda r: (append(r, PG9, "\n<!-- TODO: `UW_LEN` -->\n"), unlist(r, "name-UW_LEN")),
-     "UW_LEN isn't in the Programmer's Guide's 09-user-interface.md as a code span"),
+     lambda r: (add_name(r, "UW_FROB"), append(r, PG9, "\n<!-- TODO: `UW_FROB` -->\n")),
+     "UW_FROB isn't in the Programmer's Guide's 09-user-interface.md as a code span"),
     ("a name only in an HTML comment over lines, taken off the list (guard D4)",
-     lambda r: (append(r, PG9, "\n<!-- TODO:\nA record is `UW_LEN` bytes.\n-->\n"), unlist(r, "name-UW_LEN")),
-     "UW_LEN isn't in the Programmer's Guide's 09-user-interface.md as a code span"),
+     lambda r: (add_name(r, "UW_FROB"), append(r, PG9, "\n<!-- TODO:\nIt is `UW_FROB`.\n-->\n")),
+     "UW_FROB isn't in the Programmer's Guide's 09-user-interface.md as a code span"),
     # Guard D4: the files the includes include, read under the includer's rule
     ("a name of vmem.inc, through oolib.inc, nowhere in the Programmer's Guide and off the list (guard D4)",
      lambda r: unlist(r, "name-VM_PROG"), "VM_PROG isn't in the Programmer's Guide as a code span"),
@@ -583,8 +605,10 @@ CASES = [
      lambda r: None, coverage_adds_up, ("--coverage",)),
     # --prune (make prune): the list shrunk by the check, not by hand
     ("--prune takes what is written now off the list",
-     lambda r: (append(r, PG9, UILOAD), append(r, PG6, "\nThe prefix is `RSX_PREFIX_LEN` bytes.\n"),
-                run(r, "--write-index")), pruned, ("--prune",)),
+     lambda r: (add_call(r, "ui_frob", "ui_frob2"), add_name(r, "UW_FROB", "UW_FROB2"),
+                append(r, UNWRITTEN, "ui-frob\nui-frob2\nname-UW_FROB\nname-UW_FROB2\n"), append(r, PG9, UIFROB),
+                append(r, PG9, "\nIt is `UW_FROB`.\n"), run(r, "--write-index")), pruned,
+     ("--prune",)),
     ("--prune leaves a listed name that names nothing, which fails",
      lambda r: append(r, UNWRITTEN, "name-NO_SUCH\n"), "name-NO_SUCH names nothing", ("--prune",)),
     # Guard D5: OOUI's version
