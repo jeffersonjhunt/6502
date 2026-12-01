@@ -241,7 +241,7 @@ GE_BOUNDS       = 8                    ; GX_BCOPY: a rectangle that leaves the b
 
 ; The asset file's header (GX_HDR, record 0) and its parts.
 AH_MAGIC        = 0                    ; 'O', 'G', 'X'
-AH_FORMAT       = 3                    ; 3
+AH_FORMAT       = 3                    ; the format: ASSET_FORMAT (4)
 AH_PARTS        = 4                    ; 1-7
 AH_LEN          = 16                   ; the header; the parts follow, AP_LEN each
 AP_TYPE         = 0                    ; AT_*
@@ -434,7 +434,7 @@ PBL_LEN         = 10
 .global MU_INIT, MU_QUIT, MU_NOTE, MU_TONE, MU_INSTR, MU_STOP, MU_PAUSE, MU_RESUME, MU_MARK, MU_VOLUME
 .global MU_EVENT, MU_COUNT, MU_BLOCK, MU_THRESH
 
-PE_FULL         = 5                    ; the card's 8 music blocks are all playing or queued
+PE_FULL         = 5                    ; all 32 of the card's music slots playing or queued
 MU_ALL          = $FF                  ; every voice (MU_STOP), both SIDs (MU_VOLUME)
 MU_REST         = $FF                  ; MU_NOTE's +1: a rest
 MU_NLEN         = 7
