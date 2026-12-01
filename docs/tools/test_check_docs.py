@@ -580,8 +580,9 @@ CASES = [
      lambda r: (add_name(r, "UW_FROB"), append(r, PG9, "\n<!-- TODO:\nIt is `UW_FROB`.\n-->\n")),
      "UW_FROB isn't in the Programmer's Guide's 09-user-interface.md as a code span"),
     # Guard D4: the files the includes include, read under the includer's rule
-    ("a name of vmem.inc, through oolib.inc, nowhere in the Programmer's Guide and off the list (guard D4)",
-     lambda r: unlist(r, "name-VM_PROG"), "VM_PROG isn't in the Programmer's Guide as a code span"),
+    ("a name of vmem.inc, through oolib.inc, nowhere in the Programmer's Guide and not on the list (guard D4)",
+     lambda r: edit(r, VMEM, "VM_PROG_END     = $1C0000\n", "VM_PROG_END     = $1C0000\nVM_FROB         = 1\n"),
+     "VM_FROB isn't in the Programmer's Guide as a code span"),
     ("a member added to biosfn.inc's .enum, through oodos.inc (guard D4)",
      lambda r: edit(r, BIOSFN, "        COUNT\n", "        COUNT\n        NEWONE\n"),
      "BIOS::NEWONE isn't in the Programmer's Guide as a code span"),

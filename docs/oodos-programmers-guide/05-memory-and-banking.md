@@ -258,6 +258,36 @@ card, OODOS has no console screen and the card operations are refused. For a pro
   `DM_BANK8` bank 8 is the program's RAM and these are allowed. No card destination may leave the program's
   part. The card operations need the DMA controller.
 
+[`oodos/include/vmem.inc`](../../oodos/include/vmem.inc), which `oolib.inc` includes, names card memory's parts
+and units and the windows that show it:
+
+| Name | Value | What |
+|---|---|---|
+| `VM_OODOS` | `$000000` | OODOS's part of card memory starts |
+| `VM_PALETTE` | `$000000` | the console's palette, 512 bytes |
+| `VM_FONT` | `$000400` | the console's font, 4 KB: 256 characters of 16 bytes |
+| `VM_TEXT` | `$002000` | the console's 80 × 30 text, a character and an attribute a cell |
+| `VM_CONSOLE_END` | `$003400` | past the console's units 0–12 (the rest to `VM_PROG` is kept for OODOS) |
+| `VM_PROG` | `$040000` | the program's part starts, handed out by OOLIB |
+| `VM_PROG_END` | `$1C0000` | past the program's part |
+| `VM_APPLE` | `$1C0000` | Apple II mode's part starts, never a program's |
+| `VM_APPLE_END` | `$200000` | past it: the end of a 2 MB card |
+| `VM_PAGE` | 256 | a card page, the unit the card's base registers count in |
+| `VM_BANK` | `$4000` | a card bank, 16 KB: what an aperture slot shows |
+| `VM_UNIT` | 1,024 | OOLIB's allocation grain: four card pages |
+| `VM_PROG_PAGE` | `$0400` | the program's first card page |
+| `VM_PROG_PAGES` | 6,144 | the program's card pages |
+| `VM_PROG_BANK` | 16 | the program's first card bank (its banks are 16–111) |
+| `VM_PROG_BANKS` | 96 | the program's card banks |
+| `VM_UNITS` | 1,536 | the program's allocation units: `GX_VALLOC`'s map has a bit each |
+| `VM_SLOT` | 1 | the aperture slot OOLIB maps, `SLOT1` |
+| `VM_SLOT_BLOCK` | 33 | its window's block while AP8 is set: physical `$84000–$87FFF` |
+| `VM_SLOT_CPU` | `$4000` | where W1 shows it to the CPU |
+| `VM_APERTURE` | `$80000` | the aperture while AP8 is set: slot n's window at `$80000` + n × `$4000` |
+| `VM_APER_E0` | `$E00000` | the aperture's own address (since OODOS 0.11, B7) |
+| `VM_SLOT_H` | `$0E` | the WINnH value that reaches it: slot n's window is WINnH `$0E` with block n |
+| `VM_SLOT_W1` | 1 | so slot 1's in W1, after `DM_BANK8`, is WIN1H `$0E` (`VM_SLOT_H`) with block 1 (`$E04000`) |
+
 ## The lent buffer
 
 Since OODOS 0.22 (interface 21) the transfer framework ([function 83's](07-function-reference.md#bdos-83)

@@ -15,120 +15,16 @@
 # (Check.inc_names); a name-NAME the books name now, or that no include defines, fails, so this
 # list only shrinks too.
 
-# Commands with the RSXs (phase 5)
-
-# oodos.inc's names: the RSX prefix and table, the operation counts, the serial line (branch C)
-
-# biosfn.inc's names, through oodos.inc: function 50's .enum BIOS, as BIOS::NAME (branch C)
-
-# oolib.inc's names: the .sid format, the asset format, playback, OOLIB's library (branch C)
-name-SID_LEN
-name-SID_VERSION
-name-SID_LOAD
-name-SID_INIT
-name-SID_PLAYA
-name-SID_SONGS
-name-SID_START
-name-SID_SONG
-name-SID_NAME
-name-SID_AUTHOR
-name-SID_DATA
-name-SID_DLEN
-name-SE_NOTSID
-name-SE_VERSION
-name-SE_OFFSET
-name-SE_NOCODE
-name-SE_PASTEND
-name-SE_SONGS
-name-SE_SONG
-name-SE_MUS
-name-SE_CLAIM
-name-SE_LOAD
-name-GX_REMAP
-name-GX_X2
-name-GX_Y2
-name-GX_DX
-name-GX_DY
-name-GX_OPAQUE
+# oolib.inc's names the Programmer's Guide leaves unnamed (roadmap phase 4's branch C, for the owner):
+# the graphics modules' shared state, .global in oolib.inc so that lib/gx*.s can reach it (gxmem.s's W1
+# map, card memory's units and the card's room; gxpal.s's and gxspr.s's shadows and their card pages, which
+# gxfade.s and gxsprf.s write). No program, utility or test outside oodos/lib names them. Taken off when the
+# owner says whether they are interface (documented then) or the library's own (out of oolib.inc, or
+# named _ as the include's own).
 name-GX_W1MAP
 name-GX_UNITS
 name-GX_VUNITS
-name-GX_HDR
 name-GX_PALU
 name-GX_SPRU
 name-GX_PAL
 name-GX_SPR
-name-GE_FILE
-name-GE_AREA
-name-AH_MAGIC
-name-AH_FORMAT
-name-AH_PARTS
-name-AH_LEN
-name-AP_TYPE
-name-AP_CONFIG
-name-AP_UNIT
-name-AP_RECORD
-name-AP_RECORDS
-name-AP_BYTES
-name-AP_W
-name-AP_H
-name-AP_LEN
-name-AP_MAX
-name-AT_MAP
-name-AT_TILES
-name-AT_PALETTE
-name-AT_SPRITES
-name-AT_SPRTABLE
-name-AT_BITMAP
-name-AT_FONT
-name-AT_RAW
-name-ASSET_FORMAT
-name-PB_VIS_LEN
-name-PB_VIS_VU
-name-PB_VIS_WAVE
-name-SID_REGS
-name-SID_NVOICES
-name-SID_NOTES
-name-SID_V_FREQ
-name-SID_V_PW
-name-SID_V_CTRL
-name-SID_V_AD
-name-SID_V_SR
-name-SID_F_CUTOFF
-name-SID_F_RES
-name-SID_F_MODEVOL
-name-PS_STOPPED
-name-PS_STARTING
-name-PS_PLAYING
-name-PS_PAUSED
-name-PS_ENDED
-name-PBS_STATE
-name-PBS_MS
-name-PBS_UNDER
-name-PBL_BANDS
-name-PBL_VU
-
-# vmem.inc's names, through oolib.inc: card memory's layout, VM_ (branch C)
-name-VM_OODOS
-name-VM_PALETTE
-name-VM_FONT
-name-VM_TEXT
-name-VM_CONSOLE_END
-name-VM_PROG
-name-VM_PROG_END
-name-VM_APPLE
-name-VM_APPLE_END
-name-VM_PAGE
-name-VM_BANK
-name-VM_UNIT
-name-VM_PROG_PAGE
-name-VM_PROG_PAGES
-name-VM_PROG_BANKS
-name-VM_UNITS
-name-VM_SLOT
-name-VM_SLOT_BLOCK
-name-VM_SLOT_CPU
-name-VM_APERTURE
-name-VM_APER_E0
-name-VM_SLOT_H
-name-VM_SLOT_W1
