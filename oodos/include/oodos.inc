@@ -117,6 +117,7 @@ RX_COUNT        = $3F
 BP_WBOOT        = $0200                ; JMP warm boot
 BP_BDOS         = $0203                ; JMP to the BDOS or the top RSX
 BP_TOP          = $0204                ; its operand: the top of the TPA + 1
+BP_LOADDRV      = $0250                ; the drive the program was loaded from, 1-16 (A: 1)
 BP_FCB          = $025C                ; the default FCB
 BP_FCB2         = $026C                ; the second FCB
 BP_DMA          = $0280                ; the default DMA buffer, the command tail

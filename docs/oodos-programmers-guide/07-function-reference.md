@@ -3918,7 +3918,7 @@ physical address from [function 73](#bdos-73). A file to RAM needs no lent buffe
 i:      .res    1                       ; the byte being printed
 
         .code
-start:  lda     $0250                   ; the drive it was loaded from, 1-16
+start:  lda     BP_LOADDRV              ; the drive it was loaded from, 1-16
         sta     fcb
         lda     #<fcb                   ; DMMOVE.COM opened
         ldx     #>fcb

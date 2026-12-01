@@ -80,7 +80,7 @@ constants:
 | `$0200` | `$0000` | `BP_WBOOT`, `WBOOT` | `JMP` to the warm boot |
 | `$0203` | `$0005` | `BP_BDOS`, `BDOS` | `JMP` to the BDOS, or the lowest RSX |
 | `$0204` | `$0006` | `BP_TOP` | that `JMP`'s operand: the top of the TPA + 1, `$BFFD` |
-| `$0250` | `$0050` | | the drive the program was loaded from, 1-16 (A: is 1) |
+| `$0250` | `$0050` | `BP_LOADDRV` | the drive the program was loaded from, 1-16 (A: is 1) |
 | `$0251` | `$0051` | | the first file specification's password: its address in the tail (2 bytes), then its length (`$0253`) |
 | `$0254` | `$0054` | | the second's, the same way |
 | `$025C` | `$005C` | `BP_FCB` | the default FCB, from the tail's first file specification |
