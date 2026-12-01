@@ -2587,6 +2587,33 @@ review's F6, F7). From 1.0 OOUI's interface only grows, so what a later bank or 
 228); B 10,494, 1,794 free (10,488, 1,800); C 11,731, 557 free (11,731, 557); `UISTATE` 1,501 of 2,048 (1,500 of
 1,536).
 
+#### Fixes before 1.0 (chapter 9's review, B1-B5) ####
+
+Writing the Programmer's Guide's chapter 9 found five calls whose behaviour the book shouldn't freeze. The owner
+approved fixing them (2026-11-30, "as recommended"). None changes the interface: `UI_IFACE` stays 3. Each has a
+`test_oodos_ui` case, `b1_` to `b5_`, that fails without its fix.
+
+- **B1, the picker's typed name (`UP_NEW`) is chosen by Enter only.** When the focus leaves an edited field, the
+  field's last `UE_CHANGE` waits, without `UV_KEYED`. The picker took any change that wasn't live as Enter, so a
+  click on Cancel, the extra button or the list, or Tab, after typing a name answered `UE_PICK` 0 with that name.
+  Now `uipick.s` takes only a keyed, finished change (`UV_KEYED` set, `UV_LIVE` clear). Leaving the field
+  chooses nothing; Enter in it, at any time, chooses the name.
+- **B2, `ui_resume` without a session does nothing** but clear the suspended mark (`ui_suspend` sets it without a
+  session, and `ui_open` clears it anyway); carry clear. Before the fix it set the pointer again after
+  `ui_close` (functions 81 and 83). It also wrote the pointer's image into the card bank `ui_close` had given
+  back.
+- **B3, `ui_poll` without a session returns `UE_NONE`**, X `UI_NONE`, Y 0, carry clear, and reads and writes
+  nothing (not `UI_EV`, not the event area). Before `ui_open` it read the queue from the program's zero page (the
+  area at 0), and painted through card page 0 or a freed bank. The other calls keep the chapter's precondition:
+  only while OOUI is open.
+- **B4, `ui_rect` on a widget that doesn't show returns carry set and A = 0.** `RECT`'s A was `rhid`, 1, which is
+  `UX_VERSION`'s number. A bad handle is still `UX_HANDLE` (5); `UI_RECT` is still where the widget would be.
+- **B5, `ui_settext` marks the widget to be drawn only when it takes the word**, after `TXTCHK`, as `ui_flags`
+  does. A refusal (`UX_SPRITE`) leaves the record as it was, its `UF_DIRTY` included.
+
+**Sizes** (mkbank.py, after B1-B5; before them in brackets): `UICOM` 3,268 (3,268); A 12,070, 218 free (12,042,
+246); B 10,494, 1,794 free (unchanged); C 11,733, 555 free (11,731, 557); `UISTATE` 1,505 of 2,048 (unchanged).
+
 #### U3a: questions ####
 
 **The owner's answers (2026-11-11):** all seven as recommended. The D5 closure reopened answer 3, and the owner
