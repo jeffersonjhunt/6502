@@ -6937,13 +6937,17 @@ TEST(cv_a_repaint_s_figure_is_ooui_s_own)
     // (The covered repaint, review r1, F1) The cv_ cases' cycle ceilings hold watched_poll's figure, OOUI's own
     // cycles: the interrupts taken inside its ui_polls are taken out, and the cycles a bus master stole, so where a
     // tick lands, and how many land, moves it by nothing. Block 9, the backdrop and the dialog up, V_L1 under both
-    // given a new text, 8 times, each poll begun a different number of cycles after the last (0 to 7 steps of a
-    // seventh of a tick, hz / 7,000, a tick's period all told); at three CPU clocks (Machine::set_cpu_hz: the
-    // bridge's tick and the cards keep real time): HZ, the 8,181,818 Hz crystal's, and 6 MHz, whose ticks come
-    // closer than the poll is long, so the polls between them take 1, 2 and 3 interrupts. OOUI's own figure the
-    // same within 2 cycles every time, at every clock and every count (the measure fixed, 2026-11-29: the old
-    // allowance read 5 more for each tick's interrupt, the ms mirror's steal on its entry); the span with the
-    // interrupts printed beside it.
+    // given a new text, then polled, at three CPU clocks (Machine::set_cpu_hz: the bridge's tick and the cards keep
+    // real time): HZ, the 8,181,818 Hz crystal's, and 6 MHz, whose ticks come closer than the poll is long, so the
+    // polls between them take 1, 2 and 3 interrupts. (The owner's approved change to the sampling, 2026-11-30:)
+    // at each clock 16 polls, each begun a sixteenth of a tick later in the tick than the last, from the bridge's
+    // millisecond (MS0) turning over: the whole tick's phase swept in steps of hz / 16,000 (511 cycles at 8.18
+    // MHz, 375 at 6), finer than the window a poll of about 14,000 cycles has for one interrupt at 8.18 MHz or
+    // three at 6 (each about 2,000 cycles wide), so each count is met whatever the poll's length within some
+    // thousands of cycles (before: 8 polls a seventh of a tick apart from wherever the last ended, which a poll 9
+    // cycles longer took out of 1's window). OOUI's own figure the same within 2 cycles every time, at every
+    // clock and every count (the measure fixed, 2026-11-29: the old allowance read 5 more for each tick's
+    // interrupt, the ms mirror's steal on its entry); the span with the interrupts printed beside it.
     unsigned long lo = ~0ul, hi = 0;
     std::map<unsigned long, std::pair<unsigned long, unsigned long>> by_irqs; // interrupts: OOUI's own, lowest, highest
     std::vector<uint32_t> clocks{static_cast<uint32_t>(HZ)};
@@ -6961,13 +6965,17 @@ TEST(cv_a_repaint_s_figure_is_ooui_s_own)
         CHECK_EQ(ui(r, 's', V_DLG).substr(6), std::string("00"));
         poll(r);
         poll(r);
-        const unsigned step = hz / 7000; // a seventh of a tick
-        for (unsigned k = 0; k < 8; ++k)
+        constexpr unsigned PHASES = 16;
+        const unsigned step = hz / (1000 * PHASES); // a sixteenth of a tick
+        for (unsigned k = 0; k < PHASES; ++k)
         {
+            const uint8_t ms0 = r.nb(0x29); // NB_MS0 (peek: no latch); its turning over begins a tick
+            while (r.nb(0x29) == ms0)
+                r.run(1);
             r.run(k * step);
             cov_text(r, V_L1, k % 2 ? "Phase, odd!" : "Phase, even"); // (the same length: the same work)
             const Watched w = watched_poll(r, 1, {});
-            std::printf("  %u Hz, begun %u cycles later: OOUI's own %lu cycles, %lu with %lu interrupts (%lu stolen besides)\n",
+            std::printf("  %u Hz, begun %u cycles into the tick: OOUI's own %lu cycles, %lu with %lu interrupts (%lu stolen besides)\n",
                         hz, k * step, w.cycles, w.raw, w.irqs, w.stolen);
             lo = std::min(lo, w.cycles);
             hi = std::max(hi, w.cycles);
@@ -6982,4 +6990,148 @@ TEST(cv_a_repaint_s_figure_is_ooui_s_own)
     for (const unsigned long n : {1ul, 2ul, 3ul})
         CHECK(by_irqs.count(n) == 1); // each count met
     CHECK(hi - lo <= 2);
+}
+
+// ---------------------------------------------------------------------------
+// Before 1.0 (hw/ooui.md, "Fixes before 1.0"): five calls made to behave sensibly while the Programmer's Guide's
+// chapter 9 was written (its review's B1-B5). Each case fails without its fix.
+
+TEST(b1_a_typed_name_is_chosen_by_enter_only)
+{
+    // The picker with UP_NEW: the field's last change when the focus leaves it (no UV_KEYED) isn't Enter. A name
+    // typed, then a click on Cancel, cancels; Tab out of the field chooses nothing, and Enter in it, back, does.
+    CcpRig r;
+    REQUIRE(r.ok);
+    start_ui(r, "uitpick");
+    CHECK_EQ(ui(r, 'o', BLK_DESK).substr(6), std::string("00"));
+    poll(r);
+    pick(r, 2); // UP_NEW on B:
+    CHECK_EQ(ui(r, 'f', P_FLD).substr(6), std::string("00"));
+    type_name(r, "new.txt");
+    poll(r);
+    const Place can = rect(r, P_CAN);
+    click(r, can.col + 2, can.row);
+    std::vector<Event> ev = poll(r);
+    for (const Event &e : poll(r))
+        ev.push_back(e);
+    expect(ev, {{UE_PICK, P_WIN, 0, 1}, {UE_MODAL, P_WIN, 0, 0}}, "a typed name, then Cancel");
+    CHECK_EQ(chosen(r, "pickC"), 0u);
+    pick(r, 2);
+    CHECK_EQ(ui(r, 'f', P_FLD).substr(6), std::string("00"));
+    type_name(r, "new.txt");
+    poll(r);
+    key(r, K_TAB);
+    ev = poll(r);
+    for (const Event &e : ev)
+        CHECK(e.code != UE_PICK);
+    CHECK_EQ(chosen(r, "pickC"), 0u);
+    CHECK(ui(r, 'g').substr(0, 2) != hex2(P_FLD)); // the focus left the field
+    key(r, K_TAB, L_SHIFT);
+    poll(r);
+    CHECK_EQ(ui(r, 'g').substr(0, 2), hex2(P_FLD)); // back in it
+    key(r, K_ENTER);
+    ev = poll(r);
+    CHECK(!ev.empty() && ev[0].code == UE_PICK && ev[0].value == 0);
+    CHECK_EQ(chosen(r, "pickC"), 1u);
+    CHECK_EQ(result(r, 0), std::string("2 0 NEW     TXT"));
+}
+
+TEST(b2_ui_resume_without_a_session_does_nothing)
+{
+    // After ui_close: no pointer set again, nothing written in the card bank ui_close gave back.
+    CcpRig r;
+    REQUIRE(r.ok);
+    open_main(r);
+    poll(r);
+    const unsigned page = r.phys(lab("upage")) | r.phys(lab("upage") + 1u) << 8;
+    CHECK_EQ(r.phys(lab("uptr")), 1);
+    CHECK_EQ(ui(r, 'c').substr(6), std::string("00"));
+    const uint32_t img = (page + 0x28u) * 256u; // where the pointer's image was (UI_OFS_SPR)
+    for (uint32_t i = 0; i < 128; ++i)
+        vid(r).card_poke(img + i, 0x5A); // the bank another owner's now
+    r.run(ms(40));
+    const std::vector<uint8_t> before = vregs(r);
+    CHECK_EQ(ui(r, 'U').substr(6), std::string("00"));
+    r.run(ms(40));
+    unsigned kept = 0;
+    for (uint32_t i = 0; i < 128; ++i)
+        kept += vid(r).card_peek(img + i) == 0x5A;
+    CHECK_EQ(kept, 128u);
+    CHECK_EQ(r.phys(lab("uptr")), 0);
+    CHECK_EQ(r.phys(lab("GX_SPR") + 6u) & 0x0C, 0); // the pointer's sprite out of sight
+    CHECK(vregs(r) == before);
+    // ui_suspend, then ui_resume, before a session: the same; and ui_open after it opens as ever.
+    CHECK_EQ(ui(r, 'S').substr(6), std::string("00"));
+    CHECK_EQ(ui(r, 'U').substr(6), std::string("00"));
+    r.run(ms(40));
+    CHECK_EQ(r.phys(lab("uptr")), 0);
+    CHECK_EQ(ui(r, 'o', BLK_MAIN).substr(6), std::string("00"));
+    poll(r);
+    CHECK_EQ(r.phys(lab("uptr")), 1);
+}
+
+TEST(b3_ui_poll_without_a_session_gives_ue_none)
+{
+    // Before ui_open and after ui_close: A UE_NONE, X UI_NONE, carry clear, and nothing written: UI_EV as it was
+    // (no event area read, no paint through a card bank OOUI hasn't got: both end by writing UI_EV). (The card
+    // isn't compared: the program prints its answer on the console.)
+    CcpRig r;
+    REQUIRE(r.ok);
+    start_ui(r);
+    const auto check = [&r](const char *when) {
+        const uint32_t ev = lab("UI_EV");
+        for (uint32_t i = 0; i < 16; ++i)
+            r.poke(ev + i, 0xA5);
+        std::string text;
+        const std::string got = ui(r, 'p', 0, 0, 0, &text);
+        if (got != "00 FF 00")
+            std::printf("  %s: %s\n", when, got.c_str());
+        CHECK_EQ(got, std::string("00 FF 00"));
+        CHECK(text.find("E ") == std::string::npos);
+        unsigned kept = 0;
+        for (uint32_t i = 0; i < 16; ++i)
+            kept += r.phys(ev + i) == 0xA5;
+        CHECK_EQ(kept, 16u);
+    };
+    check("before ui_open");
+    CHECK_EQ(ui(r, 'o', BLK_MAIN).substr(6), std::string("00"));
+    poll(r);
+    CHECK_EQ(ui(r, 'c').substr(6), std::string("00"));
+    check("after ui_close");
+}
+
+TEST(b4_ui_rect_on_a_hidden_widget_gives_a_0)
+{
+    // Carry set and A 0 (not 1, UX_VERSION's number); a bad handle still UX_HANDLE; a shown one carry clear.
+    CcpRig r;
+    REQUIRE(r.ok);
+    open_main(r);
+    poll(r);
+    CHECK_EQ(ac(ui(r, 'Q', W_OVER)), std::string("0001"));
+    CHECK_EQ(ac(ui(r, 'Q', M_FILE)), std::string("0001"));
+    CHECK_EQ(ac(ui(r, 'Q', 0xE0)), std::string("0501")); // UX_HANDLE
+    CHECK_EQ(ui(r, 'Q', B_OK).substr(6), std::string("00"));
+    expect_place(r, W_OVER, {20, 19, 34, 8, true}); // UI_RECT as before: where it would be
+}
+
+TEST(b5_a_refused_ui_settext_marks_nothing)
+{
+    // UX_SPRITE refused: the record not marked to be drawn, as ui_flags's refusal; taken, it is.
+    constexpr unsigned UX_SPRITE_ = 9;
+    CcpRig r;
+    REQUIRE(r.ok);
+    open_u3b(r);
+    poll(r);
+    const auto dirty = [&r](uint8_t h) { return (r.phys(rec3(h) + UW_FLAGS) & 0x04u) != 0; }; // UF_DIRTY
+    CHECK(!dirty(Z_VSC));
+    CHECK_EQ(ac(ui(r, 'T', 0x81, 0x06, Z_VSC)), hex2(UX_SPRITE_) + "01");
+    CHECK(!dirty(Z_VSC));
+    CHECK_EQ(word_at(r, rec3(Z_VSC) + UW_TEXT), 0x0381u);
+    CHECK_EQ(ac(ui(r, 'T', 0, 0, Z_OWN)), hex2(UX_SPRITE_) + "01");
+    CHECK(!dirty(Z_OWN));
+    CHECK_EQ(ui(r, 'T', 0x12, 0, Z_OWN).substr(6), std::string("00"));
+    CHECK(dirty(Z_OWN));
+    put_text(r, "Label");
+    CHECK_EQ(ui(r, 'x', 0, 0, Z_LBL).substr(6), std::string("00")); // an ordinary text: marked
+    CHECK(dirty(Z_LBL));
 }

@@ -1659,12 +1659,12 @@ SETW:   sta     t2
         tya
         jsr     ENTER
         jsr     CHKH
+        pha
+        jsr     REC
         ldx     t2                      ; (S1, (viii)) a value, and UF_SPRITE's bit set: block B's
         cpx     #UW_VALUE               ;   VDIRTY, which draws a sprite thumb's slider's or scroll
-        bne     @d                      ;   bar's cells not, only its thumb placed (the bit is
-        pha                             ;   other types' own too: VDIRTY tells them apart)
-        jsr     REC
-        ldy     #UW_FLAGS
+        bne     @text                   ;   bar's cells not, only its thumb placed (the bit is
+        ldy     #UW_FLAGS               ;   other types' own too: VDIRTY tells them apart)
         lda     (UIR),y
         and     #UF_SPRITE
         beq     @nd
@@ -1672,15 +1672,11 @@ SETW:   sta     t2
         XGO     FARB, XB_VDIRTY
         bra     @c
 @nd:    pla
-@d:     jsr     DIRTY
+        jsr     DIRTY
 @c:
         ldy     #UW_TYPE                ; a button's, a check box's, an item's value is 0 or 1
         lda     (UIR),y
-        ldy     t2
-        cpy     #UW_VALUE
-        beq     @val
-        jmp     TXTCHK                  ; UW_TEXT: a thumb's is checked (U3b review, G3)
-@val:
+        ldy     #UW_VALUE
         cmp     #UT_BUTTON
         beq     @bool
         cmp     #UT_CHECK
@@ -1698,10 +1694,18 @@ SETW:   sta     t2
         iny
         lda     t1
         sta     (UIR),y
-        cpy     #UW_VALUE + 1
-        bne     @done
         jsr     CLAMP                   ; held to its range (U2)
-@done:  clc
+        clc
+        rts
+@text:  ldy     #UW_TYPE                ; (1.0, B5) UW_TEXT: checked first (a thumb's: the
+        lda     (UIR),y                 ;   U3b review's G3), and marked to be drawn only
+        jsr     TXTCHK                  ;   when taken, as ui_flags is
+        bcs     @no
+        pla
+        jsr     DIRTY
+        clc
+        rts
+@no:    plx                             ; refused: A UX_SPRITE, nothing marked
         rts
 
 ; ui_settext's word (t0, t1) to record UIR, of type A (the U3b review's
@@ -1856,7 +1860,10 @@ ui_getfocus:
 ui_rect:
         jsr     ENTER
         jsr     CHKH
-        jmp     RECT
+        jsr     RECT
+        bcc     @r
+        lda     #0                      ; (1.0, B4) hidden: A 0, no error code
+@r:     rts
 
 ui_info:
         lda     #UI_COLS
@@ -1904,9 +1911,13 @@ ui_suspend:
 ui_resume:
         stz     ususp
         jsr     ENTER
+        lda     uopen                   ; (1.0, B2) no session: nothing more (the pointer,
+        beq     @r                      ;   the card bank: ui_close let them go)
         jsr     SETUP
         jsr     ALLDIRTY
         jmp     STALE                   ; (U3b, B3)
+@r:     clc
+        rts
 
         .bss
 sf_old: .res    1

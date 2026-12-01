@@ -65,6 +65,13 @@ uidle:  .res    2                      ; a dialog's work at each idle poll (the 
 
 ui_poll:
         jsr     ENTER
+        lda     uopen                   ; (1.0, B3) no session: no event, nothing read
+        bne     @next                   ;   or written (no event area)
+        ldx     #UI_NONE
+        ldy     #0
+        clc
+        rts                             ; (A UE_NONE, 0)
+.assert UE_NONE = 0, error, "ui_poll: UE_NONE is uopen's 0"
 @next:  stz     evv
         stz     evv + 1
         stz     evf
