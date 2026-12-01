@@ -14,17 +14,3 @@
 # name yet in a code span (ooui.inc's, in chapter 9). check_docs.py says which names it takes
 # (Check.inc_names); a name-NAME the books name now, or that no include defines, fails, so this
 # list only shrinks too.
-
-# oolib.inc's names the Programmer's Guide leaves unnamed (roadmap phase 4's branch C, for the owner):
-# the graphics modules' shared state, .global in oolib.inc so that lib/gx*.s can reach it (gxmem.s's W1
-# map, card memory's units and the card's room; gxpal.s's and gxspr.s's shadows and their card pages, which
-# gxfade.s and gxsprf.s write). No program, utility or test outside oodos/lib names them. Taken off when the
-# owner says whether they are interface (documented then) or the library's own (out of oolib.inc, or
-# named _ as the include's own).
-name-GX_W1MAP
-name-GX_UNITS
-name-GX_VUNITS
-name-GX_PALU
-name-GX_SPRU
-name-GX_PAL
-name-GX_SPR

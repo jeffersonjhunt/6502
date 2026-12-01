@@ -39,5 +39,6 @@ books for OODOS 1.0, wrote chapter 9, OOUI: an entry for each of OOUI's 23 calls
 defines; and named the rest of what `oodos.inc` and `oolib.inc` define, and the files they include, where each is
 defined (the RSX prefix and table, the operation counts, function 85's line bits, function 50's BIOS numbers, the
 `.sid` fields and errors, the asset format, playback's state, `vmem.inc`'s card memory), with function 83's example
-and chapter 5's note on a program that takes many blocks. Seven of `oolib.inc`'s names, the graphics modules' own
-shared state, wait for the owner's word on whether they are interface ([tools/unwritten.txt](../tools/unwritten.txt)).
+and chapter 5's note on a program that takes many blocks. The sprite shadow, `GX_SPR`, is interface (the owner,
+2026-11-30); the graphics modules' other shared state moved out of `oolib.inc` into the library's own
+`oodos/lib/gx.inc`, its names kept.

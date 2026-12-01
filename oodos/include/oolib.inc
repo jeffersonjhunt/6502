@@ -220,7 +220,7 @@ SE_LOAD         = 13                   ; the file's load or its play refused (th
 .global GX_BMP, GX_PLOT, GX_POINT, GX_LINE, GX_RECT, GX_FRECT, GX_CIRCLE, GX_FLOOD, GX_BCOPY, GX_FLIP
 .global GX_FONT, GX_TEXT, GX_ASSET
 .global GX_X, GX_Y, GX_X2, GX_Y2, GX_DX, GX_DY, GX_R, GX_FG, GX_BG, GX_OPAQUE, GX_FGH, GX_BGH
-.global GX_W1MAP, GX_UNITS, GX_VUNITS, GX_HDR, GX_STAGE, GX_PALU, GX_SPRU, GX_PAL, GX_SPR
+.global GX_HDR, GX_STAGE, GX_SPR
 
 GB_256          = 0                    ; GX_BMP: bitmap 256 (256 x 240, 8 bits a pixel, 256 bytes a row)
 GB_512          = 1                    ;   bitmap 512 (512 x 480, 4 bits, 256 bytes a row)

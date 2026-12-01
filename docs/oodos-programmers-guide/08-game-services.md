@@ -1014,6 +1014,20 @@ card memory all free. Then:
   freed again if a part is refused. A part is 1 to 1,572,864 bytes, the program's part of card memory, since
   interface version 13 (131,072 before).
 
+**The sprite shadow, `GX_SPR`** (`gxspr.s`). The library keeps the card's sprite table in the program's memory:
+512 bytes, the 64 sprites' entries of 8 bytes each, sprite n's at `GX_SPR` + n × 8, laid out as the card's table is
+([the Technical Reference](../oo1-technical-reference/06-video.md)): +0–1 the image (`GX_SPRIMG`'s word: bits 0–14
+its card page, bit 15 8 bits a pixel), +2–3 X and +4–5 Y (`GX_SPRPOS`, `GX_SPRFPOS`: bits 0–9, and +3's bit 7 full
+resolution), +6 the flags and +7 the size (`GX_SPRATTR`'s X and Y). `GX_SPRINIT` clears it (every sprite off, depth
+0); `GX_SPRPOS`, `GX_SPRFPOS`, `GX_SPRIMG` and `GX_SPRATTR` write one entry each and nothing else; OODOS copies the
+whole of it to the card, through vertical-blank slot 0, at the first vertical blank after `GX_SPRSHOW`, as it is
+then. So it says what the card will show from that frame on, not what it shows now; the mouse's pointer
+(`DM_POINTER`) is written on the card each frame and isn't in it. A program may read it at any time. It may also
+write a sprite's entry itself, bytes as above, where the routines would be too slow or too many: that is the same as
+calling them, shown by the next `GX_SPRSHOW`. It writes only its own sprites, not those it gave OOUI
+([chapter 9](09-user-interface.md#blocks-card-memory-and-sprites)), and, like the routines, not from a hook while
+its main code may be writing too.
+
 A program links only the modules it calls. Coordinates and values go in the `GX_` variables, which a routine names
 when it takes one; each is a word, low byte first, unless the table says otherwise:
 

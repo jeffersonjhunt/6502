@@ -1257,7 +1257,7 @@ by `JSR` from block B (the row routine) or C (the column routine), with W3 still
 - **The core's OOLIB.** An overlay that calls `ui_*`, or draws on anything OOUI also uses, **draws through the core
   program's OOLIB.** That OOLIB's routines and variables are exported to the overlay the same way. Such an
   overlay is never linked with an OOLIB of its own (`OVL_LIB`): a second copy keeps its own `GXCUR`, `GXBANK`,
-  `GX_UNITS` and `GX_W1MAP`, and would get out of step with the state OOUI's calls use (a card bank allocated twice,
+  `GX_UNITS` and `GX_W1MAP` (the library's own state, in `oodos/lib/gx.inc`, not oolib.inc, since 2026-11-30), and would get out of step with the state OOUI's calls use (a card bank allocated twice,
   a cached W1 block that isn't the one mapped).
 - **This is a U3b acceptance item.** No OO-Amp overlay that calls `ui_*` links `oolib.lib`, and a build check says
   so. OO-Amp's GUI overlays are U3b's to change.
