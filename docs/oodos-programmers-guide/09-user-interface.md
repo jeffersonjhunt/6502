@@ -136,7 +136,8 @@ of the card memory and W1 that OOUI's calls don't see.
 block of 16 KB for each of the file's blocks (function 55), loads each block's image by DMA
 ([function 83's](07-function-reference.md#bdos-83) `DM_LOAD`) to the block's `$0800` on, applies its fixups (the
 addresses of `UISTATE`, OOUI's zero page, the other blocks and the program's OOLIB routines), zeroes `UISTATE` and
-fills the stubs. Its entry, with the calls' below, says what it refuses; the file's format is at the chapter's end.
+fills the stubs. Its entry, with the calls' below, says what it refuses; the file's format is [OOUI.BNK](#oouibnk), at the
+chapter's end.
 
 **The stubs.** Each of the 22 calls the bank serves has a 7-byte stub in the program (`UI_STUB_LEN`), in the order
 of `ooui.inc`'s `.global` lines. Before `ui_load` a stub refuses: carry set and A `UX_VERSION`, so a call made too
@@ -147,7 +148,7 @@ early goes nowhere. `ui_load` makes each one a `JSR FARCALL`, the block's number
 **`UI_NOIMP`** is the 6 bytes (`UI_NOIMP_LEN`) after the stubs, at their start plus `UI_STUB_LEN` × 22: `CLD`,
 then carry set and A = X = `$FF`, and `RTS`. A later bank may call an OOLIB routine that a program built earlier
 doesn't link; `ui_load` points each such call at `UI_NOIMP`, and the bank, which reads the program's count of
-imports at `UISTATE` + `UI_IMPSAT`, turns off what needs one it wasn't given.
+imports at `UISTATE` + `UI_IMPSAT`, turns off what needs one it wasn't given ([the imports](#imports)).
 
 **`UI_BANKIF`** is the byte after `UI_NOIMP`: the loaded bank's interface version (its header's +4), which
 `ui_load` sets. A program may report it (SYSINFO does: `OOUI.BNK   A:, format 2, interface N, 3 blocks`); it never
@@ -1382,13 +1383,13 @@ None.
   |---|---|---|
   | +0-1 | `UP_TITLE` | the window's title |
   | +2-3 | `UP_TYPES` | the types listed: three-letter types one after another, ended by 0 (`"MP3SIDWAV", 0`); 0 every file |
-  | +4 | `UP_FLAGS` | `UP_MULTI`, `UP_NEW`, `UP_DRIVES`, `UP_USERS`, `UP_ADD`, `UP_ALL`, `UP_STAY` (the file picker, below) |
+  | +4 | `UP_FLAGS` | `UP_MULTI`, `UP_NEW`, `UP_DRIVES`, `UP_USERS`, `UP_ADD`, `UP_ALL`, `UP_STAY` ([The file picker](#the-file-picker)) |
   | +5 | `UP_DRIVE` | the drive to start on: 1 A: … 7 G:, 13 M:; 0 the current drive. Another drive starts on A: |
   | +6 | `UP_USER` | the user to start on, 0-15; `$FF` the current user |
   | +7-8 | `UP_RESULT` | the result buffer: `UP_ELEN` (16) bytes an entry |
   | +9 | `UP_ROOM` | its room, in entries, 1-255 |
   | +10 | `UP_CHOSEN` | the entries given (OOUI writes it, at an answer of 0, 1 or 3) |
-  | +11-12 | `UP_COLUMN` | a column routine, 0 none (the file picker, below) |
+  | +11-12 | `UP_COLUMN` | a column routine, 0 none ([The file picker](#the-file-picker)) |
   | +13-14 | `UP_EXTRA` | an extra button's text, 0 none |
   | +15-16 | `UP_WORK` | a work buffer for the listing |
   | +17-18 | `UP_WORKLEN` | its length in bytes: `UP_ELEN` a file listed, so the length ÷ 16 files |
@@ -1414,7 +1415,7 @@ None.
 - The drive and user to start on are read (functions 25 and 32) when the block doesn't give them.
 - The listing starts: the directory is read a few files at each idle `ui_poll`, with the status line saying
   "Reading..." until it is done.
-- The answer is `UE_PICK` (the file picker, below).
+- The answer is `UE_PICK` ([The file picker](#the-file-picker)).
 
 #### Since
 
@@ -1510,7 +1511,245 @@ A record, not a promise: from M:, `ui_load` took 2,067,222 cycles when U3a measu
 
 **built**
 
-## Still to come
+## The file picker
 
-The file picker's behaviour, the themes, OOUI's glyphs and `OOUI.BNK`'s format follow in this chapter's next part;
-until then they are [hw/ooui.md's](../../hw/ooui.md#the-api).
+`ui_pick` puts up the picker, a modal window of OOUI's on the overlay: the drive and the user, each a choice, a
+list of the files of the types asked for, a status line, a name field, and its buttons. `UP_FLAGS` shapes it:
+
+| Bit | Name | What |
+|---|---|---|
+| `$01` | `UP_MULTI` | several files: Space or a click marks a row (the picker keeps its own marks), and OK gives the marked files, or the selected one when none is marked |
+| `$02` | `UP_NEW` | a name typed for a file that needn't exist (saving): the name field takes keys, and Enter in it gives that name. Without it the field is disabled and shows the selected file's name |
+| `$04` | `UP_DRIVES` | the drive choice: A: to G: and M: |
+| `$08` | `UP_USERS` | the user choice: 0 to 15 |
+| `$10` | `UP_ADD` | OK reads "Add"; nothing else changes (since `UI_IFACE` 2) |
+| `$20` | `UP_ALL` | an "Add all" button: every file listed is given |
+| `$40` | `UP_STAY` | the picker stays up after answers 0 and 3, its marks kept, and Cancel reads "Close" (since `UI_IFACE` 2) |
+
+**The listing.** The picker reads the directory with functions 17 and 18 in idle `ui_poll`s, a few files a poll (4
+plus half the files it has listed, at most 64), so a large directory never takes a frame. OODOS keeps one
+search, which the program may use between polls, so each poll's part walks the directory from its start with the
+picker's own FCB, passes the files listed already and lists the next few: a search of the program's between polls
+neither ends the picker's nor is taken over by it, but it must end before the program polls again. A directory that
+changed between polls is read as it now is: a file gone leaves the list, the selection moving with it (or going, if
+its own file went). The picker lists each file once, however many extents it has, and only those whose type is one
+of `UP_TYPES`. It names the drive in its FCB, so the current drive never changes, and for each part it sets the user
+(function 32), the DMA address and segment (26, 51) and the error mode (45), having read the program's (32, 52, and
+the SCB by 49), and puts the program's back after. The status line reads "Reading..." while it lists, then the files
+it found ("12 files"), "No files", "Drive error" for a drive it can't read, or "40 of 52 files" when the work buffer
+held only some. Choosing another drive or user in the picker, or `ui_relist`, starts the listing again.
+
+**An entry** of the result buffer, or of the work buffer, is `UP_ELEN` (16) bytes:
+
+| Offset | Name | What |
+|---|---|---|
+| +0 | `UP_EDRIVE` | the drive, 1 A: |
+| +1 | `UP_EUSER` | the user |
+| +2-12 | `UP_ENAME` | the name and type, 8 + 3, as an FCB holds them: capitals, padded with spaces, the attribute bits clear |
+| +13-15 | | 0 in the result; the picker's own in the work buffer |
+
+A program makes an FCB of an entry by putting +0 at the FCB's +0 and +2-12 at its +1, and sets the user (function
+32) before it opens the file.
+
+**The answer** is `UE_PICK`, X `UI_PICKER`, `UV_VALUE`:
+
+| Value | Made by | The result | The picker |
+|---|---|---|---|
+| 0 | OK (or Add), Enter or a double-click in the list, Enter in the name field (`UP_NEW`) | the marked files, else the selected one; or with `UP_NEW` the name in the name field, `d:` before it naming the drive. `UP_CHOSEN` their count, as many as `UP_ROOM` holds | closes; stays with `UP_STAY` |
+| 1 | Cancel (or Close), Escape | none; `UP_CHOSEN` 0 | closes |
+| 2 | the extra button (`UP_EXTRA`) | `UP_CHOSEN` not written | stays up |
+| 3 | Add all (`UP_ALL`) | every file listed so far, as many as `UP_ROOM` holds; while the status still reads "Reading...", only those listed | closes; stays with `UP_STAY` |
+
+OK with nothing marked or selected does nothing. A name typed that isn't one file's (a wildcard, a delimiter, a name
+of more than 8 or a type of more than 3, or none) gives no answer: the status line says "Not a file name". The
+name field's last change also comes when the focus leaves it after an edit, which the picker takes as Enter.
+
+While the picker is up its own widgets' events are its own, but for `UE_KEY` (a key nothing took is the program's,
+X the picker's widget with the focus) and `UE_MODAL`. A message box put up meanwhile is drawn over it. "Add all"
+is drawn leftmost of the buttons and comes last in the Tab order.
+
+**The column routine** (`UP_COLUMN`) gives each row a short text at its right, after a TAB, such as a song's title
+read from the file. OOUI calls it (`JSR`, the bank in W3) as it fills a row: A/X the entry (in the work buffer), Y
+the row. It returns A/X a 0-terminated string, in the program's memory outside `$4000-$7FFF`; or 0 for "not yet",
+and OOUI asks again at a later poll, so a slow look inside each file can be spread over frames. A row's text is 39
+characters at most. As a list's row routine, it may map W1 itself, call the BDOS and FARCALL, and use the program's
+zero page but not OOUI's; it may not call OOUI. OOUI clears the decimal flag after it.
+
+## Themes
+
+A theme is `TH_LEN` (64) bytes: the colours, the frames' styles and the times that make OOUI's look, in the
+program's memory outside `$4000-$7FFF` (or OOUI's own). `ui_open`'s `UO_THEME` and `ui_theme` name it; 0 is the
+default. Colours are entries 0-15 of a palette group of 16, the layer's PALOFS, so a theme stays out of the
+program's own entries; 0 is transparent, as the card makes it.
+
+| Offset | Name | What |
+|---|---|---|
+| +0 | `TH_VERSION` | 1 |
+| +1 | `TH_FLAGS` | `TF_SHADOW` (`$01`): framed windows and menus cast a shadow, `TM_SHADOWX` columns to the right and `TM_SHADOWY` rows below, the characters under it in `TC_SHADOW`. `TF_DIM` (`$02`): while a modal window on the overlay shows, the base layer is put on `TH_DIMGROUP`. `TF_HOT` (`$04`): a button under the pointer (`US_HOT`) is drawn in `TC_BUTTONFOCUS`'s colours |
+| +2-3 | `TH_PALETTE` | 16 colours for the base layer's group, 2 bytes each as `GX_PALSET` takes them; 0 the BIOS's CGA colours |
+| +4-5 | `TH_OVERPAL` | 16 colours for the overlay layer's group; 0 `TH_PALETTE`'s |
+| +6 | `TH_GROUP` | the base layer's group (PALOFS, 0-15) |
+| +7 | `TH_OVERGROUP` | the overlay layer's group, and the pointer's |
+| +8 | `TH_DIMGROUP` | with `TF_DIM`, a group of the base's colours, each halved, for the base under a modal window on the overlay. Not written when it is `TH_GROUP`, or when the session has one layer, where nothing dims |
+| +9 | `TH_DESKCHAR` | the desktop's character (`$B1`, a medium shade, in both of OOUI's themes) |
+| +10-17 | `TH_METRICS` | in cells: +10 `TM_FRAME` a frame's width, +11 `TM_TITLE` a title's rows, +12 `TM_PAD` a button's padding, +13 `TM_SCROLL` a scroll bar's width, +14 `TM_SHADOWX` a shadow's columns, +15 `TM_SHADOWY` its rows, +16 `TM_MENUGAP` the space after each menu title, +17 reserved. The text backend reads `TM_SHADOWX`, `TM_SHADOWY` and `TM_MENUGAP`; it draws a frame a cell wide with the title on its top line, a scroll bar a cell wide, whatever the others say |
+| +18-25 | `TH_PIXELS` | a bitmap backend's sizes in pixels (a cell's width and height, a line's, a bevel's, reserved); the text backend ignores them |
+| +26-29 | `TH_TIMES` | in frames: +26 a key's delay before it repeats, +27 the frames between repeats, +28 a double-click's longest gap, +29 a cursor's blink (not used: the text backend's cursor doesn't blink) |
+| +30-33 | `TH_FRAMES` | a frame's style for +30 a window, +31 a modal window, +32 a panel or a group, +33 a menu: `TS_NONE` (0, a frame of spaces, still a cell wide), `TS_SINGLE` (1), `TS_DOUBLE` (2), `TS_HEAVY` (3, in block characters) |
+| +34-62 | `TH_COLOURS` | an attribute, the background in bits 7-4 and the foreground in 3-0, for each of the 29 roles (`TC_COUNT`) below |
+| +63 | `TH_POINTER` | the pointer's colours: its outline in bits 7-4, its fill in 3-0 |
+
+The roles, each `TC_*` an offset in the theme (`TH_COLOURS` + *n*):
+
+| *n* | Role | Colours |
+|---|---|---|
+| 0 | `TC_DESKTOP` | the desktop |
+| 1 | `TC_FRAME` | the frames of windows, panels and groups |
+| 2 | `TC_TITLE` | the title of the window that holds the focus |
+| 3 | `TC_TITLEOFF` | the other windows' titles |
+| 4 | `TC_CLIENT` | a window's, a panel's and a group's inside |
+| 5 | `TC_LABEL` | a label, and a panel's and a group's title |
+| 6 | `TC_BUTTON` | a button |
+| 7 | `TC_BUTTONFOCUS` | the button with the focus; with `TF_HOT`, the one under the pointer |
+| 8 | `TC_BUTTONDOWN` | a button held down |
+| 9 | `TC_DISABLED` | a disabled widget |
+| 10 | `TC_ACCEL` | a key letter: its foreground only, on the widget's background |
+| 11 | `TC_CHECK` | a check box and a radio button |
+| 12 | `TC_MENUBAR` | the menu bar |
+| 13 | `TC_MENU` | a menu's items |
+| 14 | `TC_MENUSEL` | the item selected, and the title of the menu down |
+| 15 | `TC_LIST` | a list's rows |
+| 16 | `TC_LISTSEL` | the selection, with the focus |
+| 17 | `TC_LISTCUR` | the selection without the focus, and a `UL_CURRENT` row |
+| 18 | `TC_LISTDIM` | a `UL_DIM` row |
+| 19 | `TC_LISTMARK` | a marked row |
+| 20 | `TC_FIELD` | a field, and a choice |
+| 21 | `TC_FIELDFOCUS` | the field or choice with the focus |
+| 22 | `TC_SCROLL` | a scroll bar's and a slider's track |
+| 23 | `TC_THUMB` | a thumb drawn as a cell |
+| 24 | `TC_BAR` | a bar's filled cells |
+| 25 | `TC_BAREMPTY` | the rest of a bar |
+| 26 | `TC_SHADOW` | a shadow |
+| 27 | `TC_DIALOG` | kept for a dialog's inside; the text backend draws the dialogs with `TC_CLIENT` |
+| 28 | `TC_DIALOGFRAME` | kept for a dialog's frame; the text backend draws it with `TC_FRAME` |
+
+**OOUI's two themes.** `UI_HOUSE`, the default, is the OO-1's own look: OO-Amp's 16 colours in their order, single
+frames with a double one for modal windows, shadows. `UI_TURBO` is Turbo Vision's blue, on the CGA's 16 colours,
+with double frames for windows. Both are 64 bytes and their 16 colours; a program that names one links its copy
+from `ooui.lib`, and 0 is the bank's own copy of `UI_HOUSE`. The pointer takes its colours from `TH_POINTER` in
+`TH_OVERGROUP`.
+
+## Glyphs
+
+OOUI's font is the console's, copied into OOUI's card memory, with these codes redrawn (`UG_*`); a program may use
+them in its own texts on OOUI's layers.
+
+| Code | Name | Glyph |
+|---|---|---|
+| `$01-$0F` | `UG_VBAR` + *n* | a vertical bar *n*/16 full from the bottom (16/16 is `$DB`); `UG_VBAR` itself is `$00` |
+| `$12-$17` | `UG_HBAR1` to `UG_HBAR1` + 5 | a horizontal bar 1/8 to 6/8 full from the left |
+| `$1C` | `UG_HBAR7` | 7/8 full (8/8 is `$DB`) |
+| `$7F` | `UG_BOX` | a check box, empty |
+| `$9B` | `UG_BOXON` | a check box, ticked |
+| `$9C` | `UG_RADIO` | a radio button, off |
+| `$9D` | `UG_RADIOON` | a radio button, on |
+| `$9E` | `UG_FOLDER` | a folder (in the font; the picker doesn't draw it today) |
+| `$9F` | `UG_DRIVE` | a drive (the same) |
+
+Code page 437's box drawing (`$B3-$DA`), shades (`$B0-$B2`), blocks (`$DB-$DF`), arrows (`$10`, `$11`,
+`$18-$1B`, `$1D-$1F`) and accented letters (`$80-$9A`, `$A0-$A8`) stay as the console has them.
+
+## OOUI.BNK
+
+`OOUI.BNK` is OOUI's code: the file `make -C oodos ooui` makes with `oodos/tools/mkbank.py`, which the demo card
+carries on A:, user 0. This is its format, header format 2, which `ui_load` reads and
+a later bank keeps.
+
+**The file** is 128-byte records: record 0 the header; then each block's image from a record of its own, in order;
+then each block's fixups from a record of its own. The bank built today is 43,136 bytes: 3 blocks, A (the core and
+the menus), B (the widgets) and C (the dialogs and the paint's cache).
+
+**The header** (record 0):
+
+| Offset | What |
+|---|---|
+| +0-2 | `OUB` |
+| +3 | the header's format: 2. `ui_load` takes 2 or later; a later format only adds fields after these |
+| +4 | the interface version, `UI_IFACE` when the bank was built (`ui_load` copies it to `UI_BANKIF`) |
+| +5 | the blocks, 1-4 |
+| +6-7 | the bytes of `UISTATE` the bank uses, at most the program's `UI_STATE_LEN` |
+| +8 | the imports, the import table's count (below) |
+| +9 | the calls, the entry table's count; at least the program's |
+| +10-41 | four slots of 8 bytes, one a block (0 past the bank's blocks): +0-1 its image's first record, +2-3 the image's length in bytes (1 to `$3000`), +4-5 its fixups' first record, +6-7 its fixups' count (2-byte entries, the steps counted) |
+| +42 | the entry table: 3 bytes a call, in the stubs' order: the block (0 the first, to the bank's blocks less 1), the call's address in it (`$C800-$F7FF`). The record has room for 28 |
+
+**A block's image** is the bank's common part (`UICOM`, the same in every block) and then the block's own code and
+data, loaded at the block's `$0800`, so the block runs at `$C800-$F7FF` in W3, with common memory above it.
+
+**The fixups** make the image the program's: each is 2 bytes, the step from the last fixup's place (the first's
+from the image's start), then its kind:
+
+| Kind | The byte or word at the place |
+|---|---|
+| `$00` | a byte: plus `UISTATE`'s page, less `$10` (the bank is linked with `UISTATE` at `$1000`) |
+| `$01` | a byte: plus OOUI's zero page, less `$10` (linked at `$10`) |
+| `$02` | a byte, 1 to the bank's blocks: becomes that block's number (the bank's first block for 1) |
+| `$80` + *i* | a word: the word, less (`$4000` + *i* × `$400`), plus import *i*'s value (a routine) |
+| `$C0` + *i* | the same, import *i* a variable |
+| `$FF` | nothing: a step of 255 more |
+
+<a id="imports"></a>
+**The imports** are what the bank takes from the program and OODOS, in this order; `UI_IMPSAT` holds the program's
+count (22 today):
+
+| *i* | Import | *i* | Import |
+|---|---|---|---|
+| 0 | FARCALL (from function 72's block) | 11 | `GX_SPRPOS` |
+| 1 | `GX_VALLOC` | 12 | `GX_SPRSHOW` |
+| 2 | `GX_VFREE` | 13 | `GX_PALSET` |
+| 3 | `GX_VMAP` | 14 | `GX_PALSHOW` |
+| 4 | `GX_VCOPY` | 15 | `GX_CONSOLE` |
+| 5 | `GX_VFILL` | 16 | `GX_V`, a variable |
+| 6 | `GX_LAYER` | 17 | `GX_R`, a variable |
+| 7 | `GX_PALOFS` | 18 | `GX_X`, a variable |
+| 8 | `GX_SHOW` | 19 | `GX_Y`, a variable |
+| 9 | `GX_SPRIMG` | 20 | `GX_A`, a variable |
+| 10 | `GX_SPRATTR` | 21 | `GX_C`, a variable |
+
+These are OOLIB's ([chapter 8, "The library"](08-game-services.md#the-library)), linked into the program from
+`oolib.lib`: OOUI draws with the program's own copy of OOLIB, so OOUI and the program share its record of the card
+memory and of W1.
+
+**What a later bank may do, and a program may rely on** (the interface's rules from OODOS 1.0):
+
+- add calls at the entry table's end, and imports at the import table's end, with the interface version raised; a
+  call keeps its number and its meaning;
+- add header fields after those above, and records of its own (each image says where it starts);
+- keep the fixup kinds as they are;
+- add routine imports only: the six variable imports are frozen at OODOS 1.0, and a later bank shares new state
+  through calls. A call's import past the program's count is given `UI_NOIMP`; a variable's past it can only be a
+  malformed bank, and `ui_load` refuses it (`UX_LOAD`);
+- turn off what needs an import past `UISTATE` + `UI_IMPSAT`;
+- never need more than 2,048 bytes of `UISTATE`, 4 blocks or 48 imports.
+
+**The bank's own rules,** which `mkbank.py` holds when it builds one: the bank is linked three times with
+`UISTATE`, the zero page, the imports and the blocks' numbers at different places, and every byte that moves must be
+one fixup of a kind above, with the fixups proved by a third link; no code in one block names another block's
+symbol, but through a block's dispatcher (`AENT`, `BENT`, `CENT`, `DENT`), and common code names no block's; no code
+segment falls through into another; no unnamed label (a reference through one can't be checked); OOUI's own 8 bytes
+of zero page and no other; each block, with the common part, fits `$C800-$F7FF`; and the 65C816 rules hold on the
+relocated images. A crossing between blocks keeps A, X, Y, the carry and V, not N and Z.
+
+## What it costs
+
+Records, not promises: each was measured by `test_oodos_ui`, or OO-Amp's tests, when it was built.
+
+- **A call** is a far call: the crossing into a block and back took 322 cycles at U3a.
+- **An idle `ui_poll`**, with nothing changed and nothing waiting, draws nothing: 877 cycles on UITEST's screen.
+- **A key's change on screen**, OO-Amp's measure: 0.92 frames after speed step S3.
+- **`ui_load`** from M: took about 2.1 million cycles at U3a; OO-Amp's start-up spent 17.5 frames in it then.
+- **Memory:** the program part (about 1.5 KB with the stubs), `UISTATE` (2 KB), 3 blocks, a card bank.
+
+hw/ooui.md has the measurements, and why the paint costs what it does
+([U3b: the outcome](../../hw/ooui.md#u3b-the-outcome), [S3](../../hw/ooui.md#u3b-speed-step-s3-the-faster-paint-pass)).
+
