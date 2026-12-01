@@ -230,6 +230,415 @@ the same whichever block is in W3.
   reads (17, 18, 26, 32, 45, 49, 51 and 52) and the pointer set up when a mouse is plugged in (81, 83). OOLIB's
   graphics calls that OOUI makes use function 83 too.
 
+## Handles
+
+A widget is named by its handle, a byte:
+
+| Handle | Name | What |
+|---|---|---|
+| 0-239 | | a record of the program's table: record *h* is at the table + *h* × 16. `UI_MAXREC` (240) is the most a table holds |
+| `$F0` | `UI_MSG` | the message box's window (`ui_msgbox`) |
+| `$F1` | `UI_PICKER` | the file picker's window (`ui_pick`) |
+| `$F2-$F4` | | the message box's text, its first button and its second |
+| `$F5-$FD` | | the picker's drive choice, user choice, list, name field, OK (or Add), Cancel (or Close), extra button, status line and Add all |
+| `$FE` | | reserved |
+| `$FF` | `UI_NONE` | no widget: a top-level record's parent, an event with no widget, no focus |
+
+The dialogs' widgets are OOUI's records, made at the first `ui_msgbox` or `ui_pick` of a session; events and
+`ui_getfocus` name them by these handles, and a call that takes a handle takes them once they are made. A program
+uses them to recognise them, and to hide a dialog (`ui_hide` on `UI_MSG` or `UI_PICKER`); it writes none of their
+fields.
+
+## The widget table
+
+The table is an array of 16-byte records (`UW_LEN`) in the program's memory, `UO_COUNT` of them, which the program
+makes, usually with the layout macros below, and gives to `ui_open`. OOUI reads it while it draws and writes some
+of its fields: `UW_FLAGS`'s `UF_DIRTY`, `UW_STATE`, and the values the user changes. A parent comes before its
+children, so a pass from record 0 up draws back to front, and one from the last down finds the front-most widget
+under the pointer.
+
+### A record
+
+| Offset | Name | What |
+|---|---|---|
+| +0 | `UW_TYPE` | the type, `UT_*` (below) |
+| +1 | `UW_PARENT` | the parent's handle; `UI_NONE` for a record at the top, placed on the whole screen |
+| +2 | `UW_X` | the column, signed, from the left of the parent's client area (inside its frame); negative counts from its right, -1 the last column |
+| +3 | `UW_Y` | the row, the same from the top and the bottom |
+| +4 | `UW_W` | the width in cells (a window's includes its frame); 0 to the client area's edge, negative that many short of it; held to the room the client area leaves |
+| +5 | `UW_H` | the height, the same |
+| +6 | `UW_FLAGS` | `UF_*` (below): bits 0-3 every type's, bits 4-7 the type's own |
+| +7 | `UW_STATE` | OOUI's (`US_*`, below); the program leaves it 0 |
+| +8-9 | `UW_TEXT` | a 0-terminated string (0 none), or what the type keeps there |
+| +10-11 | `UW_VALUE` | the value, by type |
+| +12-13 | `UW_A` | by type |
+| +14-15 | `UW_B` | by type |
+
+Positions and sizes are cells of the grid `ui_info` reports, never pixels. A size that would reach past the client
+area's edge is held to it, and one that comes to less than nothing is 0. A window's, a framed panel's and a framed
+group's client area is inside its frame, a cell in on each side; a menu bar takes the top row of its parent's
+client area whatever its own position and size.
+
+**Strings** are code page 437, 0-terminated. A `&` before a character makes it the widget's key letter, drawn in
+the theme's `TC_ACCEL` colour: Alt and the letter for a menu's title, the letter alone for a button, a check box, a
+radio button or a menu's item. `&&` is a `&`. A label's text, and the message box's, is split into lines at CR
+(`$0D`), a line a row. In a list's row, a TAB (`$09`) puts what follows it at the row's right.
+
+### The types
+
+`UT_COUNT` (23) is one more than the last type; `ui_open` refuses a record of `UT_COUNT` or more. A new type would
+be added after `UT_CHOICE`, and the numbers never change. "Focus" says whether the type can take the focus.
+
+| # | Type | `UW_TEXT` | `UW_VALUE` | `UW_A` | `UW_B` | Focus |
+|---|---|---|---|---|---|---|
+| 0 | `UT_NONE` | an unused record: skipped, so a table can keep a handle free; a zeroed record is one | | | | |
+| 1 | `UT_DESKTOP` | | | | | no |
+| 2 | `UT_WINDOW` | the title | | | | no |
+| 3 | `UT_PANEL` | the title, 0 none | | | | no |
+| 4 | `UT_LABEL` | the text | the low byte: the label's own attribute, 0 the theme's `TC_LABEL` | | | no |
+| 5 | `UT_BUTTON` | the text | a toggle's state, 0 or 1 | | | yes |
+| 6 | `UT_CHECK` | the text | 0 or 1 | | | yes |
+| 7 | `UT_GROUP` | the title, 0 none | the radio button chosen, 0 its first | | | no |
+| 8 | `UT_RADIO` | the text; a group's child | | | | yes |
+| 9 | `UT_MENUBAR` | | | | | no |
+| 10 | `UT_MENU` | the title; a menu bar's child | | | | no |
+| 11 | `UT_ITEM` | the text; a menu's child | a check mark, 0 or 1 | +12 the HID usage of the key it shows, +13 that key's modifiers (`UK_*`); 0 none | | no |
+| 12 | `UT_SEP` | a line across a menu; a menu's child | | | | no |
+| 13 | `UT_VSCROLL` | with `UF_SPRITE`: +8 the size byte of a `UF_OWNTHUMB` thumb, +9 the thumb's sprite | the position, 0 to `UW_A` | the last position | the page (the thumb's share of the track); with `UF_MARGIN`, +14 the page (0-255) and +15 the margin byte | no |
+| 14 | `UT_HSCROLL` | as `UT_VSCROLL` | | | | no |
+| 15 | `UT_LIST` | the rows: an array of `UW_A` string pointers, or with `UF_ROUTINE` the row routine | the selection, `$FFFF` none | the rows | the first row shown | yes |
+| 16 | `UT_FIELD` | the buffer, 0-terminated | the cursor | +12 the buffer's size with its 0, +13 the first character shown | | yes |
+| 17 | `UT_VBAR` | | the level, 0 to `UW_A` | the top | | no |
+| 18 | `UT_HBAR` | as `UT_VBAR` | | | | no |
+| 19 | `UT_VSLIDER` | +8 a `UF_OWNTHUMB` thumb's size byte; +9 with `UF_MARGIN` the margin byte | the value, 0 to `UW_A` | the top | +14 a key's step (0 is 1), +15 with `UF_SPRITE` the thumb's sprite | yes |
+| 20 | `UT_HSLIDER` | as `UT_VSLIDER` | | | | yes |
+| 21 | `UT_CANVAS` | with `UF_ROUTINE`, the routine of its cells | | | | no |
+| 22 | `UT_CHOICE` | an array of `UW_A` string pointers | the one shown, below `UW_A` | the texts | | yes |
+
+What each does:
+
+- **`UT_DESKTOP`** fills its place (the whole screen at the top) with the theme's `TH_DESKCHAR` in `TC_DESKTOP`.
+- **`UT_WINDOW`**: a frame (the theme's window style, its dialog style with `UF_MODAL`) with the title centred on its
+  top line, its inside in `TC_CLIENT`. With `UF_CLOSE` a close box, `[x]` on its top line from its third column: a click
+  there, or Escape in it with no cancel button, gives `UE_CLOSE`, and the program hides the window or keeps it.
+  `UF_MODAL`: while it shows, the input is its own: the focus stays inside it, and a press, a key letter or an
+  accelerator for a widget outside it does nothing. `UF_OVERLAY`: on the overlay layer. `UF_NOFRAME`: no frame, no title.
+- **`UT_PANEL`**: its inside in `TC_CLIENT`; with `UF_FRAME` a frame (the panel style) and its title.
+- **`UT_LABEL`**: its text, a line a row, left-aligned, `UF_CENTRE` centred or `UF_RIGHT` right-aligned; in
+  `TC_DISABLED` when disabled. It takes no input: a click on it does nothing.
+- **`UT_BUTTON`**: a click (pressed and released over it), Space or Enter with the focus, its key letter, Enter for
+  `UF_DEFAULT`, Escape for `UF_CANCEL`, or the accelerator table's `UA_PRESS` gives `UE_CLICK`. With `UF_TOGGLE`
+  each press flips `UW_VALUE` first.
+- **`UT_CHECK`**: `UG_BOX` or `UG_BOXON` and its text; pressed as a button is, it flips `UW_VALUE` and gives
+  `UE_CHANGE` with the new value.
+- **`UT_GROUP`** draws as a panel (`UF_FRAME`) and holds radio buttons, its children; the *n*th radio child is
+  value *n*, 0 the first. **`UT_RADIO`**: `UG_RADIO` or `UG_RADIOON` and its text. Space, Enter, its key letter or a click
+  chooses it; Up and Left choose the one before, Down and Right the next, the focus with them. Each gives
+  `UE_CHANGE` with X the group and `UV_VALUE` the radio button's place among them.
+- **`UT_MENUBAR`** holds menus, whose titles run along it a column in, each followed by the theme's `TM_MENUGAP`.
+  A click on a title, Alt and its key letter, or F10 (the first) puts a **`UT_MENU`** down: a frame (the menu
+  style) under its title, on the overlay layer (the base with one layer), with its **`UT_ITEM`**s one a row and **`UT_SEP`** lines. While a menu
+  is down the keys are its: Up and Down move along its items, Left and Right go to the next menu along the bar,
+  Enter or Space chooses, an item's key letter chooses it, Escape puts it up. An item chosen, by the keys or a
+  click, gives `UE_MENU` with X the item, Y its menu, and `UV_VALUE` its value; an item hidden or disabled, or in
+  a menu hidden or disabled, can't be chosen. An item shows a check mark for a value of 1, and the name of the key
+  in `UW_A` at its right; showing the key doesn't bind it, which the accelerator table does.
+- **`UT_VSCROLL`, `UT_HSCROLL`**: an arrow at each end, the track in `TC_SCROLL` and the thumb in `TC_THUMB`. A click
+  on an arrow moves the position one, on the track either side of the thumb a page; the thumb is dragged
+  (`UE_CHANGE` with `UV_LIVE` while it moves, then one without at the release); the wheel over it moves it, a step
+  up taking the position down; the accelerator table's `UA_UP` and `UA_DOWN` move it one. With `UF_SPRITE` the
+  thumb is a sprite, placed to the pointer unit after each paint, as long as the sprite (OOUI's 8 × 8, or the
+  program's with `UF_OWNTHUMB`); with `UF_NOARROWS` the bar has no arrows, its track is the whole bar, and a press
+  anywhere on it pages or takes the thumb. With `UF_MARGIN`, `UF_OWNTHUMB` and `UF_NOARROWS` together, the margin
+  byte's bits 4-7, not 0, are the thumb's length in 4-pixel steps (4 to 60 pixels), in place of the sprite's.
+- **`UT_LIST`**: a row a line from `UW_B` on; the selection in `TC_LISTSEL` (`TC_LISTCUR` without the focus). Up,
+  Down, PgUp, PgDn, Home and End move the selection and keep it in view (`UE_CHANGE`, `UV_VALUE` the row); Enter
+  chooses it (`UE_SELECT`). A click selects a row (`UE_CHANGE`), a double-click chooses it (`UE_SELECT`); the wheel
+  scrolls. With `UF_SCROLL` its last column is its own scroll bar, which pages it. With `UF_MULTI`, Space or a
+  click marks a row: `UE_MARK` with the row, and the program changes its own record of the mark and calls
+  `ui_dirty`; OOUI shows the marks only as the row routine's `UL_MARKED` says.
+- **`UT_FIELD`**: the buffer's text in `TC_FIELD` (`TC_FIELDFOCUS` with the focus, the cursor's cell its colours
+  swapped), scrolled to keep the cursor in view. With the focus it takes the printable keys, at the cursor, while
+  the buffer has room (in capitals with `UF_UPPER`); Left, Right, Home and End move the cursor; Backspace and
+  Delete take a character out. Each change gives `UE_CHANGE` with `UV_LIVE`; Enter gives a last `UE_CHANGE`
+  without it, and so does the focus leaving it after a change (at the next `ui_poll`). `UV_VALUE` is the cursor. A
+  click puts the cursor there.
+- **`UT_VBAR`, `UT_HBAR`**: a level from 0 to `UW_A`, filled cells in `TC_BAR`, the rest in `TC_BAREMPTY`, with
+  OOUI's glyphs between: a vertical bar *n* cells long shows 16*n* levels from the bottom, a horizontal one 8*n*
+  from the left. A bar takes no input.
+- **`UT_VSLIDER`, `UT_HSLIDER`**: the track in `TC_SCROLL`, the thumb a cell in `TC_THUMB` or, with `UF_SPRITE`, a
+  sprite centred on the value, OOUI's 8 × 8 image or, with `UF_OWNTHUMB`, the program's own, which OOUI never
+  writes. Up and Right step the value up by `UW_B`'s low byte, Down and Left down; PgUp and PgDn an eighth of the
+  range; Home the top, End 0; the wheel steps it, unless `UF_NOWHEEL`, when the wheel over it is the program's
+  `UE_WHEEL`. A click or a drag puts it where the pointer is, finer than a cell (`UE_CHANGE` with `UV_LIVE` as it
+  moves, one without at the release). A vertical slider's top is at its top end, a horizontal one's at its right.
+- **`UT_CANVAS`**: transparent cells, so the layer under OOUI's shows through (a visualizer on the program's own
+  layer), or with `UF_ROUTINE` the cells its routine gives. The pointer on it is `UE_CANVAS`.
+- **`UT_CHOICE`**: `◄ text ►` (code page 437's `$11` and `$10`), the text centred, in `TC_FIELD`
+  (`TC_FIELDFOCUS` with the focus). Right, Up and Space show the next text, Left and Down the one before (Space goes
+  round the list, the arrows stop at its ends); a click on its left half shows the one before, on its right half
+  the next. Each gives `UE_CHANGE` with `UV_VALUE` the one now shown.
+
+### The flags
+
+`UW_FLAGS`: bits 0-3 mean the same for every type; bits 4-7 are the type's own, so one name's bit is another's.
+
+| Bit | Every type | Window | Panel, group | Label | Button | List | Field | Slider | Scroll bar | Canvas |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 0 `$01` | `UF_HIDDEN`: not drawn, with its children (set by `ui_hide`) | | | | | | | | | |
+| 1 `$02` | `UF_DISABLED`: drawn dim, takes no input or focus | | | | | | | | | |
+| 2 `$04` | `UF_DIRTY`: to be drawn at the next paint. OOUI's alone | | | | | | | | | |
+| 3 `$08` | `UF_NOFOCUS`: Tab passes it by | | | | | | | | | |
+| 4 `$10` | | `UF_CLOSE`: a close box | `UF_FRAME`: framed | `UF_CENTRE` | `UF_DEFAULT`: Enter | `UF_MULTI`: rows marked | `UF_UPPER`: capitals | `UF_SPRITE`: a sprite thumb | `UF_SPRITE` | |
+| 5 `$20` | | `UF_MODAL` | | `UF_RIGHT` | `UF_CANCEL`: Escape | `UF_SCROLL`: its own scroll bar | | `UF_OWNTHUMB`: the program's thumb image | `UF_OWNTHUMB` | |
+| 6 `$40` | | `UF_OVERLAY` | | | `UF_TOGGLE` | `UF_ROUTINE`: rows from a routine | | `UF_MARGIN`: a margin that takes presses | `UF_MARGIN` | `UF_ROUTINE`: cells from a routine |
+| 7 `$80` | | `UF_NOFRAME` | | | | | | `UF_NOWHEEL`: the wheel the program's | `UF_NOARROWS`: no arrows | |
+
+- **`UF_DIRTY` is OOUI's alone.** Its calls set it, and a program asks for a widget to be drawn with `ui_dirty`; a
+  bit the program set by writing `UW_FLAGS` would name a record OOUI's list of dirty records doesn't hold, which
+  might not be drawn. `ui_flags` neither sets nor clears it.
+- **A sprite thumb** (`UF_SPRITE`, a slider or a scroll bar) is one of OOUI's sprites after the pointer's
+  (`UO_SPRITE` + 1 on), named in `UW_B`'s high byte (a slider) or `UW_TEXT`'s high byte (a scroll bar). OOUI draws
+  its image unless `UF_OWNTHUMB`, when the program has set the sprite's image with `GX_SPRIMG` and gives its size
+  byte in `UW_TEXT`'s low byte: `GX_SPRATTR`'s Y (the height << 6, the width << 4, the palette group), never 0.
+  The sprite is centred on the value by its size, shows only where its first and last cells along the track both
+  show, and goes out of sight while the widget is hidden or covered.
+- **A margin** (`UF_MARGIN`, a slider or a scroll bar) makes the cells round the widget its own for a press: the
+  margin byte's bits 0-3 are the cells across the track on each side; bits 4-7, a slider's only, the cells beyond
+  each end along it. A press there is a press on the widget where the pointer is (an end's value beyond an end), and
+  a drag follows; the wheel and `US_HOT` use the widget's own cells. A margin takes a press only where the widget
+  under the pointer is one of its own parents, or none: never from another widget, in front or behind. Where two
+  margins meet, the later record's has the cell.
+
+### The state
+
+`UW_STATE` is OOUI's. The program leaves it 0 in its table (`ui_open` clears it anyway) and may read it:
+
+| Bit | Name | Set while |
+|---|---|---|
+| `$01` | `US_PRESSED` | a button or a check box is held down by the pointer |
+| `$02` | `US_HOT` | the pointer is over the widget |
+| `$04` | `US_OPEN` | a menu is down |
+| `$08` | `US_FOCUS` | it has the focus |
+| `$10` | `US_DRAG` | a slider's or a scroll bar's thumb is dragged |
+| `$20` | `US_EDIT` | a field has been edited since it took the focus |
+| `$80` | | OOUI's own |
+
+### The table's rules
+
+`ui_open` refuses a table (`UX_TABLE`) that breaks one:
+
+- `UO_COUNT` is 1-240.
+- Every type is below `UT_COUNT`.
+- A record's parent comes before it, and isn't an unused record (`UT_NONE`). An unused record is skipped whatever
+  its parent says, so a zeroed record is good.
+- A menu's parent is a menu bar; an item's or a line's is a menu; a radio button's is a group. A menu, an item, a
+  line or a radio button can't be at the top, and no other type can have a menu bar, a menu, an item or a line as
+  its parent.
+- No record is more than 16 deep (its parents and itself).
+
+And it refuses a slider or a scroll bar whose sprite thumb isn't one of OOUI's after the pointer's, or whose own
+thumb's size byte is 0 (`UX_SPRITE`). It holds each value to its range.
+
+### The layout macros
+
+`ooui.inc`'s macros write a table as data, one record a macro. Each defines its `id` as the record's handle and
+checks (with an `.assert`) that the parent came first and that the table has no more than 240 records. A text is a
+string literal, which the macro puts in `RODATA` with its 0, or an address (0 none). Arguments in brackets may be
+left out.
+
+| Macro | Arguments | The record |
+|---|---|---|
+| `UI_BEGIN` | `name` | starts the table at `name`, in `DATA` (OOUI writes its records); handles from 0 |
+| `UI_END` | `name` | ends it, defining `name_COUNT` as its records and `name_WIDGETS` as 0 (for `UO_WIDGETS`) |
+| `UI_DESKTOP` | `id` | a desktop at the top |
+| `UI_WINDOW` | `id, parent, x, y, w, h, text, flags` | a window, its title |
+| `UI_PANEL` | `id, parent, x, y, w, h, text, flags` | a panel, its title |
+| `UI_LABEL` | `id, parent, x, y, w, text, flags [, attr]` | a label one row high; `attr` its own attribute |
+| `UI_BUTTON` | `id, parent, x, y, w, text, flags` | a button one row high |
+| `UI_CHECK` | `id, parent, x, y, w, text, value, flags` | a check box one row high |
+| `UI_MENUBAR` | `id, parent` | a menu bar |
+| `UI_MENU` | `id, menubar, text` | a menu, its title |
+| `UI_ITEM` | `id, menu, text, usage, mods, flags` | an item, the key it shows (`usage` and `mods` in `UW_A`) |
+| `UI_SEP` | `id, menu` | a menu's line |
+| `UI_GROUP` | `id, parent, x, y, w, h, text, value, flags` | a group, its title and its radio button chosen |
+| `UI_RADIO` | `id, group, x, y, w, text, flags` | a radio button one row high |
+| `UI_VSCROLL`, `UI_HSCROLL` | `id, parent, x, y, len, last, page, flags [, sprite, thumb, margin]` | a scroll bar one cell across and `len` along; `sprite` and `thumb` into `UW_TEXT`, `margin` into `UW_B`'s high byte (an `.assert` wants `UF_MARGIN` in `flags` and a page below 256 with it) |
+| `UI_LIST` | `id, parent, x, y, w, h, rows, count, flags` | a list, no row selected |
+| `UI_FIELD` | `id, parent, x, y, w, buffer, size, flags` | a field one row high, the cursor 0 |
+| `UI_VBAR`, `UI_HBAR` | `id, parent, x, y, len, top, flags` | a bar one cell across, at level 0 |
+| `UI_VSLIDER`, `UI_HSLIDER` | `id, parent, x, y, len, top, value, step, sprite, flags [, thumb, margin]` | a slider one cell across; `step` and `sprite` into `UW_B`, `thumb` and `margin` into `UW_TEXT` |
+| `UI_CANVAS` | `id, parent, x, y, w, h, flags [, routine]` | a canvas; `routine` its cells' with `UF_ROUTINE` |
+| `UI_CHOICE` | `id, parent, x, y, w, texts, count, value, flags` | a choice one row high |
+
+`UT_NONE` has no macro: a program that keeps a handle free writes 16 zero bytes between the macros.
+
+### Changing a record
+
+The program may write any field of its own records, then tell OOUI:
+
+- after a text, a value or a range written by hand, `ui_dirty` on the record (or `ui_settext`, `ui_setvalue` and
+  `ui_setrange`, which do both);
+- after a window's `UF_MODAL`, `UF_OVERLAY` or `UF_HIDDEN` written by hand, `ui_dirty` on that window (or
+  `ui_flags`, `ui_show` and `ui_hide` instead);
+- after a record moved or resized by its fields (`UW_X`, `UW_Y`, `UW_W`, `UW_H`), its type or its parent
+  changed, or those flags written on a record that isn't a window, `ui_redraw`: what covers what may have changed,
+  and only `ui_redraw` says so. Until then the pointer still finds the record where it was.
+
+It never writes `UF_DIRTY` or `UW_STATE`.
+
+### A list's rows and a canvas's cells
+
+With `UF_ROUTINE`, a list's `UW_TEXT` is a routine OOUI calls (`JSR`, with the bank in W3) for each row it draws:
+
+- **In:** A/X the row, Y the list's handle.
+- **Out:** A/X the row's text, 0-terminated, in the program's memory below `$4000` or in `$8000-$BFFF`; Y its
+  style: `UL_NORMAL` (0) in `TC_LIST`, `UL_CURRENT` (1) in `TC_LISTCUR`, `UL_DIM` (2) in `TC_LISTDIM`, with
+  `UL_MARKED` (`$80`) added for a marked row, in `TC_LISTMARK`. The selection is in its own colour whatever the
+  style.
+- It may map W1 itself (OOUI maps its own again after), call the BDOS and FARCALL, and use the program's zero page
+  but not OOUI's 8 bytes; it may not call OOUI. OOUI clears the decimal flag after it. A routine of 0 calls
+  nothing: every row is empty, in `TC_LIST`, the selection still shown.
+
+With `UF_ROUTINE`, a canvas's `UW_TEXT` is a routine OOUI calls the same way for each row of the canvas a paint
+draws, top first:
+
+- **In:** A/X the row, 0 the canvas's first; Y the canvas's handle.
+- **Out:** A/X the row's cells, as many as the canvas is wide (`ui_rect`'s width), each 2 bytes, a character (code
+  page 437) and an attribute as the card's cells have them, in the layer's palette group; in the program's memory
+  below `$4000` or in `$8000-$BFFF`. 0 leaves the row transparent.
+- It may map W1 and use the program's zero page, as a list's may; it may call neither OOUI, nor the BDOS, nor
+  FARCALL, since it runs inside the paint. It is called only for the rows a paint draws, maybe more than once for a
+  row in one paint, so its answer mustn't depend on how often or for which rows it is called. A routine of 0 calls
+  nothing, every row transparent. The program calls `ui_dirty` on the canvas when its cells change.
+
+## Keys and the mouse
+
+**A key** pressed goes to the first of these that takes it:
+
+1. the menu that is down;
+2. the widget with the focus: a list, a field, a slider, a radio button or a choice takes its own keys (above);
+3. Space or Enter: the button or check box with the focus is pressed;
+4. Enter: the first `UF_DEFAULT` button in the scope that shows and is enabled is pressed. The scope is the modal
+   window that shows, or else the window that holds the focus;
+5. Tab and Shift+Tab: the focus moves to the next or the one before that can take it, round the table
+   (`UE_FOCUS`);
+6. F10 puts the first menu down; Alt and a letter the menu with that key letter;
+7. Escape: the scope's `UF_CANCEL` button is pressed; or, if it has none, the scope's window with `UF_CLOSE` gives
+   `UE_CLOSE`;
+8. a letter alone (no Ctrl, no Alt): the button, check box or radio button in the scope whose key letter it is
+   gets the focus, if it takes it, and is pressed;
+9. the accelerator table, `UO_KEYS`;
+10. else the program: `UE_KEY`, X the focus, Y the key's HID usage.
+
+A modifier key alone, and a key's release, give nothing. OOUI turns a usage into a character with a table of its own
+for a US keyboard (Ctrl and a letter its control character), which `UV_CHAR` gives. It repeats the keys a list, a
+field, a slider or a choice takes while they are held, after the theme's delay (`TH_TIMES` +26) and at its rate
+(+27), since the queue's events don't repeat; the repeat stops when the focus moves or a modal window comes or goes.
+
+**The accelerator table** (`UO_KEYS`) is entries of `UK_LEN` (4) bytes, ended by an entry whose usage is 0:
+
+| Offset | Name | What |
+|---|---|---|
+| +0 | `UK_USAGE` | the key's HID usage |
+| +1 | `UK_MODS` | the modifiers held: `UK_CTRL` (`$11`), `UK_SHIFT` (`$22`), `UK_ALT` (`$44`), each either side's bits of `EV_MODS`, added together; 0 none. The modifiers held must be exactly these, the GUI keys aside |
+| +2 | `UK_HANDLE` | the widget |
+| +3 | `UK_ACTION` | `UA_PRESS` (0): as if clicked: a button's `UE_CLICK`, a check box's `UE_CHANGE`, an item's `UE_MENU` (its menu down or not); `UA_UP` (1) and `UA_DOWN` (2): as the Up and Down keys to the widget (a slider, a scroll bar or a list moved by one); `UA_FOCUS` (3): the focus there (`UE_FOCUS`) |
+
+An entry whose widget is hidden, disabled or outside the modal window takes the key and does nothing.
+
+**The mouse.** The pointer is a sprite on the sprites' 320 × 240 grid, so a cell is 4 × 8 pointer units: the cell
+under it is column `EV_MX` ÷ 4, row `EV_MY` ÷ 8. OOUI reads the left button's presses and releases and the wheel
+from the queue, the position from `EV_MX` and `EV_MY`; it leaves `EV_MWHEEL` and the other buttons to the program.
+A press goes to the front-most widget under the pointer that shows, inside its parents' client areas and the modal
+window (a press outside the modal window does nothing), or a slider's or a scroll bar's margin:
+
+- on a menu bar's title, its menu goes down; with a menu down, a press on an item chooses it, on another title
+  puts that menu down, anywhere else puts the menu up;
+- on a button or a check box, it is held (`US_PRESSED`) and gets the focus (`UE_FOCUS` if it moved); released over
+  it, it is pressed;
+- on a window's close box, `UE_CLOSE`;
+- on a list, a field, a slider, a scroll bar, a radio button, a choice or a canvas, the widget is held until the
+  release and takes the press, the drag and the release itself; the focus moves to it if it takes it, with
+  `UE_FOCUS` when the press gives no event of its own. A second press on the same widget within the theme's
+  double-click time (`TH_TIMES` +28, in frames) is a double-click (`UV_DOUBLE`);
+- on the desktop, a window's inside, a panel or a label, nothing.
+
+The wheel goes to the list, scroll bar, slider (but for `UF_NOWHEEL`) or canvas under the pointer; anywhere else
+it is `UE_WHEEL`.
+
+## Events
+
+`ui_poll` returns one event a call: its code in A and `UI_EV`'s `UV_CODE`, its widget in X and `UV_HANDLE`.
+
+| # | Event | X | Y | `UV_VALUE`, and when |
+|---|---|---|---|---|
+| 0 | `UE_NONE` | `UI_NONE` | 0 | nothing waits, and what changed has been drawn |
+| 1 | `UE_CLICK` | the button | 0 | a button pressed; its value after (a toggle's new state) |
+| 2 | `UE_CHANGE` | the widget | 0 | a check box's new value; a group's radio button chosen (X the group); a slider's or a scroll bar's value; a list's selection; a choice's text shown; a field's cursor. `UV_LIVE` while a drag or an edit goes on |
+| 3 | `UE_SELECT` | the list | 0 | a row chosen, by Enter or a double-click: the row |
+| 4 | `UE_MARK` | the list | 0 | a `UF_MULTI` list's row to mark or unmark, by Space or a click: the row |
+| 5 | `UE_MENU` | the item | its menu | an item chosen: its value |
+| 6 | `UE_CLOSE` | the window | 0 | its close box, or Escape: the program hides it or keeps it. For `UI_MSG`, the box's answer: 0 OK or Yes, 1 Cancel or No |
+| 7 | `UE_FOCUS` | the widget | 0 | the user moved the focus there |
+| 8 | `UE_KEY` | the focus | the HID usage | a key that nothing took; `UV_MODS`, `UV_CHAR` |
+| 9 | `UE_WHEEL` | the widget under the pointer | 0 | wheel steps nothing took, signed |
+| 10 | `UE_CANVAS` | the canvas | 0 | the pointer on a canvas: `UV_KIND`, `UV_X`, `UV_Y`; the wheel's steps for `UC_WHEEL` |
+| 11 | `UE_PICK` | `UI_PICKER` | 0 | the picker's answer: 0 chosen, 1 cancelled, 2 its extra button, 3 Add all |
+| 12 | `UE_RAW` | `UI_NONE` | the kind (`EK_*`) | a queue entry OOUI doesn't use, its 8 bytes in `UI_RAW` |
+| 13 | `UE_MODAL` | the window | 0 | 1: the first modal window shown; 0: the last one hidden (X the last shown). The program may dim its own layer |
+
+**`UI_EV`** (`UISTATE` + 0, 16 bytes):
+
+| Offset | Name | What |
+|---|---|---|
+| +0 | `UV_CODE` | the event, `UE_*` |
+| +1 | `UV_HANDLE` | its widget |
+| +2-3 | `UV_VALUE` | its value |
+| +4-5 | `UV_X` | a canvas's event: the pointer's column from the canvas's left, in pointer units (4 a cell) |
+| +6-7 | `UV_Y` | a canvas's event: its row from the canvas's top, in pointer units (8 a cell) |
+| +8 | `UV_KIND` | a canvas's event: `UC_PRESS` (1), `UC_RELEASE` (2), `UC_MOVE` (3, while the button is held), `UC_WHEEL` (4); else 0 |
+| +9 | `UV_MODS` | the modifiers of the last queue entry OOUI took (`EV_MODS`'s then) |
+| +10 | `UV_USAGE` | the code of the last queue entry OOUI took: a key's HID usage |
+| +11 | `UV_CHAR` | a key's character, ASCII, 0 none; 0 in an event no key made |
+| +12 | `UV_FLAGS` | `UV_LIVE` (`$01`): a drag or an edit going on, more to come; `UV_DOUBLE` (`$02`): a double-click; `UV_KEYED` (`$04`): made by a key |
+| +13-15 | | reserved, 0 |
+
+`UV_LEN` (13) is the bytes used. `UV_X` and `UV_Y` are written only by a canvas's event, so after another event
+they hold what the last canvas event put there. `UV_MODS` and `UV_USAGE` hold the last queue entry OOUI read, so in
+an event no key made in this call (a field's last change as the focus leaves, a click) they may still hold an
+earlier key's: a program acting on a key tests `UV_KEYED`. In `UE_NONE` they are 0.
+
+**`UI_RECT`** (`UISTATE` + 16, 4 bytes): `ui_rect`'s answer, +0 the column, +1 the row, +2 the width, +3 the
+height, in cells on the screen.
+
+**`UI_RAW`** (`UISTATE` + 20, 8 bytes): a `UE_RAW` event's queue entry, as the event area holds it
+([chapter 8, "The queue"](08-game-services.md#the-queue)): `EQ_KIND`, `EQ_CODE`, `EQ_VALUE`, `EQ_MODS` and the
+millisecond counter. While OOUI is open the queue is its, so a program reads its controllers, its devices and its
+sound card's events here, and, while OOUI is suspended, every key and button.
+
+## Errors
+
+A refusal comes back with carry set and the error in A:
+
+| # | Name | From | Why |
+|---|---|---|---|
+| 1 | `UX_VERSION` | every call before `ui_load`; `ui_open`; `ui_load` | no `ui_load` yet; OODOS without input or DMA (function 80's `OA_INPUT`, `OA_DMA`); a bank this program can't take (0 or more than 4 blocks, more `UISTATE` than the program has, a call it lacks) |
+| 2 | `UX_AREA` | `ui_open` | no event area, or one below layout 2 (2 and later are taken; layout 2 is final) |
+| 3 | `UX_MEMORY` | `ui_open`, `ui_load` | no card bank free, or the font's copy or the maps' clearing refused; no block free |
+| 4 | `UX_TABLE` | `ui_open` | the table breaks one of its rules |
+| 5 | `UX_HANDLE` | the calls that take a handle; `ui_focus` | a handle that names no record; a widget that can't take the focus |
+| 6 | `UX_BUSY` | `ui_open`, `ui_load`, `ui_msgbox`, `ui_pick` | a session open already; OOUI loaded already; no session, or the box or the picker up already |
+| 7 | `UX_LAYER` | `ui_open` | `UO_BASE` past 1, or `UO_OVER` neither `$FF` nor above the base |
+| 8 | `UX_PICK` | `ui_pick` | no work buffer to speak of (under 16 bytes), or no room for a result |
+| 9 | `UX_SPRITE` | `ui_open`, `ui_flags`, `ui_settext` | a thumb's sprite not one of OOUI's after the pointer's, or an own thumb's size byte 0; an own thumb changed while its sprite shows |
+| 10 | `UX_LOAD` | `ui_load` | no file, a short read, not an `OOUI.BNK`, or a bank that breaks its format |
+| 11 | `UX_GX` | `ui_load` | OOLIB refused a block in W1 (`GX_INIT` not called first, or it refused) |
+| 12 | `UX_STATE` | `ui_load` | `UISTATE` not on a page |
+
+`UI_NOIMP`, the answer a later bank gets from an OOLIB routine the program doesn't link, is carry set with A = X =
+`$FF`, not a `UX_*` error.
+
 ## The calls
 
 One entry for each call, in the order of `ooui.inc`'s `.global` lines. Every call but `ui_load` is a stub that
@@ -390,7 +799,7 @@ One call, one event. In this order, the first that gives an event ends the call:
    suspended nothing is drawn.
 
 Each event passes the message box's and the picker's filters first, which keep their own widgets' events and turn
-a finished dialog into its answer. Keys and the mouse are routed as "Keys and the mouse", below, says.
+a finished dialog into its answer. Keys and the mouse are routed as [Keys and the mouse](#keys-and-the-mouse) says.
 
 The program calls `ui_poll` until it returns `UE_NONE`, then does its frame's work. It polls once before it
 expects OOUI's screen to be seen.
@@ -1103,6 +1512,5 @@ A record, not a promise: from M:, `ui_load` took 2,067,222 cycles when U3a measu
 
 ## Still to come
 
-The handles and the widget table, the calls' entries, the events, the errors, the message box and the picker
-(`UP_ADD`, `UP_STAY`), the themes and `OOUI.BNK`'s format follow in this chapter's next parts; until then they are
-[hw/ooui.md's](../../hw/ooui.md#the-api). In `UI_EV`, `UV_X` and `UV_Y` mean something only in a canvas's event.
+The file picker's behaviour, the themes, OOUI's glyphs and `OOUI.BNK`'s format follow in this chapter's next part;
+until then they are [hw/ooui.md's](../../hw/ooui.md#the-api).
