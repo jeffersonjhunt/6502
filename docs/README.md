@@ -26,6 +26,10 @@ The books are written in phases of their own (decided 2026-10-31):
   155 registers backplane.inc names.
 - **G3:** with the OOLIB phase, which settles [hw/oolib.md](../hw/oolib.md)'s open questions first: the
   Programmer's Guide's chapter 8. Done: chapter 8 covers OOLIB's steps L1-L6.
+- **G4:** the books for OODOS 1.0 (roadmap phase 4, [hw/roadmap.md](../hw/roadmap.md#phase-4-the-books-for-10)),
+  since the 1.0 wording makes the books the reference for the frozen interfaces: guards D3-D5 (OOUI's calls, every
+  name the includes define, OOUI's version); the Programmer's Guide's chapter 9, OOUI, and the names left in the
+  rest of it; the User's Guide's chapter 7, GW-BASIC; a check pass of the Technical Reference.
 
 After G3, an OODOS phase isn't done until its chapters, entries and indexes are.
 
