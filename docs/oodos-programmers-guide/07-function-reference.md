@@ -3674,9 +3674,10 @@ piece's end is an interrupt of about 600 cycles at the fewest (627 measured in O
 
 OODOS 0.4; this table since OODOS 0.17 (OOLIB interface 18); the loads' source endpoints and lent buffer since OODOS 0.22 (interface 21)
 
-On sound card revision 3, function 82 was numbered afresh, grouped by job, before OODOS 1.0, on the owner's word;
-the loads' blocks were laid out afresh for the transfer framework at OODOS 0.22 the same way. Before 1.0 a program
-ships with the OODOS it was built for: `FT_INFO` reports the interface, it isn't a gate.
+On sound card revision 3, function 82 was numbered afresh, grouped by job, at OODOS 0.17, before the interfaces
+were frozen, on the owner's word; the loads' blocks were laid out afresh for the transfer framework at OODOS 0.22
+the same way. Since OODOS 1.0 its numbers and blocks only grow: a later group takes the numbers after its last, and a
+program finds one by `FT_INFO`'s interface version, `>=`, or by its A = X = `$FF`.
 
 #### Status
 
