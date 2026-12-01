@@ -322,7 +322,7 @@ python3 text.py demo/README.TXT \
     "  FIB, SUPERFIB, ADDBIG, PI, MONTEPI, CPI, INTEREST  more to run" \
     "TYPE LICENSE.TXT at A> shows GW-BASIC's licence (MIT)." \
     "GW-BASIC's source is Microsoft's, under the MIT notice in LICENSE.TXT;" \
-    "the OO-1 port's own code is under the OO-1's MIT License, (c) Jefferson J. Hunt." \
+    "the OO-1 port's code is under the OO-1's MIT License, (c) Jefferson J. Hunt." \
     "" \
     "START, on the front panel, boots OODOS again. A key during the logo" \
     "at power-on goes to the Woz Monitor instead, and so does a power-on" \
