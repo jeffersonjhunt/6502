@@ -14,9 +14,9 @@ card, is that licence. The OO-1's own parts are the OO-1's, under its own MIT li
 ## Starting GW-BASIC
 
 GW-BASIC is two files, `GWBASIC.COM` and `GWBASIC.OVL`. GWBASIC.COM looks for GWBASIC.OVL on the drive it came
-from, in the current user number, so keep them together and start GW-BASIC in their user. A card built with
-GW-BASIC holds them on A:, user 0, with `LICENSE.TXT` and the demonstration programs
-([below](#programs-to-try)). On any other card, copy the two files to it as any others
+from, in the current user number, so keep them together and start GW-BASIC in their user. The demo card
+([chapter 1](01-introduction.md#the-demo-card)) holds them on A:, user 0, with `LICENSE.TXT` and the demonstration
+programs ([below](#programs-to-try)). On any other card, copy the two files to it as any others
 ([chapter 1](01-introduction.md#what-oodos-is)). Then, at the prompt:
 
 ```
@@ -223,7 +223,10 @@ On its own screen GW-BASIC reads the USB keyboard as a PC's, with a US layout:
   times a second.
 - **The function keys** F1 to F10 type their texts (KEY, pp. 142-147) as they are pressed; a text that doesn't fit
   what is waiting to be read is dropped whole, and a key with no text gives its code. With Shift, Ctrl or Alt they
-  give their codes. Alt with a letter gives its code, not a BASIC word.
+  give their codes. Alt with a letter gives its code, not a BASIC word. On the emulator's page, where a browser
+  may keep a function key for itself (F5, say) and a Mac has no Ins, the strip under the screen on Display sends F1
+  to F10 and Ins, a Shift-, Ctrl- or Alt-click giving them with that key (on a Mac, Ctrl-click is the system's
+  right click); there F6 is GW-BASIC's, and Ctrl+F6, or the strip's Leave, takes the keyboard off the screen.
 - **The editor** is the PC's full-screen one, Esc clearing the line.
 - **KEY 15 to 20** (pp. 142-148, E-1) trap the key and shift state they are given; Num Lock is ignored, as the
   OO-1's keypad always gives digits. ^C is never one of them.
@@ -436,7 +439,7 @@ Cassette BASIC's statements (MOTOR, CAS1:) aren't the OO-1's, as they aren't Adv
 
 ## Programs to try
 
-These are in the OO-1's sources, in `basic/`, and a card built with GW-BASIC has them on A: beside it
+These are in the OO-1's sources, in `basic/`, and the demo card has them on A: beside it
 (`FRACTALGFX.BAS` as `FRACTALG.BAS`). Each runs from its name: `GWBASIC TUNE`, or `RUN "TUNE"` at `Ok`.
 
 | Program | What it does | Needs |

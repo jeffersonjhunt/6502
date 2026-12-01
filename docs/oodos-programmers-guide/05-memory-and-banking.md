@@ -108,7 +108,7 @@ Functions from 72 are OODOS's own, a range no Digital Research system uses
 ([hw/oodos.md, "OODOS's own"](../../hw/oodos.md#oodoss-own)).
 
 - **[72 O_VERSION](07-function-reference.md#bdos-72)** fills 10 bytes at A/X: OODOS's version (+0 major, +1 minor),
-  its BIOS's interface version (+2, +3: 0.9 before 1.0), the memory fitted in KB (+4–5: 1,024), the memory programs may allocate in KB (+6–7: 320, the
+  its BIOS's interface version (+2, +3: 1.0 since OODOS 1.0), the memory fitted in KB (+4–5: 1,024), the memory programs may allocate in KB (+6–7: 320, the
   total, not what is free now) and FARCALL's address (+8–9), which also comes back in A/X. Function 12 returns
   CP/M 3's `$0031`, the same on every system; 72 is how a program knows it runs on OODOS, and which.
 - **[73 O_PHYSADDR](07-function-reference.md#bdos-73)** turns one of the program's CPU addresses into its physical

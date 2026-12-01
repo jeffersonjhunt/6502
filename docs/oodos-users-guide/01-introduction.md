@@ -38,15 +38,15 @@ missing) and goes back to the monitor.
 OODOS then says who it is and what it found, in four lines, on the screen and the serial line alike:
 
 ```
-OODOS 0.15  2026-11-05 12:00:00
-BIOS 0.19   47K TPA
-A: 8M   B: 8M   M: 128K
+OODOS 1.0  2026-11-30 12:00:00
+BIOS 0.26   47K TPA
+A: 8M   B: 8M   M: 128K   O: 128K   P: 128K
 Cards: video, sound, SD, Disk II, USB keyboard, DMA, panel
 ```
 
 - **The first line:** OODOS's version, and the date and time from the clock.
 - **The second:** the ROM BIOS's version (`?` if the ROM doesn't say), and the memory a program gets, the TPA. The
-  ROM's, not OODOS's own BIOS in OODOS.SYS, whose version function 72 gives (0.2).
+  ROM's, not OODOS's own BIOS in OODOS.SYS, whose interface version function 72 gives (1.0 since OODOS 1.0).
 - **The third:** each drive and its size.
 - **The fourth:** the cards that answered, in that order, or `none`.
 
@@ -64,6 +64,10 @@ and a bar that follows it, a list, a text field, and Open file..., which puts up
 arrows step through the other drives, B: to G: and M:, those there are).
 Tab moves between them, Alt and a letter opens a menu, and the mouse works on everything. View switches the theme;
 File's Quit, the window's close box or Escape gives `A>` back. B: is empty, to work on.
+
+A: also holds GW-BASIC (`GWBASIC.COM` and `GWBASIC.OVL`), its licence, `LICENSE.TXT`, and the programs to try with
+it, each a `.BAS` file. Type `GWBASIC` at `A>`; at its `Ok`, `FILES "*.BAS"` lists the programs, `RUN "TUNE"` runs
+one and `SYSTEM` gives `A>` back ([chapter 7](07-gwbasic.md)).
 
 ## The prompt
 

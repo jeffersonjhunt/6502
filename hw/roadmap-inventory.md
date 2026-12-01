@@ -11,17 +11,19 @@ Fields: **what** / **status** / **deps** (needs -> ; <- needed by) / **size** (S
 Note: this is the 2026-11-27 baseline, brought up to date for phase 1 (docs/plan-unify) where an entry changed;
 [roadmap.md](roadmap.md) is the plan, and overrides an entry here where they differ.
 
-Note: AGENTS.md on disk (line 67) says interfaces are **free before 1.0, then only grow**. The older wording ("only
-grow until 1.0") is gone.
+Note: AGENTS.md said interfaces were **free before 1.0, then only grow** (the older wording, "only grow until 1.0",
+went first). *Replaced at 1.0 by the freeze (AGENTS.md, "OODOS 1.0's interfaces are stable", 2026-11-30).*
 
 ---
 
 ## OODOS (14)
 
-**O1. OODOS 1.0 itself.** Raise the version and declare the program interfaces stable (BDOS, OOLIB, FARCALL and
-common memory's table, the BIOS jump table, UI_IFACE). Status: planned. Deps: -> G1-G5, O2, O11, R4 (7g says 1.0
+**O1. OODOS 1.0 itself.** Raise the version and declare the program interfaces stable (BDOS, OOLIB, ~~FARCALL and
+common memory's table, the BIOS jump table~~ (dropped by the freeze, F11: FARCALL is function 72's +8-9, the table at
+`$F800` OODOS's; the freeze covers function 50's BIOS numbers instead), UI_IFACE). Status: built 2026-11-30 on `feat/oodos-1-0` (OODOS 1.0,
+BIOS interface 1.0; AGENTS.md's freeze, which leaves FARCALL's table and the BIOS jump table out: F11). Deps: -> G1-G5, O2, O11, R4 (7g says 1.0
 comes "once the questions left open for 1.0 are settled or left out"); <- R6, every after-1.0 item (grow-only from
-then). Size: S (the bump), after its deps. Where: hw/oodos.md:6178-6184, :7937-7940; AGENTS.md:67-75;
+then). Size: S (the bump), after its deps. Where: hw/oodos.md:6178-6184, :7937-7940; AGENTS.md's freeze bullet;
 memory api-stability.md, sound-device.md. 1.0: is the gate.
 
 **O2. An interface audit before the freeze.** Walk every BDOS function, function 80-85 operation, FARCALL/common
@@ -321,14 +323,18 @@ where"), with the emulator's switch. Deps: -> H1, the clock's switch (roadmap ph
 
 **R4. Phase 8, the website's 1.0 card.** OODOS, GW-BASIC and the demos (all the project's own or MIT). A key strip
 for the keys the browser keeps (F5, F11; F1-F12 already map to USB). Credits naming Microsoft's copyright and the MIT
-notice. A smoke test: boot, GWBASIC, a demo. Status: not started. Deps: -> G4. Size: M. Where:
+notice. A smoke test: boot, GWBASIC, a demo. Status: built 2026-11-30 on `feat/oodos-1-0`: the demo card holds
+GW-BASIC and its programs (the 1.0 card), a key strip of F1-F10 and Ins on Display (F6 GW-BASIC's there, Ctrl+F6
+leaves the screen), the credits' three MIT notices and licenses.txt, and the `@smoke` case (GWBASIC, RUN "FIB",
+SYSTEM). Deps: -> G4. Size: M. Where:
 hw/oodos.md:6404-6418, :7941; emulator/apps/web/ui/src/crt/keyboard.test.ts:34-37. 1.0: yes (7g/8).
 
 **R5. OO-Amp's card in the catalog.** It was kept out during the port. Status: the owner's call. Size: S. Where:
 memory ooamp-port.md. 1.0: no.
 
 **R6. The OODOS 1.0 site release.** The full tier if the emulator's C++ changed, staging, rollback drill, and prod
-from the main session. Deps: -> O1, R4. Size: M. Where: memory ooe-site-emulator.md, test-tiers.md. 1.0: is its
+from the main session. Status: next, after `feat/oodos-1-0` merges (the quick tier: no emulator C++ changed).
+Deps: -> O1, R4. Size: M. Where: memory ooe-site-emulator.md, test-tiers.md. 1.0: is its
 release.
 
 ## Tests and tooling (9)

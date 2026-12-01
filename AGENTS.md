@@ -16,8 +16,11 @@ Read this before writing a program, a driver or a test for the OO-1. It is short
 - **Why something is the way it is:** [hw/oodos.md](hw/oodos.md), [hw/design.md](hw/design.md),
   [hw/oolib.md](hw/oolib.md).
 
-The books are being written (phases G1-G3, [docs/README.md](docs/README.md#phases)). Where an entry isn't written
-yet, [docs/tools/unwritten.txt](docs/tools/unwritten.txt) says so; go to hw/ and the code, and trust the code.
+The books are written ([docs/README.md](docs/README.md#phases)). For the interfaces OODOS 1.0 froze (below), the
+book is the reference: where the code and an entry differ, the entry says what the call does, and making the code do
+it is a fix; an entry that is plainly a slip goes to the owner, not quietly to the code. For what the freeze doesn't
+cover (OODOS.SYS's internals, system.inc, the ROM's entries, the Technical Reference's registers, the emulator,
+cycle timing), go to hw/ and the code, and trust the code; where an entry isn't written, [docs/tools/unwritten.txt](docs/tools/unwritten.txt) says so.
 
 ## The rules that matter most
 
@@ -64,21 +67,47 @@ yet, [docs/tools/unwritten.txt](docs/tools/unwritten.txt) says so; go to hw/ and
     and OODOS's next command writes UNIT, LBA, COUNT and CTRL afresh.
 - **Keep to the 65C816 rules:** the build checks them (`oodos/tools/rules.py`) and fails a program that breaks them
   ([hw/oodos.md](hw/oodos.md#rules-for-programs-the-65c816)).
-- **Interfaces programs use: free before 1.0, then they only grow** (the owner's rule, 2026-11-13; reworded
-  2026-11-24). The BDOS functions, OOLIB's interface (function 80's `FT_INFO`), FARCALL and common memory's table,
-  the BIOS's jump table and OOUI's interface (`UI_IFACE`). Before OODOS 1.0 (after GW-BASIC, phase 7) they change
-  freely: there is no older OODOS, only pre-1.0, and programs and OODOS ship together, so a change needs no
-  version gate and no caller refuses an earlier build. Each change is named in its commit (what changed, and its
-  interface version raised), and the books follow it. Version numbers stay reported (`FT_INFO`, SYSINFO), never
-  checked. From 1.0 they only grow: a new function, operation, flag or field is added with its interface version
-  raised, every existing call keeps its arguments, results, record layouts and meaning, and a change that would
-  break an existing caller, or remove anything, goes to the owner first, named, with why.
-  So, before 1.0 (the owner, 2026-11-23), function 82's operations were laid out afresh as one table grouped by
-  job, for the sound card as a device (OODOS 0.17, OOLIB interface 18)
-  ([the owner's rulings on the build](hw/design.md#the-owners-rulings-on-the-build-2026-11-23)).
-- **The sound card is revision 3 (`$A3`) only** (the owner, 2026-11-24: until 1.0, no support or tests for a
-  revision that has been replaced). The ROM, OODOS, OOLIB and the emulator drive no other; a program reaches the card
-  through function 82 alone, and writes none of its registers.
+- **OODOS 1.0's interfaces are stable** (the owner, 2026-11-30; the wording agreed in
+  [hw/oodos.md, "Frozen at 1.0"](hw/oodos.md#frozen-at-10-the-wording-for-agentsmd-phase-5)). From 1.0 the
+  interfaces below only grow, and the books are their reference: where the code and an entry differ, the entry says
+  what the call does, and making the call do it is a fix, not a change. An addition (a function, an operation, a
+  flag, an endpoint or event kind, or a meaning given to a byte reserved at 1.0) comes with its version raised and
+  its entry in the books. Every existing call keeps its number, registers, arguments, results, record layouts and
+  meaning. A block OODOS reads or fills is never read or written past its 1.0 length; a longer one is a new
+  operation. A reserved byte or bit is 0 both ways until it is given a meaning. Programs ignore event kinds and flag
+  bits they don't know. A number with no function still returns A = X = `$FF`. Function 82's later groups take the
+  numbers after its last. Anything that would break an existing caller, or remove anything, goes to the owner first,
+  named, with why. OODOS never refuses a caller for its version: a program detects an addition by the version that
+  brought it (`>=`, never `=`), or by the operation's `$FF`. The versions an addition raises are `FT_INFO`'s A
+  (OOLIB's interface), function 72's +2-3 (function 50's BIOS interface), `UI_IFACE` (OOUI's calls) and `UI_BANKIF`
+  (the loaded `OOUI.BNK`'s, its +4).
+
+  **It covers:**
+  - the BDOS functions 0-60, 72-85, 98-112 and 152, with the calling convention, the entries and the unassigned and
+    reserved numbers;
+  - OOLIB's 80, 81, 82, 83 and 85, and OODOS's 78 (the random source), with FT_INFO's fields, the OA_, FC_ and FK_
+    bits, the event-area layouts 1 and 2 (2 final), the EQ_ events, the EK_ and SK_ kinds, the hook rules, the W1
+    contract, the endpoints and the lent buffer;
+  - function 82's records (`SN_IDENTIFY`, `SN_TSTATUS`, `SN_TINFO`, `SN_MSTATUS`, `SN_VIS`, `SN_SIDREGS`,
+    `SN_LEVELS`) and the `SK_` codes, which are OODOS's interface whatever the card's firmware: a later firmware
+    keeps them, or OODOS translates;
+  - FARCALL's calling sequence via 72's +8-9, and `$F800-$FFFF` as OODOS's;
+  - function 50's BIOS numbers 0-29, their registers and their returns: DEVTBL's table (8-byte entries ended by a 0
+    name byte: a program walks to the 0 and never assumes four, and a later OODOS may add a device at the end, with
+    the next vector bit down), DRVTBL's 16 words and SELDSK's DPHs (the table at `$F800` itself is OODOS's);
+  - OOUI: `UI_IFACE`'s calls, ooui.inc's records, events and errors, the `OOUI.BNK` format, and OOUI's OOLIB imports;
+  - OOLIB's linked library as a source API;
+  - the program formats: the 16-byte header, `.PRL`, the RSX prefix and table, overlays, the base page, the zero
+    page split and the 65C816 rules;
+  - the error codes and modes, the SCB offsets, the control characters (BEL ringing the sound card's bell), VT52
+    (ANSI on serial), the device names and vector bits, and the version reports (12, 72, 77, `FT_INFO`,
+    `SN_IDENTIFY`, `OOUI.BNK`'s +4).
+
+  **It doesn't cover:** OODOS.SYS's segments, system.inc, cycle timing, the ROM BIOS's entries, or the emulator.
+- **The sound card is revision 3 (`$A3`)**: the card OODOS 1.0 drives, and the ROM, OODOS, OOLIB and the emulator
+  drive no other. A program reaches the card through function 82 alone, and writes none of its registers. (The rule
+  "no support or tests for a revision that has been replaced", the owner's of 2026-11-24, ended at 1.0, the owner,
+  2026-11-30: a later revision is supported as an addition behind function 82, which doesn't change.)
 - **No Digital Research text or code,** in programs, tests or books. Write from the meaning, in our own words.
   The CP/M 3 Programmer's Guide and User's Guide are on the owner's machine, outside the repo and read-only, in
   `~/workspace/references/cpm3/` (PDF and text): read them for what CP/M 3 does, and never copy or closely

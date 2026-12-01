@@ -1009,7 +1009,9 @@ TEST(the_trap_test_at_newstt_is_timed)
     std::printf("  NEWSTT's test: %.2f cycles a statement with no trap on (7a's 6: %+.2f), %.2f with one on and "
                 "nothing requested (%+.2f; the plan's about 5 and 15-20)\n",
                 none, none - 6, one, one - 6);
-    CHECK(none >= 5 && none <= 6);
+    // The lower bound 4.5 (the owner, 2026-11-30): OODOS 1.0's banner is a byte shorter than 0.25's, OODOS's code
+    // shifts, and the figure reads 5.00 (5.01 before); GW-BASIC is unchanged.
+    CHECK(none >= 4.5 && none <= 6);
     CHECK(one >= 15 && one <= 24);
     // N32 (7f, E7; the owner's answer 23): with ON TIMER armed (TIMER ON, n 1,000 s: never reached) NEWSTT costs what
     // one trap on costs: the timer is OOLIB's tick hook, resident (TIMHK), and NEWSTT polls nothing for it. Every

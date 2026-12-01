@@ -2,7 +2,11 @@
 
 Three books, for people and for agents. [hw/](../hw/) is the design record: the why, the decisions, the options
 turned down. These are the reference: the what, written from hw/'s as-built sections and the code, linking back to
-hw/ for the reasons. Where a book and the code disagree, the code is right and the book is a bug.
+hw/ for the reasons. For the interfaces OODOS 1.0 froze ([AGENTS.md](../AGENTS.md) lists them), the book is right:
+where the code differs, the code is the bug, and making it do what the entry says is a fix, not a change (an entry
+that is plainly a slip goes to the owner, not quietly to the code). Elsewhere (the Technical Reference's registers,
+OODOS's internals, system.inc, the ROM's entries, the emulator, cycle timing) the code is right and the book is a
+bug.
 
 | Book | For | Covers |
 |---|---|---|
@@ -30,6 +34,7 @@ The books are written in phases of their own (decided 2026-10-31):
   since the 1.0 wording makes the books the reference for the frozen interfaces: guards D3-D5 (OOUI's calls, every
   name the includes define, OOUI's version); the Programmer's Guide's chapter 9, OOUI, and the names left in the
   rest of it; the User's Guide's chapter 7, GW-BASIC; a check pass of the Technical Reference.
+- **1.0:** the Programmer's Guide is the reference for the interfaces OODOS 1.0 froze (roadmap phase 5).
 
 After G3, an OODOS phase isn't done until its chapters, entries and indexes are.
 

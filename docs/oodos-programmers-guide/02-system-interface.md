@@ -198,8 +198,8 @@ each program.
 
 ## How the interface grows
 
-Before OODOS 1.0 the interface may still change; from 1.0 it only grows. A later OODOS adds functions, operations,
-flags and fields, and keeps every call as its entry says ([hw/oodos.md, "OODOS 0.25: the interface audit before
+From OODOS 1.0 the interface only grows. A later OODOS adds functions, operations, flags and fields, and keeps
+every call as its entry says ([hw/oodos.md, "OODOS 0.25: the interface audit before
 1.0"](../../hw/oodos.md#oodos-025-the-interface-audit-before-10), for the reasons). The rules a program can count on:
 
 - **A block keeps its length.** A parameter block OODOS reads, or one it fills, has the length its entry gives at
@@ -211,10 +211,8 @@ flags and fields, and keeps every call as its entry says ([hw/oodos.md, "OODOS 0
   `$FF`), so that a later OODOS can give it a meaning.
 - **What a program doesn't know, it passes over.** A later OODOS may report an event kind, a flag bit or a record
   field this one doesn't; a program ignores those it doesn't know.
-- **Versions say what is there.** Before OODOS 1.0 a program ships with the OODOS it was built for and checks no
-  version: the versions are reported, never checked. From OODOS 1.0 a program finds an addition by the version that
-  brought it, compared with `>=` (never `=`), or by the A = X = `$FF` of a call that OODOS doesn't have. OODOS
-  refuses no program for its version.
+- **Versions say what is there.** A program finds an addition by the version that brought it, compared with `>=`
+  (never `=`), or by the A = X = `$FF` of a call that OODOS doesn't have. OODOS refuses no program for its version.
   The versions are [function 12](07-function-reference.md#bdos-12)'s, [function 72](07-function-reference.md#bdos-72)'s
   (OODOS's and its BIOS interface's), [function 77](07-function-reference.md#bdos-77)'s (the ROM BIOS's), OOLIB's
   interface version ([function 80](07-function-reference.md#bdos-80)'s `FT_INFO`,
