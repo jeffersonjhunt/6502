@@ -705,7 +705,7 @@ Six phases, all software, each closed by a gate:
 | U2 | Scroll bars, list boxes, message boxes, text fields, sliders, bars, canvas; file picker on OODOS directory calls | File picker works on real disks: **built** (2026-11-11), [below](#u2-the-remaining-widgets-the-message-box-and-the-picker) |
 | U3 | U3a: OOUI as a banked library ([proposed](#u3a-ooui-as-a-banked-library)); U3b: OO-Amp rebuilt on OOUI; gaps fixed in OOUI, not the app; before and after code size compared (as information) | *(the owner, 2026-11-13)* OO-Amp runs on OOUI with every feature working, no unapproved change in behaviour, start-up and dialogs within an agreed time; the bitmap backend not now: **met once the landing is approved** ([the outcome](#u3b-the-outcome); the size gate, "OO-Amp clearly smaller", was the wrong one) |
 | U4 | Bitmap backend (optional), drawing assist if repaints are slow | Repaints fast enough to feel native |
-| U5 | Programmer's Guide chapter, examples, docs/README.md phases, a second app | A second app built on OOUI |
+| U5 | Programmer's Guide chapter, examples, docs/README.md phases, a second app | A second app built on OOUI. *(2026-11-30)* The chapter is written ([the Programmer's Guide, chapter 9](../docs/oodos-programmers-guide/09-user-interface.md), roadmap phase 4's branch B), its program UIDEMO by listings, no new example (the owner's answer to phase 4's question 5, which counts UIDEMO, beside OO-Amp, as the second app) |
 
 
 ### U1: the core and the text backend ###

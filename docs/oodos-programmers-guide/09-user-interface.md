@@ -64,7 +64,7 @@ In order, each step's refusal checked:
    ([chapter 8, "When the program ends"](08-game-services.md#when-the-program-ends)). The event area stays the
    program's to close.
 
-UIDEMO, at the end of this chapter, does each of these.
+[UIDEMO](#a-program-to-read-uidemo), at the end of this chapter, does each of these.
 
 ## Linking
 
@@ -1753,3 +1753,273 @@ Records, not promises: each was measured by `test_oodos_ui`, or OO-Amp's tests, 
 hw/ooui.md has the measurements, and why the paint costs what it does
 ([U3b: the outcome](../../hw/ooui.md#u3b-the-outcome), [S3](../../hw/ooui.md#u3b-speed-step-s3-the-faster-paint-pass)).
 
+## Rules for a program
+
+- **It never draws a widget itself,** nor writes OOUI's layers, its card memory, its sprites or its palette groups
+  while a session is open and not suspended. To draw on the screen it suspends OOUI (`ui_suspend`), or draws on a
+  layer OOUI doesn't use (a session on layer 1 alone, `UO_BASE` 1 and `UO_OVER` `$FF`, leaves layer 0 to the
+  program; a canvas shows it through).
+- **It polls before it expects OOUI's screen to be seen:** the layers show at the end of the first paint.
+- **It reads the event area's queue only through `ui_poll`** while a session is open: `UE_RAW` gives it what OOUI
+  doesn't use.
+- **It keeps what OOUI reads outside `$4000-$7FFF`,** and writes `UF_DIRTY` and `UW_STATE` never.
+- **It leaves the console's card memory and Apple II mode alone,** as every program does.
+- **It drains the console's key before it ends.** OOUI reads the keys from the event queue, but the USB card cooks
+  them into its KEY register as well, where the CCP would find the last one as its next line's first character;
+  UIDEMO reads and drops what is waiting there (function 6) before `ui_close`.
+
+## A program to read: UIDEMO
+
+`UIDEMO.COM`, on the demo card's A:, is a whole OOUI program in about 500 lines,
+[`oodos/demo/uidemo.s`](../../oodos/demo/uidemo.s): one window with a menu bar, check boxes, radio buttons, a
+slider with a bar that follows it, a list, a text field and buttons; the message box, the file picker and both
+themes, by the keyboard and the mouse. `test_oodos_ui`'s `uidemo_on_the_demo_card_by_keys_and_the_mouse` runs it on
+the emulator and compares its screen with golden frames. It links as [Linking](#linking) shows. These are parts of
+it, in the file's order.
+
+**Starting.** The event area opened (function 80's `FT_OPEN`, 256 bytes), OOLIB's graphics started with it,
+`OOUI.BNK` loaded by its default name, and the session opened; then the bar set where the slider starts and the
+focus put on the name field. Every refusal ends the program with a message:
+
+<!-- listing: ../../oodos/demo/uidemo.s:46-71 -->
+```
+start:  lda     #<oblk                  ; the event area (layout 2), for OOLIB and OOUI
+        ldx     #>oblk
+        ldy     #O_FRAME
+        jsr     BDOS
+        lda     #<area
+        ldx     #>area
+        jsr     GX_INIT
+        bcs     novid
+        jsr     GX_PALINIT
+        bcs     novid
+        jsr     GX_SPRINIT
+        bcs     novid
+        lda     #0                      ; A:OOUI.BNK, user 0
+        tax
+        jsr     ui_load
+        bcs     nobnk
+        lda     #<oblock
+        ldx     #>oblock
+        jsr     ui_open
+        bcs     novid
+        ldy     #H_BAR                  ; the bar where the slider starts
+        lda     #VOL0
+        ldx     #0
+        jsr     ui_setvalue
+        lda     #F_NAME                 ; the focus on the field: type a name
+        jsr     ui_focus
+```
+
+
+**The poll loop.** `ui_poll` until `UE_NONE`; each event is logged for the test, then acted on. `READY` tells the
+test the first paint is done.
+
+<!-- listing: ../../oodos/demo/uidemo.s:73-81 -->
+```
+loop:   jsr     ui_poll
+        cmp     #UE_NONE
+        bne     @ev
+        lda     #1                      ; drawn
+        sta     READY
+        bra     loop
+@ev:    jsr     log
+        jsr     event
+        bra     loop
+```
+
+
+**What each event does,** by its code in A and its widget in X; Escape that nothing took is a `UE_KEY` with its
+usage in Y:
+
+<!-- listing: ../../oodos/demo/uidemo.s:115-135 -->
+```
+; What each event does. A the event, X its widget.
+event:  cmp     #UE_MENU
+        beq     menu
+        cmp     #UE_CLICK
+        beq     click
+        cmp     #UE_CHANGE
+        bne     :+
+        jmp     change
+:       cmp     #UE_SELECT
+        bne     :+
+        jmp     select
+:       cmp     #UE_CLOSE
+        beq     close
+        cmp     #UE_PICK
+        bne     :+
+        jmp     picked
+:       cmp     #UE_KEY
+        bne     @r
+        cpy     #U_ESC                  ; Escape that nothing took
+        beq     quit
+@r:     rts
+```
+
+
+**Quitting.** The key left in the USB card's KEY read and dropped, then `ui_close` and the warm boot:
+
+<!-- listing: ../../oodos/demo/uidemo.s:159-174 -->
+```
+; The keys OOUI took from the event queue were cooked into the USB card's
+; KEY as well, which nothing read while UIDEMO ran: what is left there is
+; read and dropped first, or the CCP would take it (the last, Escape say)
+; as its next line's first character. Function 6's $FE and $FD: no echo,
+; and a NUL is read as any key is.
+quit:   lda     #$FE                    ; a key waiting?
+        ldy     #C_RAWIO
+        jsr     BDOS
+        cmp     #0
+        beq     @shut
+        lda     #$FD                    ; read it, unechoed
+        ldy     #C_RAWIO
+        jsr     BDOS
+        bra     quit
+@shut:  jsr     ui_close
+        jmp     WBOOT
+```
+
+
+**A change.** The slider's `UE_CHANGE` moves the bar at once, `UV_LIVE` or not; the other widgets' wait for the
+change to be done (`UV_LIVE` clear):
+
+<!-- listing: ../../oodos/demo/uidemo.s:206-236 -->
+```
+; A check box, the group, the slider, the list or the field changed.
+change: cpx     #S_VOL
+        beq     vol
+        lda     UI_EV + UV_FLAGS        ; the rest: only when the change is done
+        and     #UV_LIVE
+        bne     @r
+        cpx     #C_SOUND
+        beq     check
+        cpx     #C_GRID
+        beq     check
+        cpx     #G_SPEED
+        beq     speed
+        cpx     #L_LIST
+        beq     planet
+        cpx     #F_NAME
+        bne     @r
+        jmp     name
+@r:     rts
+
+; The bar follows the slider, live.
+vol:    ldy     #H_BAR
+        lda     UI_EV + UV_VALUE
+        ldx     UI_EV + UV_VALUE + 1
+        jsr     ui_setvalue
+        jsr     begin
+        lda     #<s_vol
+        ldx     #>s_vol
+        jsr     add
+        lda     UI_EV + UV_VALUE
+        jsr     decimal
+        jmp     show
+```
+
+
+**The blocks:** `ui_open`'s, with the table's count from `UI_END` and the widgets on layer 0, the menus and dialogs
+on layer 1, sprite 0 the pointer; the accelerator table; the message box's; and the picker's, every file, with the
+drives, one result:
+
+<!-- listing: ../../oodos/demo/uidemo.s:412-441 -->
+```
+oblock: .word   area, tab               ; ui_open's block
+        .byte   tab_COUNT
+        .word   0, keys
+        .byte   0, 1                    ; the widgets on layer 0, menus and dialogs on layer 1
+        .byte   0, 1, 0                 ; sprite 0 the pointer, the only one; OOUI's mouse
+        .word   tab_WIDGETS
+.assert * - oblock = UO_LEN, error, "ui_open's block"
+
+; Ctrl+Q quits, Ctrl+O opens a file, F1 is About.
+keys:   .byte   U_Q, UK_CTRL, I_QUIT, UA_PRESS
+        .byte   U_O, UK_CTRL, B_OPEN, UA_PRESS
+        .byte   U_F1, 0, I_ABOUT, UA_PRESS
+        .byte   0
+
+mbox:   .word   t_about, t_atitle
+        .byte   UM_OK, 0
+t_about: .byte  "OOUI, the OO-1's UI toolkit: windows, menus,", 13
+        .byte   "buttons, lists, sliders and a file picker,", 13
+        .byte   "drawn on the video card's text layers.", 13
+        .byte   "The keyboard or the mouse: Tab, Alt, Enter.", 0
+t_atitle: .asciiz "About UIDEMO"
+
+pick:   .word   t_ptitle, 0             ; every file
+        .byte   UP_DRIVES, 1, $FF       ; the drives (A:-G:, M:), from A:, the current user
+        .word   result
+        .byte   1, 0
+        .word   0, 0, work, NFILES * UP_ELEN
+        .byte   0
+.assert * - pick = UP_LEN, error, "ui_pick's block"
+t_ptitle: .asciiz "Open a file"
+```
+
+
+**The table,** in the layout macros: a desktop, a menu bar with two menus, and the window with its widgets. The
+status label's text is a buffer the program rewrites (`ui_settext`):
+
+<!-- listing: ../../oodos/demo/uidemo.s:475-506 -->
+```
+; The screen: the window in the middle of 80 x 30, the menu bar above it.
+        UI_BEGIN   tab
+        UI_DESKTOP W_DESK
+        UI_MENUBAR W_BARM, W_DESK
+        UI_MENU    M_FILE, W_BARM, "&File"
+        UI_ITEM    I_ABOUT, M_FILE, "&About...", U_F1, 0, 0
+        UI_SEP     I_SEP, M_FILE
+        UI_ITEM    I_QUIT, M_FILE, "&Quit", U_Q, UK_CTRL, 0
+        UI_MENU    M_VIEW, W_BARM, "&View"
+        UI_ITEM    I_THEME, M_VIEW, "&Blue theme", 0, 0, 0
+        UI_WINDOW  W_MAIN, W_DESK, 4, 3, 72, 24, "OOUI on the OO-1", UF_CLOSE
+        UI_LABEL   L_HEAD, W_MAIN, 0, 0, 0, "Tab moves the focus, Alt+letter opens a menu, Esc quits", UF_CENTRE
+        UI_PANEL   P_OPTS, W_MAIN, 1, 2, 22, 4, "Options", UF_FRAME
+        UI_CHECK   C_SOUND, P_OPTS, 0, 0, 0, "So&und", 1, 0
+        UI_CHECK   C_GRID, P_OPTS, 0, 1, 0, "&Grid", 0, 0
+        UI_GROUP   G_SPEED, W_MAIN, 25, 2, 20, 5, "Speed", 1, UF_FRAME
+        UI_RADIO   R_SLOW, G_SPEED, 0, 0, 0, "S&low", 0
+        UI_RADIO   R_NORM, G_SPEED, 0, 1, 0, "&Normal", 0
+        UI_RADIO   R_FAST, G_SPEED, 0, 2, 0, "&Fast", 0
+        UI_PANEL   P_LIST, W_MAIN, 47, 2, 22, 12, "Planets", UF_FRAME
+        UI_LIST    L_LIST, P_LIST, 0, 0, 0, 0, rows, NROWS, UF_SCROLL
+        UI_LABEL   L_VOL, W_MAIN, 1, 8, 8, "Volume", 0
+        UI_HSLIDER S_VOL, W_MAIN, 10, 8, 34, 100, VOL0, 5, 0, 0
+        UI_LABEL   L_LEVEL, W_MAIN, 1, 10, 8, "Level", 0
+        UI_HBAR    H_BAR, W_MAIN, 10, 10, 34, 100, 0
+        UI_LABEL   L_NAME, W_MAIN, 1, 12, 8, "Name", 0
+        UI_FIELD   F_NAME, W_MAIN, 10, 12, 34, namebuf, NAMELEN, 0
+        UI_BUTTON  B_OPEN, W_MAIN, 1, 15, 18, "&Open file...", 0
+        UI_BUTTON  B_ABOUT, W_MAIN, 21, 15, 12, "A&bout", 0
+        UI_BUTTON  B_QUIT, W_MAIN, 35, 15, 10, "&Quit", 0
+        UI_LABEL   L_STAT, W_MAIN, 1, -2, -1, stat, 0
+        UI_END     tab
+```
+
+
+**Its memory:** the field's buffer and the status line in `DATA`, the event area, the picker's result and its work
+buffer (128 files, 2 KB) in `BSS`, all below `$4000`:
+
+<!-- listing: ../../oodos/demo/uidemo.s:509-526 -->
+```
+        .data
+NAMELEN = 24
+namebuf: .res   NAMELEN                 ; the field's text, empty
+STATLEN = 64
+stat:   .byte   "Ready: try the keyboard and the mouse", 0
+        .res    STATLEN - 38
+turbo:  .byte   0                       ; 1: the blue theme (UI_TURBO)
+READY:  .byte   0
+EVN:    .byte   0
+oblk:   .byte   FT_OPEN
+        .word   area
+        .byte   0                       ; 256 bytes
+
+        .bss
+EVLOG:  .res    4 * 64
+area:   .res    256                     ; the event area
+result: .res    UP_ELEN                 ; the picker's answer: one file
+work:   .res    NFILES * UP_ELEN
+```

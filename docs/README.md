@@ -171,7 +171,8 @@ What D3-D5 can't see (review A2 and A10 of roadmap phase 4's branch A, accepted 
 
 - D4 checks that a name is **named**, in a code span, not that it is **documented**: one mention in passing
   counts. A review of a chapter that takes names off the list checks that each has its row or sentence saying
-  what it is. Chapter 9's placeholder names ten of ooui.inc's that way; unwritten.txt's note lists them.
+  what it is. Chapter 9's placeholder named ten of ooui.inc's that way; the chapter that replaced it
+  (roadmap phase 4's branch B) defines each in a table or a sentence.
 - D5, like D2, finds its line anywhere in chapter 9, a fenced block too, and a line wrapped in the middle of
   its bold text isn't found (that fails, loudly).
 - An OOUI call's anchor and heading take `ui_` and letters and digits (`ui-[a-z0-9]+`): a call with a second

@@ -32,5 +32,6 @@ Appendices:
 - G. [How OODOS differs from CP/M 3](appendix-g-differences.md)
 
 **Written so far:** the skeleton (G0), and G1: chapters 1-7 and the appendices, for what OODOS phases 0-4 have
-built, and phase 5a's loader: functions 59 and 60, RSXs. Chapter 8, OOLIB, came with G3. Chapter 9 comes with
-OOUI ([hw/ooui.md, "The plan"](../../hw/ooui.md#the-plan)).
+built, and phase 5a's loader: functions 59 and 60, RSXs. Chapter 8, OOLIB, came with G3. Chapter 9, OOUI, came
+with roadmap phase 4, the books for OODOS 1.0: an entry for each of OOUI's 23 calls, and every name `ooui.inc`
+defines.
