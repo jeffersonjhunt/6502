@@ -67,7 +67,7 @@ cycle timing), go to hw/ and the code, and trust the code; where an entry isn't 
     and OODOS's next command writes UNIT, LBA, COUNT and CTRL afresh.
 - **Keep to the 65C816 rules:** the build checks them (`oodos/tools/rules.py`) and fails a program that breaks them
   ([hw/oodos.md](hw/oodos.md#rules-for-programs-the-65c816)).
-- **OODOS 1.0's interfaces are stable** (the owner, 2026-11-30; the wording agreed in
+- **OODOS 1.0's interfaces are stable** (the owner, 2026-12-01; the wording agreed in
   [hw/oodos.md, "Frozen at 1.0"](hw/oodos.md#frozen-at-10-the-wording-for-agentsmd-phase-5)). From 1.0 the
   interfaces below only grow, and the books are their reference: where the code and an entry differ, the entry says
   what the call does, and making the call do it is a fix, not a change. An addition (a function, an operation, a
