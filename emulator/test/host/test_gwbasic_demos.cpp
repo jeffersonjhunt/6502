@@ -1,16 +1,15 @@
 /**
  * @file test_gwbasic_demos.cpp
  * @brief GW-BASIC on OODOS 1.0's demo card (hw/oodos.md, "The plan, phase 7": 7g's G4): the committed demo card
- *        (sd/demo.sparse) with what `oodos/tools/make_card.sh --gwbasic` adds put on its A: here, and every program
+ *        (sd/demo.sparse, as `oodos/tools/make_card.sh` makes it) held to what the sources build, and every program
  *        that card carries run from it.
  * @copyright Copyright (c) 2024-2026 Jefferson J. Hunt (MIT)
  *
- * The committed demo card stays as it is until phase 5 switches it (7g's review r1, R7; the owner's answer 7: held
- * from the site), so this suite builds the 1.0 card on the fly: the demo card's A: gains, in user 0 and before OODOS
- * logs A: in, GWBASIC.COM and GWBASIC.OVL (the build tree's), LICENSE.TXT (oodos/gwbasic/LICENSE) and each of
- * basic/'s programs, as make_card.sh writes them (text CR LF with ^Z to its last record's end, the typographic quotes
- * and the ellipsis made ASCII, a name past 8 letters cut to 8). Then OODOS boots, GW-BASIC runs from A: and each
- * program is RUN from A: by its name, as a visitor would. "The card never ships a program the tests don't run"
+ * Since OODOS 1.0 (roadmap phase 5) the committed demo card is the 1.0 card: its A: holds, in user 0,
+ * GWBASIC.COM and GWBASIC.OVL, LICENSE.TXT (oodos/gwbasic/LICENSE) and each of basic/'s programs, as make_card.sh
+ * writes them (text CR LF with ^Z to its last record's end, the typographic quotes and the ellipsis made ASCII, a
+ * name past 8 letters cut to 8). The first case holds those files to the build tree and basic/, byte for byte; the
+ * rest boot the card as it is, run GW-BASIC from A: and RUN each program from A: by its name, as a visitor would. "The card never ships a program the tests don't run"
  * (hw/oodos.md): basic/lifegfx.bas and fractalgfx.bas are test_gwbasic_gfx's; the rest are here:
  *
  * - the text programs (ADDBIG, CPI, FIB, FRACTAL, INTEREST, MONTEPI, PI, SUPERFIB) in console mode, each against
@@ -58,7 +57,7 @@ namespace
         return std::string(b.begin(), b.end());
     }
 
-    /// A text file as make_card.sh --gwbasic writes it on the card: the typographic quotes (U+2018, U+2019,
+    /// A text file as make_card.sh writes it on the card: the typographic quotes (U+2018, U+2019,
     /// U+201C, U+201D) and the ellipsis (U+2026) made ASCII, each line ended CR LF, ^Z to its last record's end
     /// (a whole record of them after a text that fills its last: text.py's rule).
     std::vector<uint8_t> card_text(const std::string &path)
@@ -105,7 +104,7 @@ namespace
         return n + ext;
     }
 
-    /// What make_card.sh --gwbasic puts on the demo card's A:, in user 0: (8 + 3 name, bytes).
+    /// What make_card.sh puts on the demo card's A: for GW-BASIC, in user 0: (8 + 3 name, bytes).
     std::vector<std::pair<std::string, std::vector<uint8_t>>> card_files()
     {
         std::vector<std::pair<std::string, std::vector<uint8_t>>> f = {
@@ -119,58 +118,7 @@ namespace
         return f;
     }
 
-    /// Files into A:'s directory and blocks (unit 1, the demo card's oodos-8m A.IMG: 1,024 entries, 4 KB blocks,
-    /// every fourth entry the date stamps'), behind OODOS's back before it logs A: in: each from the first block
-    /// past every block an entry names, in entries of 8 blocks (EXM 1), as cpmcp writes them.
-    void put_a(Rig &r, const std::vector<std::pair<std::string, std::vector<uint8_t>>> &files)
-    {
-        constexpr unsigned ENTRIES = 1024, BLS = 4096, PER = BLS / RECORD;
-        std::vector<uint8_t> dir;
-        for (uint32_t s = 0; s < ENTRIES * 32 / SECTOR; ++s)
-        {
-            const std::vector<uint8_t> sec = r.read_unit(1, s);
-            dir.insert(dir.end(), sec.begin(), sec.end());
-        }
-        unsigned next = ENTRIES * 32 / BLS;
-        for (unsigned e = 0; e < ENTRIES; ++e)
-            if (dir[e * 32] < 16)
-                for (unsigned k = 0; k < 8; ++k)
-                    next = std::max(next, (dir[e * 32 + 16 + 2 * k] | dir[e * 32 + 17 + 2 * k] << 8) + 1u);
-        unsigned e = 0;
-        for (const auto &[name, data] : files)
-        {
-            const unsigned records = static_cast<unsigned>((data.size() + RECORD - 1) / RECORD);
-            const unsigned blocks = (records + PER - 1) / PER;
-            for (unsigned first = 0; first < blocks; first += 8)
-            {
-                while (dir[e * 32] != 0xE5 || e % 4 == 3)
-                    ++e;
-                REQUIRE(e < ENTRIES);
-                uint8_t *d = &dir[e * 32];
-                std::fill(d, d + 32, 0);
-                std::memcpy(d + 1, name.data(), 11);
-                const unsigned here = std::min(records - first * PER, 8 * PER);
-                const unsigned ext = first * BLS / 16384 + (here - 1) / 128;
-                d[12] = static_cast<uint8_t>(ext & 0x1F);
-                d[14] = static_cast<uint8_t>(ext >> 5);
-                d[15] = static_cast<uint8_t>(here - (here - 1) / 128 * 128);
-                for (unsigned k = 0; k < 8 && first + k < blocks; ++k)
-                {
-                    d[16 + 2 * k] = static_cast<uint8_t>(next + first + k);
-                    d[17 + 2 * k] = static_cast<uint8_t>((next + first + k) >> 8);
-                }
-                ++e;
-            }
-            std::vector<uint8_t> body = data;
-            body.resize(size_t{records} * RECORD, 0x1A);
-            unit_write(r, 1, next * (BLS / SECTOR), body);
-            next += blocks;
-        }
-        unit_write(r, 1, 0, dir);
-    }
-
-    /// The 1.0 demo card, built on the fly: sd/demo.sparse, A: and B: mounted, the files above put on A:, OODOS
-    /// booted to A>.
+    /// The 1.0 demo card as committed: sd/demo.sparse, A: and B: mounted, OODOS booted to A>.
     struct DemoRig : Rig
     {
         DemoRig() : Rig(sd_image("demo.sparse"))
@@ -179,8 +127,6 @@ namespace
                 return;
             ok = mount(1, "/OODOS/A.IMG") == 0 && mount(2, "/OODOS/B.IMG") == 0;
             set_time(2026, 10, 30, 12, 0, 0);
-            if (ok)
-                put_a(*this, card_files());
             ok = ok && boot();
         }
         /// Type `line` and wait for `end` after its echo. @return all from the echo on
@@ -458,43 +404,42 @@ namespace
     }
 } // namespace
 
-// 7g's review C-R1: the card make_card.sh --gwbasic makes is the one this suite builds. With GWBASIC_DEMO_CARD
-// naming its demo.sparse (`make_card.sh --gwbasic --out DIR`), its A: holds, in user 0, each of card_files() byte for
-// byte (GWBASIC.COM and .OVL as the build tree's, then whatever pads their last records; the text files whole), and
-// besides them only the committed demo card's names; its README.TXT has GW-BASIC's lines. Unset, there is no card to
-// read (ctest's runs: the card is made by hand, with Docker), and the case says so and passes. Guards the shipped
-// card's script drifting from this suite's model of it. Seen failing with TUNE.BAS's file dropped from the script's
-// list (the env set).
-TEST(make_card_s_gwbasic_card_holds_what_this_suite_puts_on_it)
+// 7g's review C-R1, always run since OODOS 1.0: the committed demo card (sd/demo.sparse; or the one
+// GWBASIC_DEMO_CARD names, as `make_card.sh --out DIR` makes it) holds on A:, in user 0, each of card_files() byte for
+// byte (GWBASIC.COM and .OVL as the build tree's, then whatever pads their last records; the text files whole), and no
+// .BAS but basic/'s; its README.TXT has GW-BASIC's lines. Guards a card left stale after a change to GW-BASIC or to
+// basic/ (it says to run make_card.sh), and the script drifting from this suite's model of it. Seen failing with
+// TUNE.BAS's file dropped from the script's list (GWBASIC_DEMO_CARD set), and with a line of fib.bas changed and the
+// card not made again.
+TEST(the_committed_card_holds_what_the_sources_build)
 {
     const char *path = std::getenv("GWBASIC_DEMO_CARD");
-    if (!path || !*path)
-    {
-        std::printf("  GWBASIC_DEMO_CARD not set: no make_card.sh --gwbasic card to compare\n");
-        return;
-    }
-    const std::vector<uint8_t> card = sparse_at(path);
+    const bool own = path && *path;
+    const std::vector<uint8_t> card = own ? sparse_at(path) : sd_image("demo.sparse");
     REQUIRE(!card.empty());
-    const std::vector<uint8_t> a = fat_file(card, "/OODOS/A.IMG"), committed = fat_file(sd_image("demo.sparse"), "/OODOS/A.IMG");
-    REQUIRE(a.size() == (8u << 20) && committed.size() == (8u << 20));
-    std::set<std::string> want = cpm_names(committed);
+    const std::vector<uint8_t> a = fat_file(card, "/OODOS/A.IMG");
+    REQUIRE(a.size() == (8u << 20));
+    std::set<std::string> want;
     for (const auto &[name, data] : card_files())
     {
         want.insert(name);
         const std::vector<uint8_t> on = cpm_file(a, name);
         const size_t size = (data.size() + RECORD - 1) / RECORD * RECORD;
         const bool same = on.size() == size && std::equal(data.begin(), data.end(), on.begin());
-        std::printf("  %s: %zu bytes here, %zu on the card%s\n", name.c_str(), data.size(), on.size(), same ? "" : ": NOT THE SAME");
+        std::printf("  %s: %zu bytes here, %zu on the card%s\n", name.c_str(), data.size(), on.size(),
+                    same ? "" : ": NOT THE SAME (the card is stale: run oodos/tools/make_card.sh)");
         CHECK(same);
     }
     const std::set<std::string> got = cpm_names(a);
     for (const std::string &n : got)
-        if (!want.count(n))
-            std::printf("  on the card's A: and not wanted: %s\n", n.c_str());
+        if (n.substr(8) == "BAS" && !want.count(n))
+        {
+            std::printf("  a program on the card's A: that basic/ hasn't: %s\n", n.c_str());
+            CHECK(false);
+        }
     for (const std::string &n : want)
         if (!got.count(n))
             std::printf("  wanted on the card's A: and not there: %s\n", n.c_str());
-    CHECK(got == want);
     const std::vector<uint8_t> readme = cpm_file(a, "README  TXT");
     const std::string text(readme.begin(), readme.end());
     CHECK(text.find("GW-BASIC: at A>, type GWBASIC") != std::string::npos);
@@ -502,7 +447,7 @@ TEST(make_card_s_gwbasic_card_holds_what_this_suite_puts_on_it)
     CHECK(text.find("START, on the front panel") != std::string::npos);
 }
 
-// The card as make_card.sh --gwbasic makes it: at A>, DIR lists GWBASIC.COM, GWBASIC.OVL, LICENSE.TXT and each of
+// The card as make_card.sh makes it: at A>, DIR lists GWBASIC.COM, GWBASIC.OVL, LICENSE.TXT and each of
 // basic/'s programs (13: the eleven, TUNE and SUNSET13; FRACTALGFX as FRACTALG); TYPE LICENSE.TXT shows the MIT
 // licence (unpaged: [NOPAGE]); GWBASIC runs from A: (its .OVL found there), FILES "*.BAS" lists the programs, and SYSTEM comes back to
 // A>. Guards a 1.0 card whose GW-BASIC can't find its overlay, or a program left off. Seen failing with LICENSE.TXT

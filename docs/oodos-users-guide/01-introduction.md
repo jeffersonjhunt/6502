@@ -65,6 +65,10 @@ arrows step through the other drives, B: to G: and M:, those there are).
 Tab moves between them, Alt and a letter opens a menu, and the mouse works on everything. View switches the theme;
 File's Quit, the window's close box or Escape gives `A>` back. B: is empty, to work on.
 
+A: also holds GW-BASIC (`GWBASIC.COM` and `GWBASIC.OVL`), its licence, `LICENSE.TXT`, and the programs to try with
+it, each a `.BAS` file. Type `GWBASIC` at `A>`; at its `Ok`, `FILES "*.BAS"` lists the programs, `RUN "TUNE"` runs
+one and `SYSTEM` gives `A>` back ([chapter 7](07-gwbasic.md)).
+
 ## The prompt
 
 The prompt is the current drive and `>`:

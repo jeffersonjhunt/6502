@@ -14,9 +14,9 @@ card, is that licence. The OO-1's own parts are the OO-1's, under its own MIT li
 ## Starting GW-BASIC
 
 GW-BASIC is two files, `GWBASIC.COM` and `GWBASIC.OVL`. GWBASIC.COM looks for GWBASIC.OVL on the drive it came
-from, in the current user number, so keep them together and start GW-BASIC in their user. A card built with
-GW-BASIC holds them on A:, user 0, with `LICENSE.TXT` and the demonstration programs
-([below](#programs-to-try)). On any other card, copy the two files to it as any others
+from, in the current user number, so keep them together and start GW-BASIC in their user. The demo card
+([chapter 1](01-introduction.md#the-demo-card)) holds them on A:, user 0, with `LICENSE.TXT` and the demonstration
+programs ([below](#programs-to-try)). On any other card, copy the two files to it as any others
 ([chapter 1](01-introduction.md#what-oodos-is)). Then, at the prompt:
 
 ```
@@ -436,7 +436,7 @@ Cassette BASIC's statements (MOTOR, CAS1:) aren't the OO-1's, as they aren't Adv
 
 ## Programs to try
 
-These are in the OO-1's sources, in `basic/`, and a card built with GW-BASIC has them on A: beside it
+These are in the OO-1's sources, in `basic/`, and the demo card has them on A: beside it
 (`FRACTALGFX.BAS` as `FRACTALG.BAS`). Each runs from its name: `GWBASIC TUNE`, or `RUN "TUNE"` at `Ok`.
 
 | Program | What it does | Needs |
