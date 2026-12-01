@@ -225,8 +225,8 @@ On its own screen GW-BASIC reads the USB keyboard as a PC's, with a US layout:
   what is waiting to be read is dropped whole, and a key with no text gives its code. With Shift, Ctrl or Alt they
   give their codes. Alt with a letter gives its code, not a BASIC word. On the emulator's page, where a browser
   may keep a function key for itself (F5, say) and a Mac has no Ins, the strip under the screen on Display sends F1
-  to F10 and Ins, with Shift, Ctrl or Alt held on the real keyboard; there F6 is GW-BASIC's, and Ctrl+F6 takes the
-  keyboard off the screen.
+  to F10 and Ins, a Shift-, Ctrl- or Alt-click giving them with that key (on a Mac, Ctrl-click is the system's
+  right click); there F6 is GW-BASIC's, and Ctrl+F6, or the strip's Leave, takes the keyboard off the screen.
 - **The editor** is the PC's full-screen one, Esc clearing the line.
 - **KEY 15 to 20** (pp. 142-148, E-1) trap the key and shift state they are given; Num Lock is ignored, as the
   OO-1's keypad always gives digits. ^C is never one of them.
