@@ -1228,5 +1228,5 @@ meantime.
 
 The library has no FARCALL copy of its own. A program short of TPA links the modules it calls into its own
 far-called blocks, keeping everything that moves W1 in one block so that there is one copy of the library's video
-state: GW-BASIC links `gxmem`, `gxmode` and `gxpal` into one block and `mu`, `mutone` and `physof` into another
+state: GW-BASIC links `gxmem` and `gxmode` into one block (P5) and `mu` and `physof` into another (P7)
 ([hw/oodos.md, "The memory layout on revision 2"](../../hw/oodos.md#the-memory-layout-on-revision-2)).
