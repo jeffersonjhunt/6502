@@ -476,7 +476,9 @@ Two were written for the OO-1. TUNE plays four phrases in music foreground, each
 140 DATA "E G B > E < D B G4", "C G E C < G > C2"
 ```
 
-SUNSET13 draws in SCREEN 13, with colours from its fixed palette, then waits for a key:
+SUNSET13 draws in SCREEN 13, with colours from its fixed palette, then waits for a key. It turns the function keys'
+line off first (KEY OFF), since that line is the text's last row, 30, over the sea, and on again (KEY ON) back in
+SCREEN 0:
 
 <!-- listing: ../../basic/sunset13.bas -->
 ```
@@ -484,7 +486,7 @@ SUNSET13 draws in SCREEN 13, with colours from its fixed palette, then waits for
 20 REM SCREEN 13 has SCREEN 10's palette: 0-15 the CGA colours, then colour
 30 REM 16 + 40*R + 5*G + B for red 0-5, green 0-7 and blue 0-4.
 40 REM A sky in twelve bands, a sun on the horizon, the sea and the sun's path on it.
-50 SCREEN 13: CLS
+50 KEY OFF: SCREEN 13: CLS
 60 FOR K=0 TO 11
 70 R=K\2: G=K MOD 2+K\4: B=4-K\3
 80 LINE (0,K*25)-(639,K*25+24),16+40*R+5*G+B,BF
@@ -499,7 +501,7 @@ SUNSET13 draws in SCREEN 13, with colours from its fixed palette, then waits for
 170 LOCATE 2,32: PRINT "Sunset, SCREEN 13"
 180 LOCATE 29,26: PRINT "Press a key for the text screen";
 190 A$=INPUT$(1)
-200 SCREEN 0: WIDTH 80: END
+200 SCREEN 0: WIDTH 80: KEY ON: END
 ```
 
 Both run in `test_gwbasic_demos`, from a card built as above, so what is shown here is what is tested.

@@ -2,7 +2,7 @@
 20 REM SCREEN 13 has SCREEN 10's palette: 0-15 the CGA colours, then colour
 30 REM 16 + 40*R + 5*G + B for red 0-5, green 0-7 and blue 0-4.
 40 REM A sky in twelve bands, a sun on the horizon, the sea and the sun's path on it.
-50 SCREEN 13: CLS
+50 KEY OFF: SCREEN 13: CLS
 60 FOR K=0 TO 11
 70 R=K\2: G=K MOD 2+K\4: B=4-K\3
 80 LINE (0,K*25)-(639,K*25+24),16+40*R+5*G+B,BF
@@ -17,4 +17,4 @@
 170 LOCATE 2,32: PRINT "Sunset, SCREEN 13"
 180 LOCATE 29,26: PRINT "Press a key for the text screen";
 190 A$=INPUT$(1)
-200 SCREEN 0: WIDTH 80: END
+200 SCREEN 0: WIDTH 80: KEY ON: END
