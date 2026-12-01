@@ -6937,13 +6937,17 @@ TEST(cv_a_repaint_s_figure_is_ooui_s_own)
     // (The covered repaint, review r1, F1) The cv_ cases' cycle ceilings hold watched_poll's figure, OOUI's own
     // cycles: the interrupts taken inside its ui_polls are taken out, and the cycles a bus master stole, so where a
     // tick lands, and how many land, moves it by nothing. Block 9, the backdrop and the dialog up, V_L1 under both
-    // given a new text, 8 times, each poll begun a different number of cycles after the last (0 to 7 steps of a
-    // seventh of a tick, hz / 7,000, a tick's period all told); at three CPU clocks (Machine::set_cpu_hz: the
-    // bridge's tick and the cards keep real time): HZ, the 8,181,818 Hz crystal's, and 6 MHz, whose ticks come
-    // closer than the poll is long, so the polls between them take 1, 2 and 3 interrupts. OOUI's own figure the
-    // same within 2 cycles every time, at every clock and every count (the measure fixed, 2026-11-29: the old
-    // allowance read 5 more for each tick's interrupt, the ms mirror's steal on its entry); the span with the
-    // interrupts printed beside it.
+    // given a new text, then polled, at three CPU clocks (Machine::set_cpu_hz: the bridge's tick and the cards keep
+    // real time): HZ, the 8,181,818 Hz crystal's, and 6 MHz, whose ticks come closer than the poll is long, so the
+    // polls between them take 1, 2 and 3 interrupts. (The owner's approved change to the sampling, 2026-11-30:)
+    // at each clock 16 polls, each begun a sixteenth of a tick later in the tick than the last, from the bridge's
+    // millisecond (MS0) turning over: the whole tick's phase swept in steps of hz / 16,000 (511 cycles at 8.18
+    // MHz, 375 at 6), finer than the window a poll of about 14,000 cycles has for one interrupt at 8.18 MHz or
+    // three at 6 (each about 2,000 cycles wide), so each count is met whatever the poll's length within some
+    // thousands of cycles (before: 8 polls a seventh of a tick apart from wherever the last ended, which a poll 9
+    // cycles longer took out of 1's window). OOUI's own figure the same within 2 cycles every time, at every
+    // clock and every count (the measure fixed, 2026-11-29: the old allowance read 5 more for each tick's
+    // interrupt, the ms mirror's steal on its entry); the span with the interrupts printed beside it.
     unsigned long lo = ~0ul, hi = 0;
     std::map<unsigned long, std::pair<unsigned long, unsigned long>> by_irqs; // interrupts: OOUI's own, lowest, highest
     std::vector<uint32_t> clocks{static_cast<uint32_t>(HZ)};
@@ -6961,13 +6965,17 @@ TEST(cv_a_repaint_s_figure_is_ooui_s_own)
         CHECK_EQ(ui(r, 's', V_DLG).substr(6), std::string("00"));
         poll(r);
         poll(r);
-        const unsigned step = hz / 7000; // a seventh of a tick
-        for (unsigned k = 0; k < 8; ++k)
+        constexpr unsigned PHASES = 16;
+        const unsigned step = hz / (1000 * PHASES); // a sixteenth of a tick
+        for (unsigned k = 0; k < PHASES; ++k)
         {
+            const uint8_t ms0 = r.nb(0x29); // NB_MS0 (peek: no latch); its turning over begins a tick
+            while (r.nb(0x29) == ms0)
+                r.run(1);
             r.run(k * step);
             cov_text(r, V_L1, k % 2 ? "Phase, odd!" : "Phase, even"); // (the same length: the same work)
             const Watched w = watched_poll(r, 1, {});
-            std::printf("  %u Hz, begun %u cycles later: OOUI's own %lu cycles, %lu with %lu interrupts (%lu stolen besides)\n",
+            std::printf("  %u Hz, begun %u cycles into the tick: OOUI's own %lu cycles, %lu with %lu interrupts (%lu stolen besides)\n",
                         hz, k * step, w.cycles, w.raw, w.irqs, w.stolen);
             lo = std::min(lo, w.cycles);
             hi = std::max(hi, w.cycles);
