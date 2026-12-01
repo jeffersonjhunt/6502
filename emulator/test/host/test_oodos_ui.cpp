@@ -7027,3 +7027,37 @@ TEST(b1_a_typed_name_is_chosen_by_enter_only)
     CHECK_EQ(chosen(r, "pickC"), 1u);
     CHECK_EQ(result(r, 0), std::string("2 0 NEW     TXT"));
 }
+
+TEST(b2_ui_resume_without_a_session_does_nothing)
+{
+    // After ui_close: no pointer set again, nothing written in the card bank ui_close gave back.
+    CcpRig r;
+    REQUIRE(r.ok);
+    open_main(r);
+    poll(r);
+    const unsigned page = r.phys(lab("upage")) | r.phys(lab("upage") + 1u) << 8;
+    CHECK_EQ(r.phys(lab("uptr")), 1);
+    CHECK_EQ(ui(r, 'c').substr(6), std::string("00"));
+    const uint32_t img = (page + 0x28u) * 256u; // where the pointer's image was (UI_OFS_SPR)
+    for (uint32_t i = 0; i < 128; ++i)
+        vid(r).card_poke(img + i, 0x5A); // the bank another owner's now
+    r.run(ms(40));
+    const std::vector<uint8_t> before = vregs(r);
+    CHECK_EQ(ui(r, 'U').substr(6), std::string("00"));
+    r.run(ms(40));
+    unsigned kept = 0;
+    for (uint32_t i = 0; i < 128; ++i)
+        kept += vid(r).card_peek(img + i) == 0x5A;
+    CHECK_EQ(kept, 128u);
+    CHECK_EQ(r.phys(lab("uptr")), 0);
+    CHECK_EQ(r.phys(lab("GX_SPR") + 6u) & 0x0C, 0); // the pointer's sprite out of sight
+    CHECK(vregs(r) == before);
+    // ui_suspend, then ui_resume, before a session: the same; and ui_open after it opens as ever.
+    CHECK_EQ(ui(r, 'S').substr(6), std::string("00"));
+    CHECK_EQ(ui(r, 'U').substr(6), std::string("00"));
+    r.run(ms(40));
+    CHECK_EQ(r.phys(lab("uptr")), 0);
+    CHECK_EQ(ui(r, 'o', BLK_MAIN).substr(6), std::string("00"));
+    poll(r);
+    CHECK_EQ(r.phys(lab("uptr")), 1);
+}

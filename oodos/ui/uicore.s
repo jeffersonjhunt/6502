@@ -1904,9 +1904,13 @@ ui_suspend:
 ui_resume:
         stz     ususp
         jsr     ENTER
+        lda     uopen                   ; (1.0, B2) no session: nothing more (the pointer,
+        beq     @r                      ;   the card bank: ui_close let them go)
         jsr     SETUP
         jsr     ALLDIRTY
         jmp     STALE                   ; (U3b, B3)
+@r:     clc
+        rts
 
         .bss
 sf_old: .res    1
