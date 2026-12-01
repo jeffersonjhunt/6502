@@ -1156,10 +1156,11 @@ FILTER: sta     t2
         bra     @drop
 @fld:   cmp     #UE_CHANGE              ; Enter in the name (UP_NEW): chosen
         bne     @drop
-        lda     evf
-        and     #UV_LIVE
-        bne     @drop
-        lda     #0
+        lda     evf                     ; (1.0, B1) a keyed, finished change only: Enter's
+        and     #UV_LIVE | UV_KEYED     ;   (the focus leaving the field gives its last
+        cmp     #UV_KEYED               ;   change without UV_KEYED: a click on Cancel,
+        bne     @drop                   ;   the extra button or the list, or Tab, chooses
+        lda     #0                      ;   nothing)
         jmp     FINISH
 
 ; The selected row's mark flipped.

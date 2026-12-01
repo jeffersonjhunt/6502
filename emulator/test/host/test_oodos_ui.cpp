@@ -6983,3 +6983,47 @@ TEST(cv_a_repaint_s_figure_is_ooui_s_own)
         CHECK(by_irqs.count(n) == 1); // each count met
     CHECK(hi - lo <= 2);
 }
+
+// ---------------------------------------------------------------------------
+// Before 1.0 (hw/ooui.md, "Fixes before 1.0"): five calls made to behave sensibly while the Programmer's Guide's
+// chapter 9 was written (its review's B1-B5). Each case fails without its fix.
+
+TEST(b1_a_typed_name_is_chosen_by_enter_only)
+{
+    // The picker with UP_NEW: the field's last change when the focus leaves it (no UV_KEYED) isn't Enter. A name
+    // typed, then a click on Cancel, cancels; Tab out of the field chooses nothing, and Enter in it, back, does.
+    CcpRig r;
+    REQUIRE(r.ok);
+    start_ui(r, "uitpick");
+    CHECK_EQ(ui(r, 'o', BLK_DESK).substr(6), std::string("00"));
+    poll(r);
+    pick(r, 2); // UP_NEW on B:
+    CHECK_EQ(ui(r, 'f', P_FLD).substr(6), std::string("00"));
+    type_name(r, "new.txt");
+    poll(r);
+    const Place can = rect(r, P_CAN);
+    click(r, can.col + 2, can.row);
+    std::vector<Event> ev = poll(r);
+    for (const Event &e : poll(r))
+        ev.push_back(e);
+    expect(ev, {{UE_PICK, P_WIN, 0, 1}, {UE_MODAL, P_WIN, 0, 0}}, "a typed name, then Cancel");
+    CHECK_EQ(chosen(r, "pickC"), 0u);
+    pick(r, 2);
+    CHECK_EQ(ui(r, 'f', P_FLD).substr(6), std::string("00"));
+    type_name(r, "new.txt");
+    poll(r);
+    key(r, K_TAB);
+    ev = poll(r);
+    for (const Event &e : ev)
+        CHECK(e.code != UE_PICK);
+    CHECK_EQ(chosen(r, "pickC"), 0u);
+    CHECK(ui(r, 'g').substr(0, 2) != hex2(P_FLD)); // the focus left the field
+    key(r, K_TAB, L_SHIFT);
+    poll(r);
+    CHECK_EQ(ui(r, 'g').substr(0, 2), hex2(P_FLD)); // back in it
+    key(r, K_ENTER);
+    ev = poll(r);
+    CHECK(!ev.empty() && ev[0].code == UE_PICK && ev[0].value == 0);
+    CHECK_EQ(chosen(r, "pickC"), 1u);
+    CHECK_EQ(result(r, 0), std::string("2 0 NEW     TXT"));
+}
