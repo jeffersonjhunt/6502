@@ -3895,6 +3895,152 @@ OODOS 0.5; operations 7–10 and the card addresses since OODOS 0.9 (interface v
 OODOS's own: CP/M 3 has no function 83 (OODOS's range, 72 on). It is OOLIB's fourth service area
 ([hw/oolib.md](../../hw/oolib.md#the-plan)).
 
+#### Example
+
+[`docs/examples/dmmove.s`](../examples/dmmove.s), built and run from the CCP by `test_docs_examples`: `DM_MOVE` from
+an `EP_FILE` endpoint, the program's own file opened by [function 15](#bdos-15), to an `EP_RAM` one, its buffer's
+physical address from [function 73](#bdos-73). A file to RAM needs no lent buffer, so the block's last 4 bytes are
+0 and never read.
+
+<!-- listing: ../examples/dmmove.s -->
+```
+; DMMOVE: moves the first 16 bytes of its own file into memory by BDOS
+; function 83's DM_MOVE, from a file endpoint to a RAM one, prints them in
+; hex, then ends by the warm boot. The Programmer's Guide's example for
+; function 83. The 16 bytes are the program header (OH_LEN), so what it
+; prints is the same at every run.
+
+        .include "oodos.inc"
+
+        OODOS_HEADER
+
+        .zeropage
+i:      .res    1                       ; the byte being printed
+
+        .code
+start:  lda     $0250                   ; the drive it was loaded from, 1-16
+        sta     fcb
+        lda     #<fcb                   ; DMMOVE.COM opened
+        ldx     #>fcb
+        ldy     #F_OPEN
+        jsr     BDOS
+        cmp     #4
+        bcs     fail                    ; $FF: not there
+        lda     #<buf                   ; the buffer's physical address
+        sta     phys
+        lda     #>buf
+        sta     phys + 1
+        lda     #<phys
+        ldx     #>phys
+        ldy     #O_PHYSADDR
+        jsr     BDOS
+        lda     phys + 2                ; the paragraph x 16 + the offset,
+        asl     a                       ; into the endpoint's 3 bytes
+        asl     a
+        asl     a
+        asl     a
+        ora     phys
+        sta     dest
+        lda     phys + 3
+        asl     a
+        asl     a
+        asl     a
+        asl     a
+        sta     dest + 1
+        lda     phys + 2
+        lsr     a
+        lsr     a
+        lsr     a
+        lsr     a
+        ora     dest + 1
+        sta     dest + 1
+        lda     phys + 3
+        lsr     a
+        lsr     a
+        lsr     a
+        lsr     a
+        sta     dest + 2
+        lda     #<move                  ; the file's bytes to the buffer
+        ldx     #>move
+        ldy     #O_DMA
+        jsr     BDOS
+        cmp     #0
+        bne     fail                    ; 1: the file ended first; $FF: refused
+        lda     #<head
+        ldx     #>head
+        ldy     #C_WRITESTR
+        jsr     BDOS
+        lda     #0
+        sta     i
+@byte:  ldx     i
+        lda     buf,x
+        jsr     hex
+        lda     #' '
+        ldy     #C_WRITE
+        jsr     BDOS
+        inc     i
+        lda     i
+        cmp     #OH_LEN
+        bne     @byte
+        lda     #<crlf
+        ldx     #>crlf
+        ldy     #C_WRITESTR
+        jsr     BDOS
+        jmp     WBOOT
+fail:   lda     #<nomove
+        ldx     #>nomove
+        ldy     #C_WRITESTR
+        jsr     BDOS
+        jmp     WBOOT
+
+; A as two hex digits.
+hex:    pha
+        lsr     a
+        lsr     a
+        lsr     a
+        lsr     a
+        jsr     digit
+        pla
+        and     #$0F
+digit:  cmp     #10
+        bcc     @num
+        adc     #'A' - '0' - 10 - 1     ; (carry set)
+@num:   adc     #'0'
+        ldy     #C_WRITE
+        jmp     BDOS
+
+        .data
+fcb:    .byte   0, "DMMOVE  COM"        ; the drive, the name, the type
+        .res    24, 0                   ; the rest of the FCB: 36 bytes
+move:   .byte   DM_MOVE
+        .byte   OH_LEN, 0, 0            ; the length in bytes
+        .byte   EP_FILE                 ; from the file:
+        .word   fcb                     ;   its open FCB
+        .byte   0, 0, 0                 ;   from record 0
+        .byte   EP_RAM                  ; to RAM:
+dest:   .byte   0, 0, 0                 ;   the buffer's physical address
+        .byte   0, 0
+        .byte   0, 0, 0, 0              ; no lent buffer: a file to RAM needs none
+phys:   .res    4                       ; function 73's 4 bytes
+
+        .bss
+buf:    .res    OH_LEN
+
+        .rodata
+head:   .byte   "Its header: $"
+crlf:   .byte   13, 10, '$'
+nomove: .byte   "Not moved", 13, 10, '$'
+```
+
+At the prompt, with DMMOVE.COM on M: ([`dmmove.out`](../examples/dmmove.out)): the 16 bytes are its header
+([chapter 2](02-system-interface.md#the-program-header)), the magic number, the flags, the link page `$03`, the
+image's size, BSS, the zero page and no RSXs:
+
+<!-- listing: ../examples/dmmove.out -->
+```
+Its header: 4F 4F 44 1A 00 03 0D 01 10 00 00 01 00 00 00 00 
+```
+
 <a id="bdos-85"></a>
 ### 85 O_SERIAL: the serial card
 
