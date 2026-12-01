@@ -226,9 +226,9 @@ the same whichever block is in W3.
 - **Only in the program's own time:** never from a hook (function 80's frame and tick hooks, function 82's), and
   never from a routine OOUI calls back.
 - **Only while OOUI is open,** but for `ui_load`, `ui_open`, `ui_close`, `ui_poll`, `ui_info`, `ui_theme`,
-  `ui_suspend` and `ui_resume`, whose entries say what each does without a session (`ui_poll` returns `UE_NONE`,
-  `ui_resume` does nothing). The others work on the session's state, which isn't there before `ui_open` or after
-  `ui_close`.
+  `ui_suspend` and `ui_resume`, whose entries say what each does without a session (`ui_poll` returns `UE_NONE`
+  and touches nothing, `ui_resume` only clears the suspended mark). The others work on the session's state,
+  which isn't there before `ui_open` or after `ui_close`.
 - **No call blocks.** The message box and the picker are put up by one call and answered by an event from
   `ui_poll`, so a program that plays a stream or runs a game keeps its frame.
 - **BDOS calls inside OOUI:** `ui_load`'s (functions 15, 16, 32, 55, 57, 72, 73, and 83's `DM_LOAD`); `ui_open`'s
@@ -776,7 +776,8 @@ None.
 
 #### Exit
 
-- Without a session: A = `UE_NONE`, X = `UI_NONE`, Y = 0, carry clear; nothing else is done.
+- Without a session: A = `UE_NONE`, X = `UI_NONE`, Y = 0, carry clear; nothing else is read or written (`UI_EV`
+  is left as it was, and no event area is read).
 - A = the event (`UE_*`), X = its widget's handle (`UI_NONE` for none; a dialog's widget by its public handle,
   `$F0-$FD`), Y = what the event says it is (the key's HID usage for `UE_KEY`, the menu for `UE_MENU`, the queue
   entry's kind for `UE_RAW`; else 0).
@@ -948,7 +949,8 @@ expects OOUI's screen to be seen.
 
 #### Side effects
 
-- The widget is drawn again at the next paint. A refusal marks nothing.
+- The widget is drawn again at the next paint, when the word is taken. A refusal (`UX_SPRITE`) leaves the record
+  exactly as it was, `UF_DIRTY` included, as `ui_flags`'s refusal does.
 - A button's, a check box's or a radio button's new key letter (its `&`) takes effect.
 - A scroll bar's thumb that takes a new sprite: the old sprite goes out of sight, and the new one is placed at the
   next paint.
@@ -1167,7 +1169,8 @@ None.
 
 #### Refusals
 
-- `UX_HANDLE`: a handle that names no record (carry set, A `UX_HANDLE`, `UI_RECT` unchanged).
+- `UX_HANDLE`: a handle that names no record (carry set, A `UX_HANDLE` (5), `UI_RECT` unchanged). A widget that
+  doesn't show isn't refused: carry set and A = 0 tell the two apart.
 
 #### Side effects
 
@@ -1280,7 +1283,9 @@ None.
 
 #### Entry
 
-None. Without a session it does nothing (carry clear).
+None. Without a session it only clears the suspended mark (which `ui_suspend` sets without a session, and
+`ui_open` clears anyway), carry clear: no pointer is set, no card memory is touched, and the video card's registers
+stay as they were, so it is safe after `ui_close` and before `ui_open`.
 
 #### Exit
 
@@ -1573,9 +1578,10 @@ A program makes an FCB of an entry by putting +0 at the FCB's +0 and +2-12 at it
 | 3 | Add all (`UP_ALL`) | every file listed so far, as many as `UP_ROOM` holds; while the status still reads "Reading...", only those listed | closes; stays with `UP_STAY` |
 
 OK with nothing marked or selected does nothing. A name typed that isn't one file's (a wildcard, a delimiter, a name
-of more than 8 or a type of more than 3, or none) gives no answer: the status line says "Not a file name". Only
-Enter in the name field gives its name: the focus leaving the field after an edit (Tab, a click on Cancel or
-another button) answers nothing by itself.
+of more than 8 or a type of more than 3, or none) gives no answer: the status line says "Not a file name". With
+`UP_NEW`, only Enter in the name field (its change with `UV_KEYED` set and `UV_LIVE` clear) chooses the typed name.
+The focus leaving the field (Tab, or a click on Cancel, the extra button or the list) chooses nothing: Cancel then
+answers `UE_PICK` 1, and Enter back in the field still chooses the name.
 
 While the picker is up its own widgets' events are its own, but for `UE_KEY` (a key nothing took is the program's,
 X the picker's widget with the focus) and `UE_MODAL`. A message box put up meanwhile is drawn over it. "Add all"
