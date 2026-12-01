@@ -1,3 +1,17 @@
+> **This repository is archived. It has moved (2026-12-01).** OODOS 1.0 was the last release made here
+> (tag `oodos-1.0`, commit 836e0a05). The project is now four repositories:
+>
+> - **[ooe-6502](https://github.com/jeffersonjhunt/ooe-6502)**: the One Off Emulator for 6502: the emulator, its
+>   WebAssembly build and the web app (and, to come, a Mac client).
+> - **[oodos](https://github.com/jeffersonjhunt/oodos)**: One Off DOS: OODOS, OOLIB, OOUI, GW-BASIC and the
+>   Programmer's and User's Guides. OODOS 1.x is the OO-1's; OODOS 2.x develops there for the OO-2.
+> - **[oo-1](https://github.com/jeffersonjhunt/oo-1)**: the One Off One computer: its ROM BIOS, hardware designs and
+>   the Technical Reference.
+> - **[oo-2](https://github.com/jeffersonjhunt/oo-2)**: the One Off Two computer, the OO-1's successor.
+>
+> Each new repository keeps its part of this one's history. What stays only here: the Apple-1 and Ben Eater
+> machine sources (`apple1/`, `eater/`) and OODOS 1.0's integration test suites.
+
 6502 Playground
 ===========================================================
 
