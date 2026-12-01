@@ -7061,3 +7061,33 @@ TEST(b2_ui_resume_without_a_session_does_nothing)
     poll(r);
     CHECK_EQ(r.phys(lab("uptr")), 1);
 }
+
+TEST(b3_ui_poll_without_a_session_gives_ue_none)
+{
+    // Before ui_open and after ui_close: A UE_NONE, X UI_NONE, carry clear, and nothing written: UI_EV as it was
+    // (no event area read, no paint through a card bank OOUI hasn't got: both end by writing UI_EV). (The card
+    // isn't compared: the program prints its answer on the console.)
+    CcpRig r;
+    REQUIRE(r.ok);
+    start_ui(r);
+    const auto check = [&r](const char *when) {
+        const uint32_t ev = lab("UI_EV");
+        for (uint32_t i = 0; i < 16; ++i)
+            r.poke(ev + i, 0xA5);
+        std::string text;
+        const std::string got = ui(r, 'p', 0, 0, 0, &text);
+        if (got != "00 FF 00")
+            std::printf("  %s: %s\n", when, got.c_str());
+        CHECK_EQ(got, std::string("00 FF 00"));
+        CHECK(text.find("E ") == std::string::npos);
+        unsigned kept = 0;
+        for (uint32_t i = 0; i < 16; ++i)
+            kept += r.phys(ev + i) == 0xA5;
+        CHECK_EQ(kept, 16u);
+    };
+    check("before ui_open");
+    CHECK_EQ(ui(r, 'o', BLK_MAIN).substr(6), std::string("00"));
+    poll(r);
+    CHECK_EQ(ui(r, 'c').substr(6), std::string("00"));
+    check("after ui_close");
+}
