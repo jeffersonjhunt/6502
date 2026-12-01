@@ -6487,7 +6487,9 @@ from the spike's measured ratios: math 1.16, interpreter 1.27, text scanning 1.3
       `tools/check.sh changed main` all passed in 1,034 s, and `make -C docs check`. P7 5,533 free (TIMER's base,
       213 bytes); the rest as above.
     - **7g is complete** but for phase 5's switch of the committed demo card to `make_card.sh --gwbasic`'s (with the
-      User's Guide's demo card paragraph and `test_oodos_boot`'s demo card case).
+      User's Guide's demo card paragraph and `test_oodos_boot`'s demo card case). *Switched at OODOS 1.0 (phase 5,
+      [below](#oodos-10-the-interfaces-frozen)): GW-BASIC is always on the demo card, `--gwbasic` and C-R4's refusal
+      gone, and C-R1's case holds the committed card to the sources on every run.*
     - **TIMER's base** (C1's finding; the owner, 2026-11-30, "as recommended": it supersedes 7f's answer 7). Answer
       7's fraction was the ms counter's time since TIMER first saw the current second, so a difference of two TIMERs
       was off by up to a second whenever no TIMER ran across a second's turn: the pass's `PLAY "D"` "back at 1.000 s"
@@ -6606,6 +6608,40 @@ offsets up to `$BFFF` it names the CPU's own addresses: a PEEK of VARPTR's resul
   run (`DSRUN`) is linear, from segment × 16 + offset for its length (a recorded deviation: the 8086 wraps the
   offset in the segment), and is refused whole if it passes `$FFFFF`, meets bank 8, or has a 16 KB block 83 won't
   copy from (a 1-byte probe of each). USR under any segment but 0 is Illegal function call.
+
+## OODOS 1.0: the interfaces frozen ##
+
+**Built (2026-11-30), OODOS 1.0, function 72's BIOS interface 1.0; OOLIB interface 24, OOUI `UI_IFACE` 3 and the
+ROM BIOS 0.26 unchanged** (roadmap phase 5, `feat/oodos-1-0` from main `8b48ec3c`; the owner's answers Q1-Q8 to
+the phase's plan, "as recommended", 2026-11-30). Released to the site with R6.
+
+- **The version** (U1, `8597e2bd`): system.inc's `SYS_MAJOR` 1 and `SYS_MINOR` 0 (the banners print "1.0"),
+  sys.inc's `BIOS_MAJOR` 1 and `BIOS_MINOR` 0 (function 72's +2-3). OOLIB's interface stays 24 (the audit's Q15:
+  1.0 reports the last raise); its history line names the two name-only touches since the audit, which raise
+  nothing: oodos.inc's `BP_LOADDRV` and six graphics names moved from oolib.inc into lib/gx.inc. OOLDR refuses a
+  system of another major version, so a 1.0 OODOS.SYS on a 0.x card's BOOT.BIN is refused (a loader and its
+  system are a pair, not a program interface); test_oodos_boot's refusals are now majors 0 and 255.
+- **The freeze** (U2, `94ff5d86`): AGENTS.md carries [the wording above](#frozen-at-10-the-wording-for-agentsmd-phase-5),
+  dated 2026-11-30, in place of "free before 1.0". For the frozen interfaces the books are the reference and the
+  code is fixed to them; elsewhere the code is right (AGENTS.md, docs/README.md). The "revision 3 only / no
+  superseded hardware" rule ended at 1.0: revision 3 is the card 1.0 drives, a later one an addition behind
+  function 82.
+- **The demo card is the 1.0 card** (U3, `c102e8c1`; U4, `e184e24e`, the cards): `make_card.sh` always puts GW-BASIC,
+  LICENSE.TXT and `basic/`'s 13 programs on the demo card's A: (`--gwbasic` and C-R4's refusal gone).
+  `test_gwbasic_demos` boots the committed card as it is, and its C-R1 case holds the card's GW-BASIC files to the
+  build tree and `basic/` on every run; `test_oodos_boot`'s demo-card case lists them. README.TXT is longer than a
+  page, so the two tests that TYPE it take a key at "Press a key for more".
+- **The page** (U5 `6d08baff`, U6 `1295e13a`, U7 `2e3de6b5`): the key strip, F1-F10 and Ins under the screen on Display, not taking focus (so Shift,
+  Ctrl and Alt held on the real keyboard apply); on Display F6 is the USB keyboard's (GW-BASIC's soft key) and
+  Ctrl+F6 leaves the screen (F6 still does on Terminal). Settings, About: the three MIT notices (the OO-1's,
+  GW-BASIC's, Microsoft's, and the CPU core's, gianlucag/mos6502), each linking `licenses.txt`, which the page build
+  writes beside the page from the repository's notice files (with the screen font's CC BY-SA and minimp3's CC0).
+  An `@smoke` e2e case: the demo card, `GWBASIC`, `RUN "FIB"`, `SYSTEM`, read from the video card's memory.
+- **One measurement moved** (`9156cd0e`, the owner's approved change, 2026-11-30): the version raise shortens
+  the banner by a byte, OODOS's code shifts, and `test_gwbasic_stmts`' NEWSTT figure with no trap on reads 5.00
+  (5.01 before; GW-BASIC unchanged): its lower bound is 4.5, the upper 6 as it was.
+- **Left for after 1.0** (the plan's section 2, the owner's Q8): TBSUB's 8,182, the TL16C552A's `set_cpu_hz`, the
+  two header comments (ooe-6502, after the split); G46's measurement method; the SD card's word port (phase 7).
 
 ## OODOS 0.25: the interface audit before 1.0 ##
 
@@ -7543,6 +7579,10 @@ own, mapped only while they run. OOLIB's interface is 19: functions 51, 82 and 8
     the page needs a way round, such as a key strip;
   - the credits naming Microsoft's copyright and the MIT notice;
   - a smoke test: the card boots, `GWBASIC` starts, and a demo runs.
+- *Done at OODOS 1.0 (roadmap phase 5, [below](#oodos-10-the-interfaces-frozen)): the demo card carries GW-BASIC,
+  LICENSE.TXT and `basic/`'s 13 programs, each run by `test_gwbasic_demos`; the page's key strip sends F1-F10 and
+  Ins on Display (Home, End and Del every keyboard has); Settings, About names Microsoft's copyright and the MIT
+  notices, with licenses.txt; and an `@smoke` case runs GWBASIC, `RUN "FIB"` and SYSTEM.*
 - **Its timing:** GW-BASIC's speed in the WebUI is the emulator's (7.16 MHz when the host keeps up). The demos are
   chosen to look right at it.
 

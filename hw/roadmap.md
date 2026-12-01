@@ -40,9 +40,11 @@ A1-A4.*
 ## The standing rules this roadmap keeps
 
 - **No superseded hardware.** Until 1.0, no support or tests for a revision we have moved past; a replaced
-  revision's options, paths and tests go in the same build, named.
+  revision's options, paths and tests go in the same build, named. *Ended at 1.0 (the owner, 2026-11-30): a later
+  revision is supported as an addition behind the frozen interface.*
 - **No version gates before 1.0.** Versions are reported, never checked. Interfaces change freely before 1.0,
-  each change named, and only grow after it.
+  each change named, and only grow after it. *From 1.0 the freeze in AGENTS.md carries it: OODOS never refuses a
+  caller for its version, and every interface change is an addition with its version raised.*
 - **Tests guard real failures**; measurement tests are records; cycle pins are ceilings.
 - **Each campaign** follows the north bridge revision 3 pattern: a spec on a `docs/` branch, the owner's answers,
   numbered units with one commit each, one review round, the records, the release.
@@ -159,6 +161,12 @@ These overlap phase 3.
 - The credits.
 - The version, and AGENTS.md's declaration of stability.
 - The release.
+
+*Built 2026-11-30 on `feat/oodos-1-0` (the owner's answers Q1-Q8, "as recommended";
+[hw/oodos.md, "OODOS 1.0"](oodos.md#oodos-10-the-interfaces-frozen)): OODOS 1.0 and function 72's BIOS interface
+1.0 (OOLIB 24, `UI_IFACE` 3, ROM BIOS 0.26 unchanged); AGENTS.md's freeze, dated 2026-11-30; the demo card, with
+GW-BASIC and its programs, is the 1.0 card; the key strip (F1-F10 and Ins, on Display; Ctrl+F6 leaves the screen
+there); the credits and licenses.txt; the GW-BASIC smoke test. The release (R6) follows the merge.*
 
 ## The OO-AP track (A4): parallel, after phase 1
 
