@@ -42,8 +42,8 @@ bridge's, and always runs; `FC_T1` says the serial card's VIA is there, its time
 
 ### Interface versions
 
-**The current interface version is 24** (OODOS 0.25). Before OODOS 1.0 a program ships with the OODOS it was built
-for and checks no version: `FT_INFO` reports it. From OODOS 1.0 a program that uses an addition tests A against the
+**The current interface version is 24** (OODOS 0.25, unchanged at OODOS 1.0). Before OODOS 1.0 a program ships
+with the OODOS it was built for and checks no version: `FT_INFO` reports it. From OODOS 1.0 a program that uses an addition tests A against the
 version that brought it, `>=`, never `=`, or calls and takes the A = X = `$FF` of an operation OODOS doesn't have;
 OODOS refuses no program for its version ([chapter 2](02-system-interface.md#how-the-interface-grows)).
 

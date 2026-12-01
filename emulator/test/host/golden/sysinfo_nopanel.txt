@@ -4,7 +4,7 @@ SYSTEM
   CPU        W65C02S at 8.182 MHz
              #,###,### Hz by the clock chip, #,###,### Hz by the video frame
   ROM BIOS   0.26
-  OODOS      0.25, its BIOS 0.9; OOLIB interface 24
+  OODOS      1.0, its BIOS 1.0; OOLIB interface 24
   OOUI.BNK   none on A:
   MEMORY     1,024 KB fitted: 960 KB of RAM and the video card's 64 KB aperture
              for programs: a 47K TPA, 320 KB in banks 1-5 (320 KB free)
