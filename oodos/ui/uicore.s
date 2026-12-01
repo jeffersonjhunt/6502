@@ -1856,7 +1856,10 @@ ui_getfocus:
 ui_rect:
         jsr     ENTER
         jsr     CHKH
-        jmp     RECT
+        jsr     RECT
+        bcc     @r
+        lda     #0                      ; (1.0, B4) hidden: A 0, no error code
+@r:     rts
 
 ui_info:
         lda     #UI_COLS

@@ -7091,3 +7091,17 @@ TEST(b3_ui_poll_without_a_session_gives_ue_none)
     CHECK_EQ(ui(r, 'c').substr(6), std::string("00"));
     check("after ui_close");
 }
+
+TEST(b4_ui_rect_on_a_hidden_widget_gives_a_0)
+{
+    // Carry set and A 0 (not 1, UX_VERSION's number); a bad handle still UX_HANDLE; a shown one carry clear.
+    CcpRig r;
+    REQUIRE(r.ok);
+    open_main(r);
+    poll(r);
+    CHECK_EQ(ac(ui(r, 'Q', W_OVER)), std::string("0001"));
+    CHECK_EQ(ac(ui(r, 'Q', M_FILE)), std::string("0001"));
+    CHECK_EQ(ac(ui(r, 'Q', 0xE0)), std::string("0501")); // UX_HANDLE
+    CHECK_EQ(ui(r, 'Q', B_OK).substr(6), std::string("00"));
+    expect_place(r, W_OVER, {20, 19, 34, 8, true}); // UI_RECT as before: where it would be
+}

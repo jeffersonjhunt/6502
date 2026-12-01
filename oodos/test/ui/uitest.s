@@ -580,6 +580,7 @@ cmds:   CMD     'o', c_open
         CMD     'f', ui_focus
         CMD     'g', ui_getfocus
         CMD     'r', c_rect
+        CMD     'Q', ui_rect            ; (1.0, B4) A as ui_rect leaves it
         CMD     'v', c_setv
         CMD     'V', c_getv
         CMD     'F', c_flags
