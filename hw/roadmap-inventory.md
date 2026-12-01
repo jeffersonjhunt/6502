@@ -11,18 +11,19 @@ Fields: **what** / **status** / **deps** (needs -> ; <- needed by) / **size** (S
 Note: this is the 2026-11-27 baseline, brought up to date for phase 1 (docs/plan-unify) where an entry changed;
 [roadmap.md](roadmap.md) is the plan, and overrides an entry here where they differ.
 
-Note: AGENTS.md on disk (line 67) says interfaces are **free before 1.0, then only grow**. The older wording ("only
-grow until 1.0") is gone.
+Note: AGENTS.md said interfaces were **free before 1.0, then only grow** (the older wording, "only grow until 1.0",
+went first). *Replaced at 1.0 by the freeze (AGENTS.md, "OODOS 1.0's interfaces are stable", 2026-11-30).*
 
 ---
 
 ## OODOS (14)
 
-**O1. OODOS 1.0 itself.** Raise the version and declare the program interfaces stable (BDOS, OOLIB, FARCALL and
-common memory's table, the BIOS jump table, UI_IFACE). Status: built 2026-11-30 on `feat/oodos-1-0` (OODOS 1.0,
+**O1. OODOS 1.0 itself.** Raise the version and declare the program interfaces stable (BDOS, OOLIB, ~~FARCALL and
+common memory's table, the BIOS jump table~~ (dropped by the freeze, F11: FARCALL is function 72's +8-9, the table at
+`$F800` OODOS's; the freeze covers function 50's BIOS numbers instead), UI_IFACE). Status: built 2026-11-30 on `feat/oodos-1-0` (OODOS 1.0,
 BIOS interface 1.0; AGENTS.md's freeze, which leaves FARCALL's table and the BIOS jump table out: F11). Deps: -> G1-G5, O2, O11, R4 (7g says 1.0
 comes "once the questions left open for 1.0 are settled or left out"); <- R6, every after-1.0 item (grow-only from
-then). Size: S (the bump), after its deps. Where: hw/oodos.md:6178-6184, :7937-7940; AGENTS.md:67-75;
+then). Size: S (the bump), after its deps. Where: hw/oodos.md:6178-6184, :7937-7940; AGENTS.md's freeze bullet;
 memory api-stability.md, sound-device.md. 1.0: is the gate.
 
 **O2. An interface audit before the freeze.** Walk every BDOS function, function 80-85 operation, FARCALL/common
