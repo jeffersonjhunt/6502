@@ -786,7 +786,7 @@ One call, one event. In this order, the first that gives an event ends the call:
    scroll bar's last when `ui_hide` let it go).
 2. The pointer, if it has moved: a drag goes on (`UE_CHANGE` with `UV_LIVE`, a canvas's `UC_MOVE`), and the widget
    under it is found again (`US_HOT`).
-3. The event area's queue: one entry taken, `EV_QTAIL` moved on. A key goes where keys go (below), the left
+3. The event area's queue: one entry taken, `EV_QTAIL` moved on. A key goes where [keys go](#keys-and-the-mouse), the left
    button presses and releases, the wheel goes to what is under the pointer. A key's release, a modifier key
    alone, and the other mouse buttons are taken and give nothing; an entry OOUI doesn't use (a controller, a
    device plugged in or out, the sound card's) is `UE_RAW`, its 8 bytes in `UI_RAW`. A mouse plugged in gets the
