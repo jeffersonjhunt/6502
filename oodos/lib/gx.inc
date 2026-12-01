@@ -32,6 +32,11 @@ WIN1H           = $C6A1                ; and its WIN1H, A20-A23 for W1 (B7):
 ; gxmem.s's, which every module takes
 .globalzp GXP, GXQ, GXT
 .global GXDMA, GXB, GXPHYS, GXCPU, GXTSB, GXGO, GXTAKE, GX_AREA, GX_OK
+; the modules' shared state, not the interface (the owner, 2026-11-30: out of oolib.inc, the names
+; kept, since the emulator's tests read GX_PAL and GX_UNITS by label): gxmem.s's W1 map, card
+; memory's units taken and the card's room; gxpal.s's palette shadow and its card page; gxspr.s's
+; sprite table's card page (its shadow, GX_SPR, is oolib.inc's)
+.global GX_W1MAP, GX_UNITS, GX_VUNITS, GX_PALU, GX_PAL, GX_SPRU
 GX_EV_VBGO      = 12                   ; oodos.inc's EV_VBGO
 
 .endif

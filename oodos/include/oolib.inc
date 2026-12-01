@@ -220,7 +220,7 @@ SE_LOAD         = 13                   ; the file's load or its play refused (th
 .global GX_BMP, GX_PLOT, GX_POINT, GX_LINE, GX_RECT, GX_FRECT, GX_CIRCLE, GX_FLOOD, GX_BCOPY, GX_FLIP
 .global GX_FONT, GX_TEXT, GX_ASSET
 .global GX_X, GX_Y, GX_X2, GX_Y2, GX_DX, GX_DY, GX_R, GX_FG, GX_BG, GX_OPAQUE, GX_FGH, GX_BGH
-.global GX_W1MAP, GX_UNITS, GX_VUNITS, GX_HDR, GX_STAGE, GX_PALU, GX_SPRU, GX_PAL, GX_SPR
+.global GX_HDR, GX_STAGE, GX_SPR
 
 GB_256          = 0                    ; GX_BMP: bitmap 256 (256 x 240, 8 bits a pixel, 256 bytes a row)
 GB_512          = 1                    ;   bitmap 512 (512 x 480, 4 bits, 256 bytes a row)
@@ -241,7 +241,7 @@ GE_BOUNDS       = 8                    ; GX_BCOPY: a rectangle that leaves the b
 
 ; The asset file's header (GX_HDR, record 0) and its parts.
 AH_MAGIC        = 0                    ; 'O', 'G', 'X'
-AH_FORMAT       = 3                    ; 3
+AH_FORMAT       = 3                    ; the format: ASSET_FORMAT (4)
 AH_PARTS        = 4                    ; 1-7
 AH_LEN          = 16                   ; the header; the parts follow, AP_LEN each
 AP_TYPE         = 0                    ; AT_*
@@ -434,7 +434,7 @@ PBL_LEN         = 10
 .global MU_INIT, MU_QUIT, MU_NOTE, MU_TONE, MU_INSTR, MU_STOP, MU_PAUSE, MU_RESUME, MU_MARK, MU_VOLUME
 .global MU_EVENT, MU_COUNT, MU_BLOCK, MU_THRESH
 
-PE_FULL         = 5                    ; the card's 8 music blocks are all playing or queued
+PE_FULL         = 5                    ; all 32 of the card's music slots playing or queued
 MU_ALL          = $FF                  ; every voice (MU_STOP), both SIDs (MU_VOLUME)
 MU_REST         = $FF                  ; MU_NOTE's +1: a rest
 MU_NLEN         = 7

@@ -69,6 +69,39 @@ ends any way leaks nothing; nothing allocated survives into the next program.
 To use a block, a program reads and writes it through the DMA segment (51) or BIOS function 50's MOVE, or calls code
 in it with FARCALL (below).
 
+## A program that takes many blocks
+
+The 20 blocks are the running program's, and whatever runs inside it shares them: an overlay it loads
+([function 59](07-function-reference.md#bdos-59)), a library that allocates blocks of its own, a routine it calls
+from its data, an RSX. OODOS keeps no owner for a block, only whether it is allocated, and the warm boot frees them
+all, an RSX's too, whatever its remove flag says.
+
+Some programs take many of them:
+
+- **GW-BASIC** takes eight, a block for each of its far-called parts, by [function 55](07-function-reference.md#bdos-55)
+  at its start (`No memory for GW-BASIC's blocks` if it can't have them). With a DMA controller it also makes bank
+  8, `$80000–$8FFFF`, its RAM (OOLIB's `GX_BANK8`, function 83's `DM_BANK8`), where it stages BLOAD's and BSAVE's runs
+  to and from its screen. That leaves twelve blocks, fewer if anything else has taken some
+  ([the User's Guide, chapter 7](../oodos-users-guide/07-gwbasic.md#starting-gw-basic)).
+- **A program that uses OOUI** takes 1 to 4 more for `OOUI.BNK` (3 for the bank built today), by function 55 at
+  `ui_load`, until the warm boot ([chapter 9](09-user-interface.md#blocks-card-memory-and-sprites)).
+
+So code that runs inside another program, a routine called by GW-BASIC's CALL or USR, an overlay or an RSX:
+
+- **allocates what it can get:** [function 53](07-function-reference.md#bdos-53), `MC_MAX`, asks for the most it
+  could use and allocates the largest free run up to that; function 55 asks for an exact length. Either may answer
+  A = `$FF`, X = 0, nothing free: the code takes that as its own refusal (its own error, or doing without), not as
+  its host's.
+- **frees only what it allocated**, by [function 57](07-function-reference.md#bdos-57) with that allocation's base;
+  never by function 58, or 57 with M_EXT `$FF`, which free its host's blocks too.
+- **knows that what it keeps stays taken** until its host ends, whatever it is: GW-BASIC doesn't free a CALLed
+  routine's blocks at its next RUN or CLEAR.
+
+Banks 9–B, blocks 36–47, aren't handed out by functions 53–58 at all. They are the running program's RAM by
+convention, so code inside another program shares them with it: GW-BASIC's PEEK, POKE, BLOAD and BSAVE reach them by
+their address, and OOLIB stages its asset loads in `$BF000–$BFFFF` unless the program moves `GX_STAGE`. Bank 8, once
+the host has called `GX_BANK8`, is the same: GW-BASIC's.
+
 ## OODOS's own functions: 72-74
 
 Functions from 72 are OODOS's own, a range no Digital Research system uses
@@ -257,6 +290,36 @@ card, OODOS has no console screen and the card operations are refused. For a pro
   read through a DMA segment, may touch `$80000–$83FFF` or `$88000–$8FFFF`, the windows of OODOS's slots; after
   `DM_BANK8` bank 8 is the program's RAM and these are allowed. No card destination may leave the program's
   part. The card operations need the DMA controller.
+
+[`oodos/include/vmem.inc`](../../oodos/include/vmem.inc), which `oolib.inc` includes, names card memory's parts
+and units and the windows that show it:
+
+| Name | Value | What |
+|---|---|---|
+| `VM_OODOS` | `$000000` | OODOS's part of card memory starts |
+| `VM_PALETTE` | `$000000` | the console's palette, 512 bytes |
+| `VM_FONT` | `$000400` | the console's font, 4 KB: 256 characters of 16 bytes |
+| `VM_TEXT` | `$002000` | the console's 80 × 30 text, a character and an attribute a cell |
+| `VM_CONSOLE_END` | `$003400` | past the console's units 0–12 (the rest to `VM_PROG` is kept for OODOS) |
+| `VM_PROG` | `$040000` | the program's part starts, handed out by OOLIB |
+| `VM_PROG_END` | `$1C0000` | past the program's part |
+| `VM_APPLE` | `$1C0000` | Apple II mode's part starts, never a program's |
+| `VM_APPLE_END` | `$200000` | past it: the end of a 2 MB card |
+| `VM_PAGE` | 256 | a card page, the unit the card's base registers count in |
+| `VM_BANK` | `$4000` | a card bank, 16 KB: what an aperture slot shows |
+| `VM_UNIT` | 1,024 | OOLIB's allocation grain: four card pages |
+| `VM_PROG_PAGE` | `$0400` | the program's first card page |
+| `VM_PROG_PAGES` | 6,144 | the program's card pages |
+| `VM_PROG_BANK` | 16 | the program's first card bank (its banks are 16–111) |
+| `VM_PROG_BANKS` | 96 | the program's card banks |
+| `VM_UNITS` | 1,536 | the program's allocation units: `GX_VALLOC`'s map has a bit each |
+| `VM_SLOT` | 1 | the aperture slot OOLIB maps, `SLOT1` |
+| `VM_SLOT_BLOCK` | 33 | its window's block while AP8 is set: physical `$84000–$87FFF` |
+| `VM_SLOT_CPU` | `$4000` | where W1 shows it to the CPU |
+| `VM_APERTURE` | `$80000` | the aperture while AP8 is set: slot n's window at `$80000` + n × `$4000` |
+| `VM_APER_E0` | `$E00000` | the aperture's own address (since OODOS 0.11, B7) |
+| `VM_SLOT_H` | `$0E` | the WINnH value that reaches it: slot n's window is WINnH `$0E` with block n |
+| `VM_SLOT_W1` | 1 | so slot 1's in W1, after `DM_BANK8`, is WIN1H `$0E` (`VM_SLOT_H`) with block 1 (`$E04000`) |
 
 ## The lent buffer
 

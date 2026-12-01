@@ -131,20 +131,20 @@ handles the functions it is written for and passes the rest on. The design recor
 [`cfg/rsx.cfg`](../../oodos/cfg/rsx.cfg): three links, as for a `.PRL`, the `RSXHDR` segment first in the image.
 Its zero page, if any, is at most 16 bytes; the loader moves it into what is free of `$F0-$FF`.
 
-**The prefix.** The image starts with 27 bytes that `RSX_PREFIX name, entry, remove{, nonbank}` in
-[`oodos.inc`](../../oodos/include/oodos.inc) writes. The offsets are CP/M 3's:
+**The prefix.** The image starts with 27 bytes (`RSX_PREFIX_LEN`) that `RSX_PREFIX name, entry, remove{, nonbank}`
+in [`oodos.inc`](../../oodos/include/oodos.inc) writes. The offsets are CP/M 3's, and oodos.inc names them:
 
-| Offset | Size | What | Who sets it |
-|---|---|---|---|
-| 0 | 6 | the serial number (function 107's) | the loader |
-| 6 | 3 | `JMP` to the RSX's code: where every call arrives | the RSX |
-| 9 | 3 | `JMP` to the next RSX, or the BDOS | the loader |
-| 12 | 2 | the address of the `JMP` that leads here: `$0203` for the first in the chain, else the offset 9 of the RSX before it | the loader |
-| 14 | 1 | the remove flag: `$FF`, take it out at the next warm boot | the RSX |
-| 15 | 1 | the non-banked flag: `$FF`, load it only in a non-banked system, so never on OODOS | the RSX |
-| 16 | 8 | the name, space padded | the RSX |
-| 24 | 1 | the loader flag: the loader writes 0 | the loader |
-| 25 | 2 | reserved | |
+| Offset | Size | oodos.inc | What | Who sets it |
+|---|---|---|---|---|
+| 0 | 6 | `RSX_SERIAL` | the serial number (function 107's) | the loader |
+| 6 | 3 | `RSX_START` | `JMP` to the RSX's code: where every call arrives | the RSX |
+| 9 | 3 | `RSX_NEXT` | `JMP` to the next RSX, or the BDOS | the loader |
+| 12 | 2 | `RSX_PREV` | the address of the `JMP` that leads here: `$0203` for the first in the chain, else the offset 9 of the RSX before it | the loader |
+| 14 | 1 | `RSX_REMOVE` | the remove flag: `$FF`, take it out at the next warm boot | the RSX |
+| 15 | 1 | `RSX_NONBANK` | the non-banked flag: `$FF`, load it only in a non-banked system, so never on OODOS | the RSX |
+| 16 | 8 | `RSX_NAME` | the name, space padded | the RSX |
+| 24 | 1 | `RSX_LOADER` | the loader flag: the loader writes 0 | the loader |
+| 25 | 2 | | reserved | |
 
 mkprl.py refuses an RSX without the prefix. **The remove flag is the RSX's own:** one that serves a single program
 has `$FF` in its file and goes at the warm boot after that program; one that must stay has 0, and sets `$FF` itself
@@ -158,15 +158,15 @@ and segment, the user, the error mode, the multi-sector count.
 
 **Attaching.** GENCOM ([the User's Guide](../oodos-users-guide/05-utilities.md#util-gencom)), and
 [`oodos/tools/gencom.py`](../../oodos/tools/gencom.py) for the build, which writes the same bytes, add RSXs to a
-`.COM`: after the image's last record comes a table of 16-byte entries, then each RSX file whole, on its records;
-header bytes 12 and 14 give the count and the table's record. An entry:
+`.COM`: after the image's last record comes a table of 16-byte entries (`RT_LEN`), then each RSX file whole, on its
+records; header bytes 12 and 14 (`OH_RSXCOUNT`, `OH_RSXREC`) give the count and the table's record. An entry:
 
-| Offset | Size | What |
-|---|---|---|
-| 0 | 2 | the record the RSX's file starts at; for an SCB entry, the SCB offset, then the value |
-| 2 | 1 | flags: bit 0 load only in a non-banked system (passed over); bit 1 an SCB entry, not an RSX (ours); the others 0, or the loader refuses the program |
-| 3 | 8 | the name, space padded (the RSX file's) |
-| 11 | 5 | reserved, 0 |
+| Offset | Size | oodos.inc | What |
+|---|---|---|---|
+| 0 | 2 | `RT_REC` | the record the RSX's file starts at; for an SCB entry, +0 the SCB offset (`RT_SCBOFF`) and +1 the value (`RT_SCBVAL`) |
+| 2 | 1 | `RT_FLAGS` | flags: bit 0 (`RT_NONBANK`, `$01`) load only in a non-banked system (passed over); bit 1 (`RT_SCB`, `$02`) an SCB entry, not an RSX (ours); the others 0, or the loader refuses the program |
+| 3 | 8 | `RT_NAME` | the name, space padded (the RSX file's) |
+| 11 | 5 | | reserved, 0 |
 
 At most 15 entries, RSXs and SCB entries together. A `.COM` whose image is empty, with RSXs attached, loads them
 and runs nothing: they stay for the next program, which can call them, even if their remove flag is `$FF`, and go
@@ -192,16 +192,23 @@ after the program it served.
 
 **Calling one.** [Function 60](07-function-reference.md#bdos-60) passes a parameter block down the chain: a function
 byte, a count of words, the words. An RSX takes the blocks whose function byte is its own. 0-127 are programs'
-RSXs', 128-255 OODOS's: GET's RSX takes `$80` (GET.COM's file) and `$81` (GET CONSOLE), PUT's `$90` (PUT.COM's
-file), `$91` (PUT ... TO CONSOLE or PRINTER), `$92` (is a PUT of the kind writing to a file?) and `$93` (PUT.COM is
-running: a PUT waiting for the next command waits for the one after, so a PUT command isn't the command it puts),
-SUBMIT's `$A0`
-(SUBMIT.COM's file) and `$A1` (is a SUBMIT running? 0 when one is);
-[`oodos.inc`](../../oodos/include/oodos.inc) names them `RXF_*`.
+RSXs', 128-255 OODOS's, which [`oodos.inc`](../../oodos/include/oodos.inc) names:
 
-**What the CCP is doing.** The SCB's `$19` (ours, [appendix C](appendix-c-scb.md)): bit 7 set while the CCP runs,
-clear while a program does; bit 6 set while a command runs, from its start to its end (a built-in's too), clear at
-the prompt; bits 0-5 count the commands the CCP starts. The CCP writes it by function 49 through `$0203`, so an
+| Function byte | oodos.inc | Whose | What |
+|---|---|---|---|
+| `$80` | `RXF_GETFILE` | GET's RSX | GET.COM's input file |
+| `$81` | `RXF_GETSTOP` | GET's RSX | GET CONSOLE: the newest active GET ends |
+| `$90` | `RXF_PUTFILE` | PUT's RSX | PUT.COM's output file |
+| `$91` | `RXF_PUTSTOP` | PUT's RSX | PUT ... TO CONSOLE or PRINTER: the active PUT of the kind ends |
+| `$92` | `RXF_PUTASK` | PUT's RSX | is a PUT of the kind writing to a file? |
+| `$93` | `RXF_PUTCMD` | PUT's RSX | PUT.COM is running: a PUT waiting for the next command waits for the one after, so a PUT command isn't the command it puts |
+| `$A0` | `RXF_SUBFILE` | SUBMIT's RSX | SUBMIT.COM's temporary file |
+| `$A1` | `RXF_SUBASK` | SUBMIT's RSX | is a SUBMIT running, its RSX serving a file? A = 0 when one is |
+
+**What the CCP is doing.** The SCB's `$19` (`SCB_CCPST`, ours, [appendix C](appendix-c-scb.md)): bit 7 (`RX_CCP`,
+`$80`) set while the CCP runs, clear while a program does; bit 6 (`RX_CMD`, `$40`) set while a command runs, from its
+start to its end (a built-in's too), clear at the prompt; bits 0-5 (`RX_COUNT`, `$3F`) count the commands the CCP
+starts. The CCP writes it by function 49 through `$0203`, so an
 RSX that redirects the console sees each change on its way down the chain and knows where the next command starts
 and ends, as GET's and PUT's do; on the way to the prompt the CCP writes it once more with bit 6 still clear, which
 is where SUBMIT's RSX skips the `<` lines a command line left. Bits 6 and 7 are the CCP's: a program that writes

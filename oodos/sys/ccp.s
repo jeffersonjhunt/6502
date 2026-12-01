@@ -80,7 +80,6 @@ TAB             = $09
 LF              = $0A
 CR              = $0D
 CTLZ            = $1A
-BP_LOADDRV      = $0250                ; CP/M 3's 0050H: the drive it came from
 BP_PW1          = $0251                ; the first specification's password: address, length
 TAILSTR         = BP_DMA + 1           ; the tail's characters, as 152 reads them
 DISPLAY_FLAG    = $80                  ; SCB $18: SETDEF's [DISPLAY] (ours)

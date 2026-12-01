@@ -150,7 +150,7 @@ area:   .res    EV_LEN
 
 | Offset | Name | What |
 |---|---|---|
-| +0 | `EV_LAYOUT` | the layout OODOS writes: 1 |
+| +0 | `EV_LAYOUT` | the layout OODOS writes: 1 (`EV_LAYOUT1`) |
 | +1 | `EV_CLOCKS` | the clocks that run (`FC_FRAME`, `FC_MS`) |
 | +2 | `EV_SIZE` | the size the program gave |
 | +3 | | reserved, 0 |
@@ -224,7 +224,7 @@ flags, and puts back the windows and the stack it found.
 
 ## Input
 
-An event area of 144 bytes or more (`EV_LEN2`) is **layout 2**: the clocks as layout 1 has them, then the input.
+An event area of 144 bytes or more (`EV_LEN2`) is **layout 2** (`EV_LAYOUT` 2, `EV_LAYOUT2`): the clocks as layout 1 has them, then the input.
 While it is open OODOS takes the USB card's interrupt, samples the joysticks at every tick and reads the paddles
 every frame, and keeps all of it in the area:
 
@@ -319,7 +319,7 @@ the mode.
 
 ### The controllers
 
-Four **controllers**, 4 bytes each from +40, so a game asks for controller 1 and works with whatever is plugged in:
+Four **controllers**, 4 bytes each (`EC_LEN`) from +40, so a game asks for controller 1 and works with whatever is plugged in:
 
 | Offset | Name | What |
 |---|---|---|
@@ -506,6 +506,42 @@ memory (a `.COM`'s blocks 0–2 are). PSID and RSID files both play. The chips' 
 program's to choose: a tune written for the other plays on the chips fitted, and IDENTIFY says which they are.
 PLAYSID ([the User's Guide](../oodos-users-guide/05-utilities.md#util-playsid)) is a program on it.
 
+`SID_PARSE` takes A/X the file's first byte and its length in `SID_LEN`, which the program sets first. It reads the
+header and fills the fields; each is a word, low byte first, but `SID_VERSION` and `SID_CTRL`, a byte each:
+
+| Field | What |
+|---|---|
+| `SID_LEN` | the file's length: the program's, set before `SID_PARSE` |
+| `SID_VERSION` | the header's version, 1–4 |
+| `SID_LOAD` | where the code loads in the C64's memory: the header's address, or the data's first two bytes when the header says 0 |
+| `SID_INIT` | the init routine's address; the load address when the header says 0 |
+| `SID_PLAYA` | the play routine's address; 0: the tune installs its own interrupt handler |
+| `SID_SONGS` | the songs, 1–256 |
+| `SID_START` | the start song, 1-based; a header's 0, or a song past the last, is 1 |
+| `SID_FLAGS` | the header's flags (version 2 on; 0 for version 1): bit 0 a Compute! MUS file, bits 2–3 the clock |
+| `SID_NAME`, `SID_AUTHOR` | the addresses, in the file, of its name and its author, 32 bytes each |
+| `SID_DATA` | the address, in the file, of the C64 code: after the load address when the data starts with one |
+| `SID_DLEN` | the code's length, from `SID_DATA` to the file's end |
+| `SID_SONG` | `SID_PLAN`'s song, 1-based (1–256) |
+| `SID_CTRL` | `SID_PLAN`'s: bit 0 set when `SID_FLAGS`' clock is NTSC (bits 2–3 `10`), the clock `SID_NOTE` takes |
+
+Each routine but `SID_STOP` returns carry clear, or carry set and A an error:
+
+| A | Name | Meaning |
+|---|---|---|
+| 1 | `SE_NOTSID` | `SID_PARSE`: shorter than a header (`$76` bytes), or no PSID or RSID at its start |
+| 2 | | unassigned |
+| 3 | `SE_VERSION` | `SID_PARSE`: a version other than 1–4 |
+| 4 | `SE_OFFSET` | `SID_PARSE`: the data's offset isn't its version's (`$76` for 1, `$7C` after), or the file is too short to hold the data's start |
+| 5 | `SE_NOCODE` | `SID_PARSE`: no code after the header |
+| 6 | `SE_PASTEND` | `SID_PARSE`: the code runs past `$FFFF` |
+| 7 | `SE_SONGS` | `SID_PARSE`: a song count of 0 or over 256 |
+| 8 | `SE_SONG` | `SID_PLAN`: no such song (256 only as the file's start song: the card names a song in a byte) |
+| 9 | `SE_MUS` | `SID_PLAN`: a Compute! MUS file, which needs a player of its own |
+| 10, 11 | | unassigned |
+| 12 | `SE_CLAIM` | `SID_PLAY`: the tune player claimed already, or no sound card OODOS drives |
+| 13 | `SE_LOAD` | `SID_PLAY`: the card refused the load or the play (its check of the header among them); the tune is stopped and the claim given back |
+
 ### The stream
 
 `SN_STREAM` starts a stream: +1 the codec (0 raw PCM, 1 MP3; any other the card refuses, PARAM), +2–3 the rate and +4 the format (raw PCM's: bit 0
@@ -658,9 +694,9 @@ before its stream starts. Two modules, so a program that only draws a meter does
 - `PB_EQON`: A 0 turns the EQ off (the sound passes bit for bit), anything else on. The gains are kept.
 - `PB_EQALL`: A/X 11 bytes, the preamp's gain and then the ten bands', for a stream's start. Every gain is checked
   before any is written.
-- `PB_VIS`: A/X a buffer, Y a length, 1–98 (0 means 98). The card takes a snapshot, and its first Y bytes are
-  copied in: +0–31 the spectrum's bands, +32–33 the VU pair (both 0–255 for −60 to 0 dBFS), +34–97 the last 64
-  samples (`$80` is zero). A meter takes 34.
+- `PB_VIS`: A/X a buffer, Y a length, 1–98 (0 means 98: `PB_VIS_LEN`, the vis page's bytes). The card takes a
+  snapshot, and its first Y bytes are copied in: +0–31 the spectrum's bands, +32–33 (`PB_VIS_VU`) the VU pair (both
+  0–255 for −60 to 0 dBFS), +34–97 (`PB_VIS_WAVE`) the last 64 samples (`$80` is zero). A meter takes 34.
 
 Each returns carry clear and A = 0, or carry set with nothing written and A = `PE_NOCARD` (no card OODOS drives) or
 `PE_RANGE` (a band past 10, a gain past ±24, a length past 98). The warm boot turns the EQ off with every gain 0
@@ -672,13 +708,24 @@ The linked library reads what the SIDs are doing, for a display: the card keeps 
 written, by a tune, music or an effect, and `SN_SIDREGS` copies them out. The library only reads. Three modules,
 `oodos/lib/sidv.s`, `sidnote.s` and `sidenv.s`, so a program links the ones it calls.
 
-- `SID_VOICES`: A/X a block of 50 bytes (`SID_BLOCK`), SID A's 25 registers (`$00`–`$18`) and then SID B's. Voice
-  v, 0–5 (A's three, then B's), has 7 bytes from `SID_VOFF`'s byte v: +0–1 the frequency, +2–3 the pulse width, +4
-  the control (bits 7–4 noise, pulse, saw, triangle; bit 0 the gate), +5 attack and decay, +6 sustain and release.
-  A SID's +21–24 are its filter's cutoff, resonance and routing, and its mode and volume.
+- `SID_VOICES`: A/X a block of 50 bytes (`SID_BLOCK`), SID A's 25 registers (`SID_REGS`, `$00`–`$18`) and then
+  SID B's. Voice v, 0–5 (A's three, then B's: `SID_NVOICES`, 6), has 7 bytes from `SID_VOFF`'s byte v (0, 7, 14, 25,
+  32, 39), and each SID its filter and volume, at these offsets:
+
+  | Offset | Name | What |
+  |---|---|---|
+  | voice +0–1 | `SID_V_FREQ` | the frequency |
+  | voice +2–3 | `SID_V_PW` | the pulse width |
+  | voice +4 | `SID_V_CTRL` | the control: bits 7–4 noise, pulse, saw, triangle; bit 0 the gate |
+  | voice +5 | `SID_V_AD` | attack and decay |
+  | voice +6 | `SID_V_SR` | sustain and release |
+  | SID +21–22 | `SID_F_CUTOFF` | the filter's cutoff |
+  | SID +23 | `SID_F_RES` | the filter's resonance and routing |
+  | SID +24 | `SID_F_MODEVOL` | the filter's mode and the volume |
+
 - `SID_NOTE`: A/X a voice's frequency, Y the clock (`SID_CTRL`'s bit 0, NTSC): A = the nearest note, 0 (C-0) to 95
-  (B-7; A-4, 440 Hz, is 57), or `SID_NONE` (`$FF`) for a frequency of 0. Noise has no note: test the control's bit 7
-  first.
+  (B-7; A-4, 440 Hz, is 57: `SID_NOTES`, 96, in all), or `SID_NONE` (`$FF`) for a frequency of 0. Noise has no note:
+  test the control's bit 7 first.
 - `SID_ENV0`, then `SID_ENV` once a frame with the frame's `SID_VOICES` block: `SID_LVL` has the six voices' levels,
   0–255, moved as the chip would move them from the gate and the ADSR. It is an estimate for a meter, a frame's step a
   call: a frame missed isn't made up. `PB_LEVELS` has the card's own measure. Call `SID_ENV0` for a new tune or song.
@@ -700,13 +747,14 @@ starts the part itself (`SID_PLAY`, `SN_STREAM`, `MU_*`) and then calls `PB_BEGI
   didn't pause it. A resume refused because the part was stopped meanwhile leaves it no longer paused.
 - `PB_VOLUME`: A the level (255 unity), X the balance (0 left, 128 the centre, 255 right). At the centre both sides
   get the level; away from it the far side falls in a straight line to 0 at the end, then `SN_VOLUME`.
-- `PB_STATUS`: A/X a block of 7 bytes (`PBS_LEN`): +0 the state, +1–4 the milliseconds played with paused time left
-  out, +5–6 a stream's underruns. The states (`PS_*`): 0 stopped, 1 starting, 2 playing, 3 paused, 4 stalled, 5
-  ended, 6 an error. A tune's and music's come from the card's own status and count, a tune's stall and jam
+- `PB_STATUS`: A/X a block of 7 bytes (`PBS_LEN`): +0 the state (`PBS_STATE`), +1–4 the milliseconds played with
+  paused time left out (`PBS_MS`), +5–6 a stream's underruns (`PBS_UNDER`). The states: `PS_STOPPED` 0,
+  `PS_STARTING` 1 (begun, nothing heard yet), `PS_PLAYING` 2, `PS_PAUSED` 3, `PS_STALLED` 4 (a tune the card judges
+  stalled, a stream's underrun), `PS_ENDED` 5 (played out), `PS_ERROR` 6 (a tune's jammed 6510, a stream's error). A tune's and music's come from the card's own status and count, a tune's stall and jam
   (`PS_STALLED`, `PS_ERROR`) the card's judgement; a stream's from `SN_STATUS`, its milliseconds from the frames
   played and its rate, exactly.
-- `PB_LEVELS`: A/X a block of 10 bytes (`PBL_LEN`): eight bands, lowest first, and the VU, left and right, all
-  0–255: the card's own measure (`SN_LEVELS`), the same for every source.
+- `PB_LEVELS`: A/X a block of 10 bytes (`PBL_LEN`): +0–7 eight bands, lowest first (`PBL_BANDS`), and +8–9 the VU,
+  left and right (`PBL_VU`), all 0–255: the card's own measure (`SN_LEVELS`), the same for every source.
 
 Each returns carry clear and A = 0, or carry set and A an error. `PB_STATUS` and `PB_LEVELS` are function 82 calls,
 each a round trip to the card: call them a few times a second, or once a frame, not in a hook.
@@ -924,7 +972,9 @@ card memory all free. Then:
   value, 0 still transparent), so a layer can keep to its own 16 entries; `GX_SHOW` the display, `GX_BORDER`, `GX_PALBASE` and `GX_SPRBASE` (a
   card page in A/X), `GX_SCROLL`, `GX_FLIP` (double buffering: a layer in A, the card page in `GX_V` its MAPBASE
   takes, latched at the vertical blank, then the frame waited for), `GX_CONSOLE`; the card memory calls
-  ([above](#video-memory)), `GX_BLOCK`, `GX_W1BACK`.
+  ([above](#video-memory)), `GX_BLOCK`, `GX_W1BACK`. `GX_REMAP` reads the W1 map and the card's room again
+  (`DM_INFO`), as `GX_INIT` did: call it after allocating or freeing a block (functions 53–58), so that `GX_BLOCK`
+  takes the new one. Carry clear, or set and `GE_DMA` if function 83 refused.
 - **The palette** (`gxpal.s`): `GX_PALINIT` takes two card pages for it and points PALBASE there; a shadow of 256
   entries on slot 1, `GX_PALSET`, `GX_PALLOAD`, `GX_PALSHOW`; and (`gxfade.s`, a module of its own since OODOS 0.9,
   so a program that only sets colours doesn't link its 3 KB of accumulators) `GX_FADE` to another palette over n
@@ -964,16 +1014,79 @@ card memory all free. Then:
   freed again if a part is refused. A part is 1 to 1,572,864 bytes, the program's part of card memory, since
   interface version 13 (131,072 before).
 
-A program links only the modules it calls. Coordinates and values go in the `GX_` variables; a refusal is the carry
-set with an error in A (`GE_`).
+**The sprite shadow, `GX_SPR`** (`gxspr.s`). The library keeps the card's sprite table in the program's memory:
+512 bytes, the 64 sprites' entries of 8 bytes each, sprite n's at `GX_SPR` + n × 8, laid out as the card's table is
+([the Technical Reference](../oo1-technical-reference/06-video.md)): +0–1 the image (`GX_SPRIMG`'s word: bits 0–14
+its card page, bit 15 8 bits a pixel), +2–3 X and +4–5 Y (`GX_SPRPOS`, `GX_SPRFPOS`: bits 0–9, and +3's bit 7 full
+resolution), +6 the flags and +7 the size (`GX_SPRATTR`'s X and Y). `GX_SPRINIT` clears it (every sprite off, depth
+0); `GX_SPRPOS`, `GX_SPRFPOS`, `GX_SPRIMG` and `GX_SPRATTR` write one entry each and nothing else; OODOS copies the
+whole of it to the card, through vertical-blank slot 0, at the first vertical blank after `GX_SPRSHOW`, as it is
+then. So it says what the card will show from that frame on, not what it shows now; the mouse's pointer
+(`DM_POINTER`) is written on the card each frame and isn't in it. A program may read it at any time. It may also
+write a sprite's entry itself, bytes as above, where the routines would be too slow or too many: that is the same as
+calling them, shown by the next `GX_SPRSHOW`. It writes only its own sprites, not those it gave OOUI
+([chapter 9](09-user-interface.md#blocks-card-memory-and-sprites)), and, like the routines, not from a hook while
+its main code may be writing too.
+
+A program links only the modules it calls. Coordinates and values go in the `GX_` variables, which a routine names
+when it takes one; each is a word, low byte first, unless the table says otherwise:
+
+| Variable | Bytes | What the routines take it for |
+|---|---|---|
+| `GX_X`, `GX_Y` | 2 each | a point: a draw's first corner or centre, a copy's source, a sprite's place, a layer's scrolls, text's place (`GX_TEXT` moves `GX_X` on 8 a character) |
+| `GX_X2`, `GX_Y2` | 2 each | a line's other end, a rectangle's other corner; `GX_BCOPY`'s width and height |
+| `GX_DX`, `GX_DY` | 2 each | `GX_BCOPY`'s destination |
+| `GX_R` | 2 | a circle's radius; `GX_LAYER`'s tiles' or font's card page |
+| `GX_V` | 2 | a card page (`GX_LAYER`, `GX_BMP`, `GX_FLIP`), a size in pages (`GX_VALLOC`, `GX_VFREE`), a length (`GX_VPUT` and the copies), a map entry (`GX_TPUT`, `GX_TFILL`), a sprite image (`GX_SPRIMG`), a palette's address (`GX_FADE`) |
+| `GX_A`, `GX_C` | 3 each | card addresses: `GX_VALLOC`'s and `GX_VADDR`'s result in `GX_A`; the card address `GX_VPUT`, `GX_VGET` and `GX_VFILL` take in `GX_A`; `GX_VCOPY`'s source in `GX_A` and its destination in `GX_C` |
+| `GX_FG`, `GX_BG` | 1 each | `GX_TEXT`'s colours |
+| `GX_FGH`, `GX_BGH` | 1 each | on `GB_DIRECT`, their high bytes (interface 13) |
+| `GX_OPAQUE` | 1 | not 0: `GX_TEXT` draws a character's background pixels in `GX_BG`; 0: it leaves them as they were |
+| `GX_STAGE` | 3 | `GX_ASSET`'s staging buffer, a physical address (`$BF000` until the program moves it) |
+| `GX_HDR` | 128 | `GX_ASSET`'s copy of the file's record 0: the header and the parts ([Assets](#assets)), each part's `AP_UNIT` the card page it took |
+
+A refusal is the carry set with an error in A:
+
+| A | Name | Meaning |
+|---|---|---|
+| 1 | `GE_VERSION` | no DMA controller, or no video card (`GX_INIT`); `GX_BANK8` refused |
+| 2 | `GE_MAP` | a block the W1 map hasn't (`GX_BLOCK`), or a card page outside the program's part (`GX_VMAP`) |
+| 3 | `GE_MEMORY` | no card memory free, or memory that isn't the program's |
+| 4 | `GE_DMA` | function 83 refused a call the routine made |
+| 5 | `GE_FILE` | `GX_ASSET`: the file not found, or its record 0 not read |
+| 6 | `GE_FORMAT` | not an asset file of format 4, or a part the library can't take; `GX_BMP`: a type past `GB_DIRECT` |
+| 7 | `GE_AREA` | `GX_PALSHOW`, `GX_FADE`, `GX_SPRSHOW` with no event area (`GX_INIT`'s 0): no vertical-blank slot to show by |
+| 8 | `GE_BOUNDS` | `GX_BCOPY`: a rectangle that leaves the bitmap, or a bitmap or an x it can't copy |
 
 ### Assets
 
-An **asset file** (format 4, since OODOS 0.9, interface version 8) holds a picture's parts, ready for the card: a
-palette, a bitmap, tiles and their map, sprite images and a sprite table, a font. Record 0 has a 16-byte header
-(`'OGX'`, the format, the parts) and up to 7 parts of 16 bytes (the type, the layer's CONFIG it was made for, at +2–3
-a card page, a multiple of 4 in the program's part or `$FFFF` for any, the first record, the records, the bytes, a
-width and height); each part starts on a 1 KB boundary of the file, so it loads in whole sectors. Sprite images are
+An **asset file** (format 4, `ASSET_FORMAT`, since OODOS 0.9, interface version 8) holds a picture's parts, ready
+for the card: a palette, a bitmap, tiles and their map, sprite images and a sprite table, a font. Record 0 has a
+16-byte header and up to 7 parts of 16 bytes after it; each part's data starts on a 1 KB boundary of the file, so it
+loads in whole sectors. The rest of record 0 is 0. `GX_ASSET` reads record 0 into `GX_HDR`:
+
+| Header | Name | What |
+|---|---|---|
+| +0–2 | `AH_MAGIC` | `'OGX'` |
+| +3 | `AH_FORMAT` | the format: 4 (`ASSET_FORMAT`); any other is refused (`GE_FORMAT`) |
+| +4 | `AH_PARTS` | the parts, 1–7 (`AP_MAX`) |
+| +5–15 | | 0 |
+| +16 | `AH_LEN` | the first part, then each `AP_LEN` (16) bytes on |
+
+| Part | Name | What |
+|---|---|---|
+| +0 | `AP_TYPE` | the type: `AT_MAP` 1 (a tile map, 2-byte entries), `AT_TILES` 2 (tile images), `AT_PALETTE` 3 (256 12-bit entries, 512 bytes), `AT_SPRITES` 4 (sprite images), `AT_SPRTABLE` 5 (a sprite table, 64 entries of 8 bytes), `AT_BITMAP` 6 (a bitmap, its CONFIG says which), `AT_FONT` 7 (256 characters of 16 bytes), `AT_RAW` 8 (anything else) |
+| +1 | `AP_CONFIG` | the layer's CONFIG it was made for (a layer's part) |
+| +2–3 | `AP_UNIT` | its card page, a multiple of 4 in the program's part, or `$FFFF` for any: `GX_ASSET` then allocates it and writes the page it took here, in `GX_HDR` |
+| +4–5 | `AP_RECORD` | its first record in the file: a multiple of 8, not 0 |
+| +6–7 | `AP_RECORDS` | its records: its bytes', rounded up |
+| +8–10 | `AP_BYTES` | its length in bytes, 1 to 1,572,864 |
+| +11 | `AP_W` | its width as its type counts it: a map's in entries, a bitmap's or a sprite image's in pixels ÷ 8 |
+| +12 | `AP_H` | its height, the same way |
+| +13–15 | | 0 |
+
+The library checks each part's type, first record, length and records, and its pages; it doesn't read `AP_CONFIG`,
+`AP_W` or `AP_H`, which are for the program (VIEW sets its layer from `AP_CONFIG`). Sprite images are
 each padded to 256 bytes, a card page, and a sprite table's entries count them in pages from the images' part, which
 `GX_ASSET` moves on by where that part went. The library reads format 4 alone: an older format is refused (`GE_FORMAT`). `oodos/tools/mkasset.py` makes them from PNG images on Linux (`bitmap256`, `bitmap512`, `tiles`,
 `sprites`, `palette`, and since OODOS 0.12 `bitmap640`, a PNG up to 1,024 × 480 in 256 colours, its palette part
@@ -1107,7 +1220,13 @@ monitor with the machine's interrupts off, as it always has; booting OODOS again
 
 ## Still to come
 
-MOD; USB gamepads as controller
-4; for graphics, a scan-line hook and a collision hook, software sprites, a C target for the library, and a copy of
-the library for FARCALL (with GW-BASIC): [hw/oolib.md, "The plan"](../../hw/oolib.md#the-plan). Until a service is
-built, a program has none for it: see [AGENTS.md](../../AGENTS.md) for what not to take over in the meantime.
+USB gamepads as controller 4; for graphics, a scan-line hook and a collision hook, software sprites and a C target
+for the library; for sound, a MOD player, which would come as the card's own commands on its digital path (a
+stream's codec 2 is unassigned, no longer MOD's): [hw/oolib.md, "The plan"](../../hw/oolib.md#the-plan). Until a
+service is built, a program has none for it: see [AGENTS.md](../../AGENTS.md) for what not to take over in the
+meantime.
+
+The library has no FARCALL copy of its own. A program short of TPA links the modules it calls into its own
+far-called blocks, keeping everything that moves W1 in one block so that there is one copy of the library's video
+state: GW-BASIC links `gxmem` and `gxmode` into one block (P5) and `mu` and `physof` into another (P7)
+([hw/oodos.md, "The memory layout on revision 2"](../../hw/oodos.md#the-memory-layout-on-revision-2)).

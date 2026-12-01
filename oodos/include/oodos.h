@@ -16,6 +16,7 @@
 #define BP_WBOOT         0x0200
 #define BP_BDOS          0x0203
 #define BP_TOP           0x0204
+#define BP_LOADDRV       0x0250
 #define BP_FCB           0x025C
 #define BP_FCB2          0x026C
 #define BP_DMA           0x0280
