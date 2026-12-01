@@ -128,7 +128,8 @@ def refusals():
     good = mksys.make([seg], 0xC800)
     refused(lambda: mksys.read(b"OOSX" + good[4:]), "read: no magic", "no OOSY")
     refused(lambda: mksys.read(good[:100]), "read: shorter than the header", "no OOSY")
-    refused(lambda: mksys.read(good[:4] + b"\x01" + good[5:]), "read: a major version it doesn't know", "knows major")
+    other = bytes([(mksys.VERSION[0] + 1) & 0xFF])  # any major but system.inc's (1 was it until OODOS 1.0)
+    refused(lambda: mksys.read(good[:4] + other + good[5:]), "read: a major version it doesn't know", "knows major")
     ok(mksys.read(good[:12] + b"\x01" + good[13:23] + b"\x01" + good[24:])[1] == 0xC800,
        "read: reserved bytes set, not looked at (OOLDR doesn't)")
     refused(lambda: mksys.read(good[:8] + b"\x00" + good[9:]), "read: 0 segments", "0 segments")
