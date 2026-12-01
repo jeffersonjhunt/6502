@@ -2331,14 +2331,17 @@ not the program's: a program reaches it only through this function.
 
 - Y = 50 (`S_BIOS`).
 - A/X = the address of an 8-byte parameter block:
-  - +0 the BIOS function: 1 WBOOT, 2 CONST, 3 CONIN, 4 CONOUT, 5 LIST, 6 AUXOUT, 7 AUXIN, 8 HOME, 9 SELDSK,
-    10 SETTRK, 11 SETSEC, 12 SETDMA, 13 READ, 14 WRITE, 15 LISTST, 16 SECTRN, 17 CONOST, 18 AUXIST, 19 AUXOST,
-    20 DEVTBL, 21 DEVINI, 22 DRVTBL, 23 MULTIO, 24 FLUSH, 25 MOVE, 26 TIME, 27 SELMEM, 28 SETBNK, 29 XMOVE
-    (oodos.inc names them `BIOS::WBOOT` to `BIOS::XMOVE`, from
-    [`biosfn.inc`](../../oodos/include/biosfn.inc));
+  - +0 the BIOS function, CP/M 3's 30 in CP/M 3's order, which oodos.inc names as the members of an `.enum` (from
+    [`biosfn.inc`](../../oodos/include/biosfn.inc)): 0 `BIOS::BOOT` (refused, below), 1 `BIOS::WBOOT`, 2
+    `BIOS::CONST`, 3 `BIOS::CONIN`, 4 `BIOS::CONOUT`, 5 `BIOS::LIST`, 6 `BIOS::AUXOUT`, 7 `BIOS::AUXIN`, 8
+    `BIOS::HOME`, 9 `BIOS::SELDSK`, 10 `BIOS::SETTRK`, 11 `BIOS::SETSEC`, 12 `BIOS::SETDMA`, 13 `BIOS::READ`, 14
+    `BIOS::WRITE`, 15 `BIOS::LISTST`, 16 `BIOS::SECTRN`, 17 `BIOS::CONOST`, 18 `BIOS::AUXIST`, 19 `BIOS::AUXOST`, 20
+    `BIOS::DEVTBL`, 21 `BIOS::DEVINI`, 22 `BIOS::DRVTBL`, 23 `BIOS::MULTIO`, 24 `BIOS::FLUSH`, 25 `BIOS::MOVE`, 26
+    `BIOS::TIME`, 27 `BIOS::SELMEM`, 28 `BIOS::SETBNK`, 29 `BIOS::XMOVE`. `BIOS::COUNT` (30) is one past the last. The
+    list is CP/M 3's and doesn't grow; what each takes and returns is [chapter
+    4's](04-console-devices-scb.md#direct-bios-calls-function-50) table;
   - +1 the BIOS's A, +2 its X, +3 its Y;
   - +4-5 and +6-7 its two words: MOVE's source and destination, SECTRN's table in the first.
-- What each BIOS function takes and returns is [chapter 4's](04-console-devices-scb.md#direct-bios-calls-function-50).
 
 #### Exit
 
@@ -3315,6 +3318,9 @@ Five dice: 2 3 3 6 3
   | 8 | `FT_COSTS` | 6 bytes to fill | the hooks' costs, as a debug build counts them |
   | 9 | `FT_CLOCK` | 8 bytes to fill | the time of day to the millisecond (interface 17) |
 
+  `FT_OPS` (10) is how many operations there are, one past the last: oodos.inc's count, which grows as an
+  operation is added. A program asks `FT_INFO`'s interface version what the OODOS it runs on has, not `FT_OPS`.
+
 #### Exit
 
 - `FT_INFO`: A = OOLIB's interface version ([chapter 8's table](08-game-services.md#interface-versions) has each
@@ -3417,6 +3423,9 @@ function each from 80 ([hw/oolib.md](../../hw/oolib.md#the-plan)).
   | 6 | `IN_REPEAT` | +1 the repeat: bits 0–3 the rate, 4–5 the delay | sets the console's key repeat |
   | 7 | `IN_NEXT` | 8 bytes to fill | takes the next event from the queue |
 
+  `IN_OPS` (8) is how many operations there are, one past the last: oodos.inc's count, which grows as an
+  operation is added. A program asks `FT_INFO`'s interface version what the OODOS it runs on has, not `IN_OPS`.
+
 #### Exit
 
 - `IN_INFO`: A = what is plugged in (the USB card's DEVICES: `ED_KEYBOARD` `$01`, `ED_MOUSE` `$02`, `ED_GAMEPAD`
@@ -3514,7 +3523,7 @@ OODOS's own: CP/M 3 has no function 81 (OODOS's range, 72 on). It is OOLIB's sec
   | 15 | `SN_RESUME` | none | lets it go on | stream |
   | 16 | `SN_SEEK` | none | empties the stream's ring, drops both buffers | stream |
   | 17 | `SN_END` | none | no more data: what is in plays out | stream |
-  | 18 | `SN_STATUS` | 19 bytes to fill (optional) | the stream's state | stream |
+  | 18 | `SN_STATUS` | 19 bytes to fill (optional; `SN_STATLEN`) | the stream's state | stream |
   | 19 | `SN_NEXT` | as `SN_STREAM`'s | opens the next stream, queued behind the one playing | stream |
   | | **The sound bank** | | | |
   | 20 | `SN_SAMPLE` | +1 a sample slot, 0–255, +2–7 the source, +8–10 the length, +11 the flags, +12–13 the rate it was recorded at, +14–16 the loop's start, +17–19 its end (0: no loop), +20–23 the lent buffer | loads a sample by DMA | |
@@ -3534,6 +3543,9 @@ OODOS's own: CP/M 3 has no function 81 (OODOS's range, 72 on). It is OOLIB's sec
   | 31 | `SN_VIS` | 98 bytes to fill | a snapshot of the vis page | |
   | 32 | `SN_SIDREGS` | 50 bytes to fill | both SIDs' registers as last written | |
   | 33 | `SN_LEVELS` | 10 bytes to fill | eight bands and the VU pair | |
+
+  `SN_OPS` (34) is how many operations there are, one past the last: oodos.inc's count, which grows as an
+  operation is added. A program asks `FT_INFO`'s interface version what the OODOS it runs on has, not `SN_OPS`.
 
   An EQ gain is in signed half-dB, −24 to 24 (−12 to +12 dB). The bands are those of [chapter
   8](08-game-services.md#the-eq-and-the-vis-page).
@@ -3705,7 +3717,10 @@ OODOS's own: CP/M 3 has no function 82 (OODOS's range, 72 on). It is OOLIB's thi
   | 12 | `DM_VFILLW` | +1–2 a word (low byte first), +3–5 the destination (card), +6–7 the length in bytes | fills card memory with a word: a direct 640 colour |
   | 13 | `DM_MOVE` | +1–3 the length in bytes (24 bits; 0 refused), +4–9 the source and +10–15 the destination, each an endpoint, +16–18 the lent buffer's physical address and +19 its size in 512-byte sectors (1–8), read only by a path that needs it | moves the bytes from any endpoint to any other: the transfer framework |
 
-  `DM_MOVE`'s **endpoints** are 6 bytes, a kind and 5 bytes by kind (bytes a kind doesn't use aren't read):
+  `DM_OPS` (14) is how many operations there are, one past the last: oodos.inc's count, which grows as an
+  operation is added. A program asks `FT_INFO`'s interface version what the OODOS it runs on has, not `DM_OPS`.
+
+  `DM_MOVE`'s **endpoints** are 6 bytes (`EP_LEN`), a kind and 5 bytes by kind (bytes a kind doesn't use aren't read):
 
   | Kind | Name | +1–5 | As a source | As a destination |
   |---|---|---|---|---|
@@ -3888,7 +3903,7 @@ OODOS's own: CP/M 3 has no function 83 (OODOS's range, 72 on). It is OOLIB's fou
 - Y = 85 (`O_SERIAL`).
 - X = 0: A is the operation, COM1's, and it takes no parameters: `SR_INFO`, `SR_STATUS` or `SR_FLUSH` only.
 - X not 0: A/X is the address of a parameter block in the program's memory, its +0 the operation and +1 the port
-  (0 COM1, 1 COM2), as [function 80's](#bdos-80); `SR_INFO` takes no port. The operations are oodos.inc's `SR_`
+  (0 COM1, 1 COM2: `SR_PORTS`, 2, is how many there can be), as [function 80's](#bdos-80); `SR_INFO` takes no port. The operations are oodos.inc's `SR_`
   names:
 
   | A or +0 | Name | The block, after +1 | What it does |
@@ -3902,9 +3917,21 @@ OODOS's own: CP/M 3 has no function 83 (OODOS's range, 72 on). It is OOLIB's fou
   | 6 | `SR_READ` | none | a byte from the port's ring, if one waits |
   | 7 | `SR_WRITE` | +2 the byte | a byte to the port, if it has room |
 
+  `SR_OPS` (8) is how many operations there are, one past the last: oodos.inc's count, which grows as an
+  operation is added. A program asks `FT_INFO`'s interface version what the OODOS it runs on has, not `SR_OPS`.
+
   The divisor is of 115,200 (1.8432 MHz over 16): 1 is 115,200 baud, 6 is 19,200, 12 is 9,600; 0 is refused. The
-  format is the line control's bits 0–5 (`SL_5BITS` to `SL_8BITS`, `SL_2STOP`, `SL_PARITY` with `SL_EVEN` or
-  `SL_STICK`). The flow control is `SL_NONE` (0) or `SL_RTSCTS` (1).
+  format is the line control's bits 0–5, ORed:
+
+  | Bits | oodos.inc | What |
+  |---|---|---|
+  | 0–1 | `SL_5BITS` `$00`, `SL_6BITS` `$01`, `SL_7BITS` `$02`, `SL_8BITS` `$03` | the data bits, 5–8 |
+  | 2 | `SL_2STOP` `$04` | two stop bits (1.5 with 5 data bits); clear, one |
+  | 3 | `SL_PARITY` `$08` | parity on: odd, unless bit 4 or 5 says otherwise |
+  | 4 | `SL_EVEN` `$10` | with `SL_PARITY`: even parity |
+  | 5 | `SL_STICK` `$20` | with `SL_PARITY`: stuck parity, the bit always 1 (mark) with odd, 0 (space) with even |
+
+  The flow control is `SL_NONE` (0) or `SL_RTSCTS` (1).
 
 #### Exit
 

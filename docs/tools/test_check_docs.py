@@ -586,7 +586,7 @@ CASES = [
      lambda r: edit(r, BIOSFN, "        COUNT\n", "        COUNT\n        NEWONE\n"),
      "BIOS::NEWONE isn't in the Programmer's Guide as a code span"),
     ("an .enum member written as NAME::MEMBER and still on the list (guard D4)",
-     lambda r: append(r, PG6, "\nThe first is `BIOS::BOOT`.\n"),
+     lambda r: append(r, UNWRITTEN, "name-BIOS::BOOT\n"),
      "name-BIOS::BOOT is in the Programmer's Guide now: take it off the list"),
     ("an .enum with no .endenum (guard D4)",
      lambda r: edit(r, BIOSFN, ".endenum\n", ""), ".enum BIOS with no .endenum"),

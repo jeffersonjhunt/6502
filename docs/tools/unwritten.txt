@@ -18,80 +18,8 @@
 # Commands with the RSXs (phase 5)
 
 # oodos.inc's names: the RSX prefix and table, the operation counts, the serial line (branch C)
-name-OH_LEN
-name-RSX_SERIAL
-name-RSX_START
-name-RSX_NEXT
-name-RSX_PREV
-name-RSX_REMOVE
-name-RSX_NONBANK
-name-RSX_NAME
-name-RSX_LOADER
-name-RSX_PREFIX_LEN
-name-RT_REC
-name-RT_FLAGS
-name-RT_NONBANK
-name-RT_SCB
-name-RT_NAME
-name-RT_LEN
-name-RT_SCBOFF
-name-RT_SCBVAL
-name-RXF_GETFILE
-name-RXF_GETSTOP
-name-RXF_PUTFILE
-name-RXF_PUTSTOP
-name-RXF_PUTASK
-name-RXF_PUTCMD
-name-RXF_SUBFILE
-name-RXF_SUBASK
-name-SCB_CCPST
-name-RX_CCP
-name-RX_CMD
-name-RX_COUNT
-name-FT_OPS
-name-EV_LAYOUT1
-name-EV_LAYOUT2
-name-EC_LEN
-name-IN_OPS
-name-SN_STATLEN
-name-SN_OPS
-name-DM_OPS
-name-EP_LEN
-name-SR_OPS
-name-SR_PORTS
-name-SL_6BITS
-name-SL_7BITS
 
 # biosfn.inc's names, through oodos.inc: function 50's .enum BIOS, as BIOS::NAME (branch C)
-name-BIOS::BOOT
-name-BIOS::CONST
-name-BIOS::CONIN
-name-BIOS::CONOUT
-name-BIOS::LIST
-name-BIOS::AUXOUT
-name-BIOS::AUXIN
-name-BIOS::HOME
-name-BIOS::SELDSK
-name-BIOS::SETTRK
-name-BIOS::SETSEC
-name-BIOS::SETDMA
-name-BIOS::READ
-name-BIOS::WRITE
-name-BIOS::LISTST
-name-BIOS::SECTRN
-name-BIOS::CONOST
-name-BIOS::AUXIST
-name-BIOS::AUXOST
-name-BIOS::DEVTBL
-name-BIOS::DEVINI
-name-BIOS::DRVTBL
-name-BIOS::MULTIO
-name-BIOS::FLUSH
-name-BIOS::MOVE
-name-BIOS::TIME
-name-BIOS::SELMEM
-name-BIOS::SETBNK
-name-BIOS::COUNT
 
 # oolib.inc's names: the .sid format, the asset format, playback, OOLIB's library (branch C)
 name-SID_LEN

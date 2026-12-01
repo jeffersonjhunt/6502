@@ -46,7 +46,7 @@ memory functions 51-58, and OODOS's own from 72 ([chapter 7](07-function-referen
 
 ## The program header
 
-Every `.COM` and `.PRL` file starts with 16 bytes that describe it. They are in the file only: what goes into memory
+Every `.COM` and `.PRL` file starts with 16 bytes (`OH_LEN`) that describe it. They are in the file only: what goes into memory
 is the image after them. One module of a program writes them with `OODOS_HEADER`, once; the link config
 ([`com.cfg`](../../oodos/cfg/com.cfg) or [`prl.cfg`](../../oodos/cfg/prl.cfg)) supplies the values.
 

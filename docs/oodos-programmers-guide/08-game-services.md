@@ -150,7 +150,7 @@ area:   .res    EV_LEN
 
 | Offset | Name | What |
 |---|---|---|
-| +0 | `EV_LAYOUT` | the layout OODOS writes: 1 |
+| +0 | `EV_LAYOUT` | the layout OODOS writes: 1 (`EV_LAYOUT1`) |
 | +1 | `EV_CLOCKS` | the clocks that run (`FC_FRAME`, `FC_MS`) |
 | +2 | `EV_SIZE` | the size the program gave |
 | +3 | | reserved, 0 |
@@ -224,7 +224,7 @@ flags, and puts back the windows and the stack it found.
 
 ## Input
 
-An event area of 144 bytes or more (`EV_LEN2`) is **layout 2**: the clocks as layout 1 has them, then the input.
+An event area of 144 bytes or more (`EV_LEN2`) is **layout 2** (`EV_LAYOUT` 2, `EV_LAYOUT2`): the clocks as layout 1 has them, then the input.
 While it is open OODOS takes the USB card's interrupt, samples the joysticks at every tick and reads the paddles
 every frame, and keeps all of it in the area:
 
@@ -319,7 +319,7 @@ the mode.
 
 ### The controllers
 
-Four **controllers**, 4 bytes each from +40, so a game asks for controller 1 and works with whatever is plugged in:
+Four **controllers**, 4 bytes each (`EC_LEN`) from +40, so a game asks for controller 1 and works with whatever is plugged in:
 
 | Offset | Name | What |
 |---|---|---|
