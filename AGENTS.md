@@ -19,8 +19,8 @@ Read this before writing a program, a driver or a test for the OO-1. It is short
 The books are written ([docs/README.md](docs/README.md#phases)). For the interfaces OODOS 1.0 froze (below), the
 book is the reference: where the code and an entry differ, the entry says what the call does, and making the code do
 it is a fix; an entry that is plainly a slip goes to the owner, not quietly to the code. For what the freeze doesn't
-cover (OODOS.SYS's internals, system.inc, the ROM's entries, the emulator, cycle timing), go to hw/ and the code, and
-trust the code; where an entry isn't written, [docs/tools/unwritten.txt](docs/tools/unwritten.txt) says so.
+cover (OODOS.SYS's internals, system.inc, the ROM's entries, the Technical Reference's registers, the emulator,
+cycle timing), go to hw/ and the code, and trust the code; where an entry isn't written, [docs/tools/unwritten.txt](docs/tools/unwritten.txt) says so.
 
 ## The rules that matter most
 

@@ -3,8 +3,10 @@
 Three books, for people and for agents. [hw/](../hw/) is the design record: the why, the decisions, the options
 turned down. These are the reference: the what, written from hw/'s as-built sections and the code, linking back to
 hw/ for the reasons. For the interfaces OODOS 1.0 froze ([AGENTS.md](../AGENTS.md) lists them), the book is right:
-where the code differs, the code is the bug, and making it do what the entry says is a fix, not a change. Elsewhere
-(the Technical Reference's registers, OODOS's internals, the emulator) the code is right and the book is a bug.
+where the code differs, the code is the bug, and making it do what the entry says is a fix, not a change (an entry
+that is plainly a slip goes to the owner, not quietly to the code). Elsewhere (the Technical Reference's registers,
+OODOS's internals, system.inc, the ROM's entries, the emulator, cycle timing) the code is right and the book is a
+bug.
 
 | Book | For | Covers |
 |---|---|---|
