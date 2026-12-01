@@ -53,12 +53,12 @@ In order, each step's refusal checked:
 2. **Starts OOLIB's graphics** with the same area: `GX_INIT`, then `GX_PALINIT` and `GX_SPRINIT`. The palette's
    shadow and the sprite table are OOLIB's, shared with the program, and OOUI can't tell whether they were made
    (a program's BSS isn't cleared), so it never makes them itself.
-3. **Loads OOUI:** `ui_load`, with A/X 0 for `A:OOUI.BNK`.
-4. **Opens a session:** `ui_open`, with a block that names the event area, the table, the theme, the layers and
+3. **Loads OOUI:** [`ui_load`](#ui-load), with A/X 0 for `A:OOUI.BNK`.
+4. **Opens a session:** [`ui_open`](#ui-open), with a block that names the event area, the table, the theme, the layers and
    the sprites.
-5. **Polls:** `ui_poll` until it returns `UE_NONE`, acting on each event; then the program's own work for the
+5. **Polls:** [`ui_poll`](#ui-poll) until it returns `UE_NONE`, acting on each event; then the program's own work for the
    frame; then polls again. Nothing OOUI draws shows until the first poll.
-6. **Closes the session:** `ui_close`, which frees OOUI's card memory and gives the screen back to the console;
+6. **Closes the session:** [`ui_close`](#ui-close), which frees OOUI's card memory and gives the screen back to the console;
    then the program ends by the warm boot. The warm boot frees `OOUI.BNK`'s blocks, and the card memory of a
    program that ends without `ui_close`, and brings the console's screen back
    ([chapter 8, "When the program ends"](08-game-services.md#when-the-program-ends)). The event area stays the
@@ -132,11 +132,11 @@ of the card memory and W1 that OOUI's calls don't see.
 
 ## Loading: ui_load and OOUI.BNK
 
-`ui_load` opens the file (an FCB the program gives, or `A:OOUI.BNK` in user 0), checks its header, allocates a
+[`ui_load`](#ui-load) opens the file (an FCB the program gives, or `A:OOUI.BNK` in user 0), checks its header, allocates a
 block of 16 KB for each of the file's blocks (function 55), loads each block's image by DMA
 ([function 83's](07-function-reference.md#bdos-83) `DM_LOAD`) to the block's `$0800` on, applies its fixups (the
 addresses of `UISTATE`, OOUI's zero page, the other blocks and the program's OOLIB routines), zeroes `UISTATE` and
-fills the stubs. Its entry, with the calls' below, says what it refuses; the file's format is [OOUI.BNK](#oouibnk), at the
+fills the stubs. [Its entry](#ui-load) says what it refuses; the file's format is [OOUI.BNK](#oouibnk), at the
 chapter's end.
 
 **The stubs.** Each of the 22 calls the bank serves has a 7-byte stub in the program (`UI_STUB_LEN`), in the order
@@ -169,7 +169,7 @@ neither reads nor writes.
 | Offset | Name | Bytes | What |
 |---|---|---|---|
 | +0 | `UI_EV` | 16 | the event `ui_poll` returned last: 13 bytes used (`UV_LEN`), +13-15 reserved, 0 |
-| +16 | `UI_RECT` | 4 | `ui_rect`'s answer: a widget's column, row, width and height on the screen, in cells |
+| +16 | `UI_RECT` | 4 | `ui_rect`'s answer: a widget's column, row, width and height on the screen, in cells. Good only until the next OOUI call, which may place other widgets there: a program copies it first |
 | +20 | `UI_RAW` | 8 | a `UE_RAW` event's queue entry, as the event area holds it (`EQ_LEN` bytes) |
 | +28 | `UI_IMPSAT` | 1 | the program's count of OOLIB imports, which `ui_load` writes for the bank |
 | +29-31 | | 3 | reserved, 0 |
@@ -217,17 +217,23 @@ the same whichever block is in W3.
 - **Carry is the answer:** clear for done, set for refused with A an error (`UX_*`). Unlike the BDOS, OOUI doesn't
   put the flags back.
 - **Every call changes A, X and Y**, unless its entry says otherwise, **and W1 and aperture slot 1**: OOUI draws
-  through OOLIB's `GX_VMAP`, which puts the program's card bank in slot 1 and slot 1's window in W1. It returns with
-  the decimal flag clear and the interrupt flag as it was.
+  through OOLIB's `GX_VMAP`, which puts the program's card bank in slot 1 and slot 1's window in W1. It leaves the
+  interrupt flag as it was.
+- **The decimal flag:** a program calls OOUI with it clear, as it calls the BDOS, and it comes back clear. The calls
+  that do OOUI's work clear it on entry whatever it was; a few pass the caller's through: `ui_info`, `ui_getfocus`,
+  `ui_redraw`, `ui_theme` without a session or while suspended, and every stub before `ui_load`. Called with D set,
+  those return it set, and `ui_getfocus` and `ui_redraw` count under it.
 - **Only in the program's own time:** never from a hook (function 80's frame and tick hooks, function 82's), and
   never from a routine OOUI calls back.
-- **Only while OOUI is open,** but for `ui_load`, `ui_open`, `ui_close`, `ui_info`, `ui_theme` and `ui_suspend`.
-  The others work on the session's state, which isn't there before `ui_open` or after `ui_close`.
+- **Only while OOUI is open,** but for `ui_load`, `ui_open`, `ui_close`, `ui_poll`, `ui_info`, `ui_theme`,
+  `ui_suspend` and `ui_resume`, whose entries say what each does without a session (`ui_poll` returns `UE_NONE`,
+  `ui_resume` does nothing). The others work on the session's state, which isn't there before `ui_open` or after
+  `ui_close`.
 - **No call blocks.** The message box and the picker are put up by one call and answered by an event from
   `ui_poll`, so a program that plays a stream or runs a game keeps its frame.
 - **BDOS calls inside OOUI:** `ui_load`'s (functions 15, 16, 32, 55, 57, 72, 73, and 83's `DM_LOAD`); `ui_open`'s
-  (80's `FT_INFO`); `ui_open`'s and `ui_resume`'s for the pointer (81's `IN_MOUSE`, 83's `DM_POINTER`); `ui_close`'s (83's
-  `DM_POINTER`); `ui_pick`'s (25 and 32, the current drive and user); and inside `ui_poll` the picker's directory
+  (80's `FT_INFO`); `ui_open`'s and `ui_resume`'s for the pointer (81's `IN_MOUSE`, 83's `DM_POINTER`); `ui_close`'s and
+  `ui_suspend`'s (83's `DM_POINTER`, the pointer off); `ui_pick`'s (25 and 32, the current drive and user); and inside `ui_poll` the picker's directory
   reads (17, 18, 26, 32, 45, 49, 51 and 52) and the pointer set up when a mouse is plugged in (81, 83). OOLIB's
   graphics calls that OOUI makes use function 83 too.
 
@@ -314,7 +320,7 @@ be added after `UT_CHOICE`, and the numbers never change. "Focus" says whether t
 | 19 | `UT_VSLIDER` | +8 a `UF_OWNTHUMB` thumb's size byte; +9 with `UF_MARGIN` the margin byte | the value, 0 to `UW_A` | the top | +14 a key's step (0 is 1), +15 with `UF_SPRITE` the thumb's sprite | yes |
 | 20 | `UT_HSLIDER` | as `UT_VSLIDER` | | | | yes |
 | 21 | `UT_CANVAS` | with `UF_ROUTINE`, the routine of its cells | | | | no |
-| 22 | `UT_CHOICE` | an array of `UW_A` string pointers | the one shown, below `UW_A` | the texts | | yes |
+| 22 | `UT_CHOICE` | an array of `UW_A` string pointers | the one shown, below `UW_A`; `$FFFF` none | the texts, 1-255 (the low byte read) | | yes |
 
 What each does:
 
@@ -389,7 +395,7 @@ What each does:
 | 0 `$01` | `UF_HIDDEN`: not drawn, with its children (set by `ui_hide`) | | | | | | | | | |
 | 1 `$02` | `UF_DISABLED`: drawn dim, takes no input or focus | | | | | | | | | |
 | 2 `$04` | `UF_DIRTY`: to be drawn at the next paint. OOUI's alone | | | | | | | | | |
-| 3 `$08` | `UF_NOFOCUS`: Tab passes it by | | | | | | | | | |
+| 3 `$08` | `UF_NOFOCUS`: never takes the focus (not by Tab, a click, `ui_focus`, or at `ui_open`); the pointer, its key letter or an accelerator still presses it | | | | | | | | | |
 | 4 `$10` | | `UF_CLOSE`: a close box | `UF_FRAME`: framed | `UF_CENTRE` | `UF_DEFAULT`: Enter | `UF_MULTI`: rows marked | `UF_UPPER`: capitals | `UF_SPRITE`: a sprite thumb | `UF_SPRITE` | |
 | 5 `$20` | | `UF_MODAL` | | `UF_RIGHT` | `UF_CANCEL`: Escape | `UF_SCROLL`: its own scroll bar | | `UF_OWNTHUMB`: the program's thumb image | `UF_OWNTHUMB` | |
 | 6 `$40` | | `UF_OVERLAY` | | | `UF_TOGGLE` | `UF_ROUTINE`: rows from a routine | | `UF_MARGIN`: a margin that takes presses | `UF_MARGIN` | `UF_ROUTINE`: cells from a routine |
@@ -550,7 +556,8 @@ An entry whose widget is hidden, disabled or outside the modal window takes the 
 
 **The mouse.** The pointer is a sprite on the sprites' 320 × 240 grid, so a cell is 4 × 8 pointer units: the cell
 under it is column `EV_MX` ÷ 4, row `EV_MY` ÷ 8. OOUI reads the left button's presses and releases and the wheel
-from the queue, the position from `EV_MX` and `EV_MY`; it leaves `EV_MWHEEL` and the other buttons to the program.
+from the queue, the position from `EV_MX` and `EV_MY`. The other buttons' presses are taken from the queue and give
+nothing; the program reads their state in `EV_MBUTTONS`, and the wheel's sum in `EV_MWHEEL`, in its area.
 A press goes to the front-most widget under the pointer that shows, inside its parents' client areas and the modal
 window (a press outside the modal window does nothing), or a slider's or a scroll bar's margin:
 
@@ -570,7 +577,7 @@ it is `UE_WHEEL`.
 
 ## Events
 
-`ui_poll` returns one event a call: its code in A and `UI_EV`'s `UV_CODE`, its widget in X and `UV_HANDLE`.
+[`ui_poll`](#ui-poll) returns one event a call: its code in A and `UI_EV`'s `UV_CODE`, its widget in X and `UV_HANDLE`.
 
 | # | Event | X | Y | `UV_VALUE`, and when |
 |---|---|---|---|---|
@@ -610,7 +617,7 @@ they hold what the last canvas event put there. `UV_MODS` and `UV_USAGE` hold th
 an event no key made in this call (a field's last change as the focus leaves, a click) they may still hold an
 earlier key's: a program acting on a key tests `UV_KEYED`. In `UE_NONE` they are 0.
 
-**`UI_RECT`** (`UISTATE` + 16, 4 bytes): `ui_rect`'s answer, +0 the column, +1 the row, +2 the width, +3 the
+**`UI_RECT`** (`UISTATE` + 16, 4 bytes): [`ui_rect`](#ui-rect)'s answer, good until the next OOUI call, +0 the column, +1 the row, +2 the width, +3 the
 height, in cells on the screen.
 
 **`UI_RAW`** (`UISTATE` + 20, 8 bytes): a `UE_RAW` event's queue entry, as the event area holds it
@@ -644,8 +651,8 @@ A refusal comes back with carry set and the error in A:
 
 One entry for each call, in the order of `ooui.inc`'s `.global` lines. Every call but `ui_load` is a stub that
 refuses with carry set and A `UX_VERSION` until `ui_load` has filled it; the entries don't repeat that. Every call
-changes A, X and Y, unless its Exit says one is kept, and W1 and aperture slot 1, and returns with the decimal flag
-clear. A handle is a record's index in the table, 0-239, or one of OOUI's dialogs' (`$F0-$FD`); a handle past the
+changes A, X and Y, unless its Exit says one is kept, and W1 and aperture slot 1; called with the decimal flag clear,
+it returns with it clear ([Calling OOUI](#calling-ooui)). A handle is a record's index in the table, 0-239, or one of OOUI's dialogs' (`$F0-$FD`); a handle past the
 table, or a dialog's while no dialog has been made, is refused with `UX_HANDLE` by every call that takes one.
 
 <a id="ui-open"></a>
@@ -684,13 +691,15 @@ Checked in this order:
 - `UX_VERSION`: OODOS's function 80 doesn't report both `OA_INPUT` and `OA_DMA` (`FT_INFO`).
 - `UX_AREA`: `UO_AREA` is 0, or its area's layout (`EV_LAYOUT`) is below 2.
 - `UX_LAYER`: `UO_BASE` is past 1, or `UO_OVER` is neither `$FF` nor 1 with `UO_BASE` 0.
-- `UX_TABLE`: `UO_COUNT` is 0 or past 240, or the table breaks a rule of the widget table's (a type of
-  `UT_COUNT` or more, a parent at or after its child, an unused record as a parent, a menu not on a menu bar, an
-  item or a line not in a menu, a radio button not in a group, a menu, item, line or radio button at the top, a
-  record whose parent is a menu bar, a menu, an item or a line but for a menu on a menu bar and an item or a line
-  in a menu, a record more than 16 deep).
-- `UX_SPRITE`: a slider's or a scroll bar's `UF_SPRITE` thumb names a sprite that isn't one of OOUI's after the
-  pointer's (`UO_SPRITE` + 1 to `UO_SPRITE` + `UO_SPRITES` - 1), or its `UF_OWNTHUMB` size byte is 0.
+- `UX_TABLE`: `UO_COUNT` is 0 or past 240.
+- Then the records, one by one from 0, each first for `UX_TABLE` and then for `UX_SPRITE`, so the first bad record
+  decides:
+  - `UX_TABLE`: it breaks a rule of the widget table's (a type of `UT_COUNT` or more, a parent at or after it, an
+    unused record as its parent, a menu not on a menu bar, an item or a line not in a menu, a radio button not in a
+    group, a menu, item, line or radio button at the top, a parent that is a menu bar, a menu, an item or a line
+    but for a menu on a menu bar and an item or a line in a menu, more than 16 deep);
+  - `UX_SPRITE`: a slider's or a scroll bar's `UF_SPRITE` thumb names a sprite that isn't one of OOUI's after the
+    pointer's (`UO_SPRITE` + 1 to `UO_SPRITE` + `UO_SPRITES` - 1), or its `UF_OWNTHUMB` size byte is 0.
 - `UX_MEMORY`: `GX_VALLOC` found no card bank free, or the copy of the console's font or the clearing of the maps
   was refused (the card memory is freed again).
 
@@ -763,10 +772,11 @@ another, without `ui_load`. A session that isn't open is left as it is.
 
 #### Entry
 
-None. A session is open.
+None.
 
 #### Exit
 
+- Without a session: A = `UE_NONE`, X = `UI_NONE`, Y = 0, carry clear; nothing else is done.
 - A = the event (`UE_*`), X = its widget's handle (`UI_NONE` for none; a dialog's widget by its public handle,
   `$F0-$FD`), Y = what the event says it is (the key's HID usage for `UE_KEY`, the menu for `UE_MENU`, the queue
   entry's kind for `UE_RAW`; else 0).
@@ -938,7 +948,7 @@ expects OOUI's screen to be seen.
 
 #### Side effects
 
-- The widget is drawn again at the next paint (also when refused).
+- The widget is drawn again at the next paint. A refusal marks nothing.
 - A button's, a check box's or a radio button's new key letter (its `&`) takes effect.
 - A scroll bar's thumb that takes a new sprite: the old sprite goes out of sight, and the new one is placed at the
   next paint.
@@ -971,7 +981,7 @@ expects OOUI's screen to be seen.
 
 - A button's (a toggle's state), a check box's and a menu item's (its check mark) value is 1 for any value but 0.
 - The value is held to the type's range: a bar's, a slider's and a scroll bar's to 0-`UW_A`; a list's and a
-  choice's below `UW_A`, a list's `$FFFF` (none) kept, and a list with no rows given `$FFFF`. Another type's is
+  choice's below `UW_A`, their `$FFFF` (none) kept, and one with no rows or texts given `$FFFF`. Another type's is
   written as it is (a group's radio button, a field's cursor).
 - The widget is drawn at the next paint; for a slider or a scroll bar with a sprite thumb, only the thumb is
   placed again.
@@ -1150,8 +1160,10 @@ None.
 - `UI_RECT` = the widget's place on the screen, in cells: +0 its column, +1 its row, +2 its width, +3 its height,
   the width and height held to the room its parent's client area leaves.
 - Carry clear: it shows.
-- Carry set: it doesn't show (it, or a parent, is hidden; an item of a menu that isn't down; a record more than 16
-  deep); `UI_RECT` holds where it would be. A is then not an error code.
+- Carry set, A = 0: it doesn't show (it, or a parent, is hidden; an item of a menu that isn't down; a record more
+  than 16 deep). `UI_RECT` then holds where it would be, but for a record more than 16 deep or an item with no place
+  on its menu bar, where it holds no place to use.
+- `UI_RECT` is good until the next OOUI call, which may overwrite it: a program copies what it needs first.
 
 #### Refusals
 
@@ -1220,7 +1232,7 @@ None.
   set now (or, before the first paint after `ui_open` or `ui_resume`, at that paint's end), and everything is drawn
   again at the next paint.
 - While OOUI is suspended, the theme is only kept: nothing on the card changes, and `ui_resume` sets it. While no
-  session is open it is only kept too, and `ui_open` takes its block's `UO_THEME` in its place.
+  session is open it has no effect: `ui_open` takes its block's `UO_THEME`.
 
 #### Since
 
@@ -1268,7 +1280,7 @@ None.
 
 #### Entry
 
-None. A session is open (and suspended).
+None. Without a session it does nothing (carry clear).
 
 #### Exit
 
@@ -1354,8 +1366,8 @@ None.
 
 #### Side effects
 
-- A modal window of OOUI's (`UI_MSG`), on the overlay, centred: as wide as its widest line or its title and 2
-  more, at least 22 columns, 4 more, at most 78; as tall as its lines and 4 more. Its buttons are 10 cells wide on
+- A modal window of OOUI's (`UI_MSG`), on the overlay, centred. Its width is the largest of its longest line, its
+  title plus 2, and 22, plus 4, at most 78; its height is its lines plus 4. Its buttons are 10 cells wide on
   its last row. The focus goes to the default button; `UE_MODAL` follows as for any modal window.
 - Enter presses the button with the focus, Escape the last button (OK alone is both); a click on a button, or Y
   and N in a Yes/No box, press it. The answer is `UE_CLOSE` with X `UI_MSG` and `UV_VALUE` 0 (OK or Yes) or 1
@@ -1513,7 +1525,7 @@ A record, not a promise: from M:, `ui_load` took 2,067,222 cycles when U3a measu
 
 ## The file picker
 
-`ui_pick` puts up the picker, a modal window of OOUI's on the overlay: the drive and the user, each a choice, a
+[`ui_pick`](#ui-pick) puts up the picker, a modal window of OOUI's on the overlay: the drive and the user, each a choice, a
 list of the files of the types asked for, a status line, a name field, and its buttons. `UP_FLAGS` shapes it:
 
 | Bit | Name | What |
@@ -1561,8 +1573,9 @@ A program makes an FCB of an entry by putting +0 at the FCB's +0 and +2-12 at it
 | 3 | Add all (`UP_ALL`) | every file listed so far, as many as `UP_ROOM` holds; while the status still reads "Reading...", only those listed | closes; stays with `UP_STAY` |
 
 OK with nothing marked or selected does nothing. A name typed that isn't one file's (a wildcard, a delimiter, a name
-of more than 8 or a type of more than 3, or none) gives no answer: the status line says "Not a file name". The
-name field's last change also comes when the focus leaves it after an edit, which the picker takes as Enter.
+of more than 8 or a type of more than 3, or none) gives no answer: the status line says "Not a file name". Only
+Enter in the name field gives its name: the focus leaving the field after an edit (Tab, a click on Cancel or
+another button) answers nothing by itself.
 
 While the picker is up its own widgets' events are its own, but for `UE_KEY` (a key nothing took is the program's,
 X the picker's widget with the focus) and `UE_MODAL`. A message box put up meanwhile is drawn over it. "Add all"
@@ -1578,13 +1591,13 @@ zero page but not OOUI's; it may not call OOUI. OOUI clears the decimal flag aft
 ## Themes
 
 A theme is `TH_LEN` (64) bytes: the colours, the frames' styles and the times that make OOUI's look, in the
-program's memory outside `$4000-$7FFF` (or OOUI's own). `ui_open`'s `UO_THEME` and `ui_theme` name it; 0 is the
+program's memory outside `$4000-$7FFF` (or OOUI's own). `ui_open`'s `UO_THEME` and [`ui_theme`](#ui-theme) name it; 0 is the
 default. Colours are entries 0-15 of a palette group of 16, the layer's PALOFS, so a theme stays out of the
 program's own entries; 0 is transparent, as the card makes it.
 
 | Offset | Name | What |
 |---|---|---|
-| +0 | `TH_VERSION` | 1 |
+| +0 | `TH_VERSION` | 1, which a program writes. OOUI reads nothing of it today; a later OOUI may read a longer theme by it |
 | +1 | `TH_FLAGS` | `TF_SHADOW` (`$01`): framed windows and menus cast a shadow, `TM_SHADOWX` columns to the right and `TM_SHADOWY` rows below, the characters under it in `TC_SHADOW`. `TF_DIM` (`$02`): while a modal window on the overlay shows, the base layer is put on `TH_DIMGROUP`. `TF_HOT` (`$04`): a button under the pointer (`US_HOT`) is drawn in `TC_BUTTONFOCUS`'s colours |
 | +2-3 | `TH_PALETTE` | 16 colours for the base layer's group, 2 bytes each as `GX_PALSET` takes them; 0 the BIOS's CGA colours |
 | +4-5 | `TH_OVERPAL` | 16 colours for the overlay layer's group; 0 `TH_PALETTE`'s |
