@@ -69,6 +69,39 @@ ends any way leaks nothing; nothing allocated survives into the next program.
 To use a block, a program reads and writes it through the DMA segment (51) or BIOS function 50's MOVE, or calls code
 in it with FARCALL (below).
 
+## A program that takes many blocks
+
+The 20 blocks are the running program's, and whatever runs inside it shares them: an overlay it loads
+([function 59](07-function-reference.md#bdos-59)), a library that allocates blocks of its own, a routine it calls
+from its data, an RSX. OODOS keeps no owner for a block, only whether it is allocated, and the warm boot frees them
+all, an RSX's too, whatever its remove flag says.
+
+Some programs take many of them:
+
+- **GW-BASIC** takes eight, a block for each of its far-called parts, by [function 55](07-function-reference.md#bdos-55)
+  at its start (`No memory for GW-BASIC's blocks` if it can't have them). With a DMA controller it also makes bank
+  8, `$80000–$8FFFF`, its RAM (OOLIB's `GX_BANK8`, function 83's `DM_BANK8`), where it stages BLOAD's and BSAVE's runs
+  to and from its screen. That leaves twelve blocks, fewer if anything else has taken some
+  ([the User's Guide, chapter 7](../oodos-users-guide/07-gwbasic.md#starting-gw-basic)).
+- **A program that uses OOUI** takes 1 to 4 more for `OOUI.BNK` (3 for the bank built today), by function 55 at
+  `ui_load`, until the warm boot ([chapter 9](09-user-interface.md#blocks-card-memory-and-sprites)).
+
+So code that runs inside another program, a routine called by GW-BASIC's CALL or USR, an overlay or an RSX:
+
+- **allocates what it can get:** [function 53](07-function-reference.md#bdos-53), `MC_MAX`, asks for the most it
+  could use and allocates the largest free run up to that; function 55 asks for an exact length. Either may answer
+  A = `$FF`, X = 0, nothing free: the code takes that as its own refusal (its own error, or doing without), not as
+  its host's.
+- **frees only what it allocated**, by [function 57](07-function-reference.md#bdos-57) with that allocation's base;
+  never by function 58, or 57 with M_EXT `$FF`, which free its host's blocks too.
+- **knows that what it keeps stays taken** until its host ends, whatever it is: GW-BASIC doesn't free a CALLed
+  routine's blocks at its next RUN or CLEAR.
+
+Banks 9–B, blocks 36–47, aren't handed out by functions 53–58 at all. They are the running program's RAM by
+convention, so code inside another program shares them with it: GW-BASIC's PEEK, POKE, BLOAD and BSAVE reach them by
+their address, and OOLIB stages its asset loads in `$BF000–$BFFFF` unless the program moves `GX_STAGE`. Bank 8, once
+the host has called `GX_BANK8`, is the same: GW-BASIC's.
+
 ## OODOS's own functions: 72-74
 
 Functions from 72 are OODOS's own, a range no Digital Research system uses
