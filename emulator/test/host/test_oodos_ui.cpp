@@ -7105,3 +7105,25 @@ TEST(b4_ui_rect_on_a_hidden_widget_gives_a_0)
     CHECK_EQ(ui(r, 'Q', B_OK).substr(6), std::string("00"));
     expect_place(r, W_OVER, {20, 19, 34, 8, true}); // UI_RECT as before: where it would be
 }
+
+TEST(b5_a_refused_ui_settext_marks_nothing)
+{
+    // UX_SPRITE refused: the record not marked to be drawn, as ui_flags's refusal; taken, it is.
+    constexpr unsigned UX_SPRITE_ = 9;
+    CcpRig r;
+    REQUIRE(r.ok);
+    open_u3b(r);
+    poll(r);
+    const auto dirty = [&r](uint8_t h) { return (r.phys(rec3(h) + UW_FLAGS) & 0x04u) != 0; }; // UF_DIRTY
+    CHECK(!dirty(Z_VSC));
+    CHECK_EQ(ac(ui(r, 'T', 0x81, 0x06, Z_VSC)), hex2(UX_SPRITE_) + "01");
+    CHECK(!dirty(Z_VSC));
+    CHECK_EQ(word_at(r, rec3(Z_VSC) + UW_TEXT), 0x0381u);
+    CHECK_EQ(ac(ui(r, 'T', 0, 0, Z_OWN)), hex2(UX_SPRITE_) + "01");
+    CHECK(!dirty(Z_OWN));
+    CHECK_EQ(ui(r, 'T', 0x12, 0, Z_OWN).substr(6), std::string("00"));
+    CHECK(dirty(Z_OWN));
+    put_text(r, "Label");
+    CHECK_EQ(ui(r, 'x', 0, 0, Z_LBL).substr(6), std::string("00")); // an ordinary text: marked
+    CHECK(dirty(Z_LBL));
+}
