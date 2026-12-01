@@ -618,8 +618,11 @@ TEST(tune_plays_its_four_phrases)
 // of the sun and its path) are the sky's twelve bands of 25 rows, colour 16 + 40R + 5G + B for band K (R = K\2, G =
 // K MOD 2 + K\4, B = 4 - K\3), down to row 299, then the sea's nine bands of 20 rows (16 + 5 x (2 - K\4) + 4 - K\3);
 // the sun's centre above the horizon (320,250) and its path's strips on the sea (320, 307 + 20K) colour 252; its
-// title on the text layer. A key ends it in SCREEN 0. Guards the card's picture drawn wrong. Seen failing with the
-// sky's BF left off (each band an outline).
+// title on the text layer. The function keys' line is off while the picture is up (KEY OFF): the text's last row,
+// 30, is blank, and the screen's last 16 lines show the sea there, each pixel the colour shown above it in the same
+// band (y 461). A key ends it in SCREEN 0, the key line back (KEY ON) on the last row. Guards the card's picture
+// drawn wrong, and its bottom hidden by the key line. Seen failing with the sky's BF left off (each band an
+// outline), and with KEY OFF left out (row 30 "1LIST 2RUN...", over the sea).
 TEST(sunset13_draws_its_picture)
 {
     DemoRig r;
@@ -656,9 +659,27 @@ TEST(sunset13_draws_its_picture)
     CHECK_EQ(pixel13(r, 270, 280), 252);
     for (unsigned k = 0; k < 9; ++k)
         CHECK_EQ(pixel13(r, 320, 307 + 20 * k), 252);
+    const std::string last = line(r, 29);
+    if (!last.empty())
+        std::printf("  row 30: '%s'\n", last.c_str());
+    CHECK(last.empty());
+    r.run(ms(40)); // two frames: the one shown is drawn with the picture finished
+    const VideoCard *vc = r.machine->video_card();
+    unsigned hidden = 0;
+    for (unsigned y = 464; y < 480; ++y)
+        for (unsigned x = 0; x < 640; ++x)
+        {
+            if (x >= 200 && x <= 440)
+                continue;
+            const uint32_t sea = vc->frame()[461 * VideoCard::WIDTH + x];
+            if (vc->frame()[y * VideoCard::WIDTH + x] != sea && ++hidden <= 4)
+                std::printf("  shown (%u,%u) isn't the sea's\n", x, y);
+        }
+    CHECK_EQ(hidden, 0u);
     press(r, 0x2C);
     CHECK(until_row(r, "Ok", ms(20000)) >= 0);
     CHECK_EQ(reg(r, L0 + L_CONFIG) & 7, 0);
+    CHECK(until_row(r, "LIST", ms(100)) >= 24);
 }
 
 int main()
